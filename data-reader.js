@@ -39,9 +39,19 @@
     if (typeof record.line !== 'string' || !record.line.trim()) throw new Error(label + ' has no valid line');
     if (typeof record.auditor !== 'string' || !record.auditor.trim()) throw new Error(label + ' has no valid auditor');
     if (typeof record.type !== 'string' || !record.type.trim()) throw new Error(label + ' has no valid type');
-    if (!Array.isArray(record.scores) || record.scores.length !== 73 ||
+    if (!Array.isArray(record.scores) || !record.scores.length ||
         record.scores.some(score => score !== 0 && score !== 1)) {
-      throw new Error(label + '.scores must contain exactly 73 binary scores');
+      throw new Error(label + '.scores must contain binary scores');
+    }
+    if (record.assessment_item_ids != null) {
+      if (!Array.isArray(record.assessment_item_ids) ||
+          record.assessment_item_ids.length !== record.scores.length ||
+          record.assessment_item_ids.some(id => typeof id !== 'string' || !id.trim()) ||
+          new Set(record.assessment_item_ids).size !== record.assessment_item_ids.length) {
+        throw new Error(label + '.assessment_item_ids must be unique non-empty IDs matching scores');
+      }
+    } else if (record.scores.length !== 73) {
+      throw new Error(label + '.scores must contain exactly 73 binary scores unless assessment_item_ids are provided');
     }
     if (!isObject(record.notes)) throw new Error(label + '.notes must be an object');
     if (!isObject(record.photos)) throw new Error(label + '.photos must be an object');
@@ -54,6 +64,8 @@
     const fetchJson = options.fetch || root.fetch.bind(root);
     const manifestPath = options.manifestPath || 'data/manifest.json';
     const lineConfigPath = options.lineConfigPath || 'data/line.json';
+    const auditorConfigPath = options.auditorConfigPath || 'data/auditor.json';
+    const assessmentPath = options.assessmentPath || 'data/assessment.json';
     let snapshotPromise = null;
 
     async function readJson(path) {
@@ -146,10 +158,73 @@
       }));
     }
 
+    async function getAssessment() {
+      const rows = await readJson(assessmentPath);
+      if (!Array.isArray(rows) || !rows.length) {
+        throw new Error(assessmentPath + ' must contain a non-empty assessment array');
+      }
+
+      const seenIds = new Set();
+      const topics = new Map();
+      rows.forEach((item, index) => {
+        const label = assessmentPath + ' item ' + (index + 1);
+        if (!isObject(item)) throw new Error(label + ' must be a JSON object');
+        if (typeof item.item_id !== 'string' || !/^\d+\.\d+$/.test(item.item_id)) {
+          throw new Error(label + ' has no valid item_id');
+        }
+        if (seenIds.has(item.item_id)) throw new Error(assessmentPath + ' contains duplicate item_id ' + item.item_id);
+        seenIds.add(item.item_id);
+        if (typeof item.section_code !== 'string' || !item.section_code.trim()) throw new Error(label + ' has no valid section_code');
+        if (!Number.isInteger(item.topic_no) || item.topic_no < 1) throw new Error(label + ' has no valid topic_no');
+        if (!Number.isInteger(item.sub_no) || item.sub_no < 1) throw new Error(label + ' has no valid sub_no');
+        if (item.item_id !== item.topic_no + '.' + item.sub_no) throw new Error(label + '.item_id must match topic_no and sub_no');
+        if (typeof item.topic_title !== 'string' || !item.topic_title.trim()) throw new Error(label + ' has no valid topic_title');
+        if (typeof item.topic_subtitle !== 'string' || !item.topic_subtitle.trim()) throw new Error(label + ' has no valid topic_subtitle');
+        if (typeof item.criterion !== 'string' || !item.criterion.trim()) throw new Error(label + ' has no valid criterion');
+        if (typeof item.topic_points !== 'number' || !Number.isFinite(item.topic_points) || item.topic_points <= 0) {
+          throw new Error(label + ' has no valid topic_points');
+        }
+        if (item.sub_count != null && (!Number.isInteger(item.sub_count) || item.sub_count < 1)) {
+          throw new Error(label + ' has no valid sub_count');
+        }
+        if (item.sub_points != null &&
+            (typeof item.sub_points !== 'number' || !Number.isFinite(item.sub_points) || item.sub_points <= 0)) {
+          throw new Error(label + ' has no valid sub_points');
+        }
+
+        const topic = topics.get(item.topic_no);
+        if (topic) {
+          if (topic.section_code !== item.section_code || topic.topic_title !== item.topic_title ||
+              topic.topic_subtitle !== item.topic_subtitle || topic.topic_points !== item.topic_points) {
+            throw new Error(assessmentPath + ' has inconsistent topic metadata for topic ' + item.topic_no);
+          }
+          if (topic.subNos.has(item.sub_no)) throw new Error(assessmentPath + ' contains duplicate sub_no in topic ' + item.topic_no);
+          topic.subNos.add(item.sub_no);
+        } else {
+          topics.set(item.topic_no, {
+            section_code: item.section_code,
+            topic_title: item.topic_title,
+            topic_subtitle: item.topic_subtitle,
+            topic_points: item.topic_points,
+            subNos: new Set([item.sub_no])
+          });
+        }
+      });
+
+      return rows.map(clone);
+    }
+
     async function getConfig() {
-      const [{ records }, lineModels] = await Promise.all([load(), readJson(lineConfigPath)]);
+      const [{ records }, lineModels, auditorModels] = await Promise.all([
+        load(),
+        readJson(lineConfigPath),
+        readJson(auditorConfigPath)
+      ]);
       if (!Array.isArray(lineModels)) {
         throw new Error(lineConfigPath + ' must contain a JSON array');
+      }
+      if (!Array.isArray(auditorModels)) {
+        throw new Error(auditorConfigPath + ' must contain a JSON array');
       }
       const seenLines = new Set();
       const lines = lineModels.map((model, index) => {
@@ -158,9 +233,11 @@
         const bu = typeof model.bu === 'string' ? model.bu.trim().toUpperCase() : '';
         const line = typeof model.line === 'string' ? model.line.trim() : '';
         const leader = model.leader == null ? '' : model.leader;
+        const image = model.image == null ? '' : model.image;
         if (!bu) throw new Error(label + ' has no valid bu');
         if (!line) throw new Error(label + ' has no valid line');
         if (typeof leader !== 'string') throw new Error(label + '.leader must be a string');
+        if (typeof image !== 'string') throw new Error(label + '.image must be a string');
         if (typeof model.active !== 'boolean') throw new Error(label + '.active must be a boolean');
         const key = bu + ' ' + line.replace(/\s+/g, ' ').toUpperCase();
         if (seenLines.has(key)) throw new Error(lineConfigPath + ' contains duplicate lines');
@@ -170,15 +247,27 @@
           bu,
           line,
           leader,
+          image: image.trim(),
           h1: model.h1 ?? '',
           active: model.active
         };
+      });
+      const auditors = auditorModels.map((model, index) => {
+        const label = auditorConfigPath + ' record ' + (index + 1);
+        if (!isObject(model)) throw new Error(label + ' must be a JSON object');
+        const bu = typeof model.bu === 'string' ? model.bu.trim().toUpperCase() : '';
+        const name = typeof model.name === 'string' ? model.name.trim() : '';
+        const position = typeof model.position === 'string' ? model.position.trim() : '';
+        if (!bu) throw new Error(label + ' has no valid bu');
+        if (!name) throw new Error(label + ' has no valid name');
+        if (!position) throw new Error(label + ' has no valid position');
+        return { bu, name, position };
       });
       const latestDate = records.reduce((latest, record) =>
         record.date > latest ? record.date : latest, '');
       return {
         lines,
-        auditors: [],
+        auditors,
         bus: [...new Set(lines.map(line => line.bu).filter(Boolean))],
         ext: [],
         latestDate
@@ -206,7 +295,7 @@
       return [...latestByKey.values()].map(({ ts, ...action }) => action);
     }
 
-    return Object.freeze({ load, getAudits, getKPI, getConfig, getActions });
+    return Object.freeze({ load, getAudits, getKPI, getAssessment, getConfig, getActions });
   }
 
   const api = Object.freeze({ createDataReader });

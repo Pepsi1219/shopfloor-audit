@@ -93,49 +93,56 @@
   {
     "bu": "NYG3",
     "line": "Line 28",
-    "leader": "",
+    "leader": "คุณเวลิ่น",
+    "image": "data/images/NYG3_Line_28.jpg",
     "h1": "",
     "active": true
   },
   {
     "bu": "NYG3",
     "line": "Line 08",
-    "leader": "",
+    "leader": "คุณสมพาน",
+    "image": "data/images/NYG3_Line_08.jpg",
     "h1": "",
     "active": true
   },
   {
     "bu": "NYG3",
     "line": "Line 04",
-    "leader": "",
+    "leader": "คุณประไพศรี",
+    "image": "data/images/NYG3_Line_04.jpg",
     "h1": "",
     "active": true
   },
   {
     "bu": "NYG3",
     "line": "Line 20",
-    "leader": "",
+    "leader": "คุณอรวรรณ",
+    "image": "data/images/NYG3_Line_20.jpg",
     "h1": "",
     "active": true
   },
   {
     "bu": "NYG3",
     "line": "Line 05",
-    "leader": "",
+    "leader": "คุณสมใจ",
+    "image": "data/images/NYG3_Line_05.jpg",
     "h1": "",
     "active": true
   },
   {
     "bu": "NYG3",
     "line": "Line 26",
-    "leader": "",
+    "leader": "คุณยูนิค",
+    "image": "data/images/NYG3_Line_26.jpg",
     "h1": "",
     "active": true
   },
   {
     "bu": "NYG3",
     "line": "Line 12",
-    "leader": "",
+    "leader": "คุณโซโยซา",
+    "image": "data/images/NYG3_Line_12.jpg",
     "h1": "",
     "active": true
   },

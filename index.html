@@ -61,6 +61,7 @@
       <a href="#exec" data-p="exec" aria-current="false">Executive ★</a>
       <a href="#line-model" class="admin-only" data-p="line-model" aria-current="false">Line model</a>
       <a href="#auditors" class="admin-only" data-p="auditors" aria-current="false">Auditor</a>
+      <a href="#assessment" class="admin-only" data-p="assessment" aria-current="false">Assessment</a>
     </nav>
   </div>
 </header>
@@ -77,7 +78,6 @@
     <div id="h-lines" hidden="">
       <div class="as-top" style="margin-bottom:10px"><button type="button" class="btn sm" id="bu-back" data-t="backBU">‹ เลือก BU</button><b id="bu-cur">NYG4</b></div>
       <div class="h-sec" data-t="hLine">เลือกไลน์ที่จะประเมิน</div>
-      <p class="h-sub" id="h-sub">วันที่ประเมิน 02/12/2026 · แตะรูปไลน์เพื่อเริ่มประเมิน</p>
       <div class="lcards" id="lcards"><button type="button" class="lcard" data-line="NYG4 Line 05"><span class="pic">05</span><b>Line 05</b><span>คุณมิ้ม</span><em class="st ng" style="font-style:normal">2 · 66.4%</em></button><button type="button" class="lcard" data-line="NYG4 Line 17"><span class="pic">17</span><b>Line 17</b><span>คุณเชอรี่</span><em class="st ng" style="font-style:normal">2 · 49.3%</em></button></div>
       <div class="h-tools"><button type="button" class="btn sm" id="qr-btn">▦ QR code สำหรับสแกนเข้าประเมิน</button></div>
     </div>
@@ -92,7 +92,7 @@
 
 
 <section class="page" id="p-assess">
-  <div class="as-top"><button type="button" class="btn sm" id="as-back" data-t="back">‹ เลือกไลน์</button><b id="as-line">Line 05 · คุณมิ้ม</b><span id="team" class="team" hidden=""></span><div class="lang-mini" id="lang-mini" role="group" aria-label="Language"><button type="button" data-lang="th" title="ภาษาไทย" aria-pressed="true"><svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#A51931"></rect><rect y="3.33" width="30" height="13.34" fill="#F4F5F8"></rect><rect y="6.67" width="30" height="6.66" fill="#2D2A4A"></rect></svg><span>TH</span></button><button type="button" data-lang="en" title="English" aria-pressed="false"><svg viewBox="0 0 60 30" preserveAspectRatio="none" aria-hidden="true"><clipPath id="ukc2"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"></path></clipPath><rect width="60" height="30" fill="#012169"></rect><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"></path><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukc2)" stroke="#C8102E" stroke-width="4"></path><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"></path><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"></path></svg><span>EN</span></button><button type="button" data-lang="vi" title="Tiếng Việt" aria-pressed="false"><svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#DA251D"></rect><polygon fill="#FFFF00" points="15,4 16.43,8.04 20.71,8.15 17.31,10.75 18.53,14.85 15,12.43 11.47,14.85 12.69,10.75 9.29,8.15 13.57,8.04"></polygon></svg><span>VI</span></button><button type="button" data-lang="lo" title="ພາສາລາວ" aria-pressed="false"><svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#CE1126"></rect><rect y="5" width="30" height="10" fill="#002868"></rect><circle cx="15" cy="10" r="4" fill="#fff"></circle></svg><span>LO</span></button></div></div>
+  <div class="as-top"><button type="button" class="btn sm" id="as-back" data-t="back">‹ เลือกไลน์</button><b id="as-line">Line 05 · คุณมิ้ม</b><span id="team" class="team" hidden=""></span></div>
   <div id="pending"></div>
   <nav class="catnav" id="catnav" aria-label="หมวด"><a href="#assess" data-jump="6S" id="nav-6S" data-n="7" style="--sc:#2E7D4E">6S<span>0/7</span></a><a href="#assess" data-jump="SW" id="nav-SW" data-n="4" style="--sc:#1F4E78">SW<span>0/4</span></a><a href="#assess" data-jump="LM" id="nav-LM" data-n="5" style="--sc:#5A3EA0">LM<span>0/5</span></a><a href="#assess" data-jump="VM" id="nav-VM" data-n="4" style="--sc:#9A6A00">VM<span>0/4</span></a><a href="#assess" data-jump="MM" id="nav-MM" data-n="3" style="--sc:#127A86">MM<span>0/3</span></a><a href="#assess" data-jump="QM" id="nav-QM" data-n="5" style="--sc:#B5531C">QM<span>0/5</span></a><a href="#assess" data-jump="PR" id="nav-PR" data-n="1" style="--sc:#7A4A26">PR<span>0/1</span></a><a href="#assess" data-jump="KN" id="nav-KN" data-n="2" style="--sc:#5B6B82">KN<span>0/2</span></a></nav>
   <div class="paper">
@@ -113,8 +113,8 @@
       <colgroup><col style="width:30%"><col><col><col><col></colgroup>
       <tbody>
         <tr class="hd"><th colspan="5">Department</th></tr>
-        <tr><th>Line <i>*</i></th><td class="in" colspan="4" data-slot="f-line"><select id="f-line" data-bu="NYG4" aria-label="Line"><option value="">— เลือกไลน์ —</option><option value="NYG4 Line 05">Line 05 · คุณมิ้ม</option><option value="NYG4 Line 17">Line 17 · คุณเชอรี่</option></select></td></tr>
-        <tr><th>Evaluation Date <i>*</i></th><td class="in" colspan="4" data-slot="f-date"><input type="date" id="f-date" aria-label="Evaluation date"></td></tr>
+        <tr><th>Line <i>*</i></th><td class="in" colspan="4" data-slot="f-line"><select id="f-line" data-bu="NYG4" aria-label="Line" disabled><option value="">— เลือกไลน์ —</option><option value="NYG4 Line 05">Line 05 · คุณมิ้ม</option><option value="NYG4 Line 17">Line 17 · คุณเชอรี่</option></select></td></tr>
+        <tr><th>Evaluation Date <i>*</i></th><td class="in" colspan="4" data-slot="f-date"><input type="date" id="f-date" aria-label="Evaluation date" title="กำหนดวันที่ปัจจุบันอัตโนมัติ" disabled></td></tr>
         <tr><th>Auditor <i>*</i></th><td class="in" colspan="4" data-slot="f-aud"><span id="f-aud" class="aud"><select id="f-aud-sel" aria-label="Auditor"><option value="">— เลือกชื่อของคุณ —</option><option value="__other">อื่น ๆ (พิมพ์ชื่อ)</option></select><input id="f-auditor" autocomplete="name" placeholder="ชื่อผู้ประเมิน" aria-label="Auditor name" hidden=""></span></td></tr>
         <tr><th>Audit Type</th><td class="v" colspan="4" style="text-align:left;padding-left:10px">Self Assessment</td></tr>
         <tr class="kx"><th>Efficiency H1 (%)</th><td class="in" colspan="4" data-slot="k-h1"><input class="num" id="k-h1" inputmode="decimal" placeholder="" data-l="NYG4 Line 05" aria-label="Efficiency H1 (%)"></td></tr>
@@ -337,7 +337,7 @@
       <div><h1>Line model</h1><p class="sub">รายการนี้อ่านจาก data/line.json โดยตรง · แก้ไขไฟล์แล้วโหลดหน้าใหม่</p></div>
     </div>
     <div class="card manage-card">
-      <div class="card-h"><div><h2>รายการ Production line</h2><p class="note">ข้อมูล Line, BU, Leader และ Active มาจากไฟล์นี้เท่านั้น</p></div><span class="manage-count" id="line-model-count">0 รายการ</span></div>
+      <div class="card-h"><div><h2>รายการ Production line</h2><p class="note">ข้อมูล Line, BU, Leader, Image และ Active มาจากไฟล์นี้ · วางรูปใน data/images/ แล้วระบุ path ใน image ของ data/line.json เช่น data/images/NYG1_Line_11_KhunPond.jpg</p></div><span class="manage-count" id="line-model-count">0 รายการ</span></div>
       <div id="line-model-table"></div>
     </div>
   </div>
@@ -346,12 +346,23 @@
 <section class="page" id="p-auditors">
   <div class="manage-page">
     <div class="manage-head">
-      <div><h1>Auditor</h1><p class="sub">กำหนดรายชื่อ Auditor และ BU ที่สามารถเข้าประเมินได้</p></div>
-      <button type="button" class="btn pri" id="auditor-add">＋ เพิ่ม Auditor</button>
+      <div><h1>Auditor</h1><p class="sub">รายชื่อและ BU อ่านจาก data/auditor.json · แก้ไขไฟล์แล้วโหลดหน้าใหม่</p></div>
     </div>
     <div class="card manage-card">
-      <div class="card-h"><div><h2>รายชื่อ Auditor</h2><p class="note">Auditor จะเลือกประเมินได้เฉพาะไลน์ใน BU ที่กำหนด</p></div><span class="manage-count" id="auditor-count">0 รายการ</span></div>
+      <div class="card-h"><div><h2>รายชื่อ Auditor</h2><p class="note">คลิก BU เพื่อเลือกได้หลาย BU · mockup นี้เปลี่ยนเฉพาะในหน้านี้ ไม่บันทึก และจะคืนค่าเมื่อโหลดหน้าใหม่</p></div><span class="manage-count" id="auditor-count">0 รายการ</span></div>
       <div id="auditor-table"></div>
+    </div>
+  </div>
+</section>
+
+<section class="page" id="p-assessment">
+  <div class="manage-page">
+    <div class="manage-head">
+      <div><h1>Assessment</h1><p class="sub">แบบประเมินอ่านจาก data/assessment.json · แก้ไขไฟล์แล้วโหลดหน้าใหม่</p></div>
+    </div>
+    <div class="card manage-card">
+      <div class="card-h"><div><h2>NiSE Process Checklist</h2><p class="note">ข้อมูลมาจาก data/assessment.json · เพิ่ม/ลบแถวได้ แล้วโหลดหน้าใหม่ · คง item_id ของข้อเดิมไว้เพื่อจับคู่คะแนนย้อนหลัง</p></div><span class="manage-count" id="assessment-count">0 เกณฑ์</span></div>
+      <div id="assessment-table"></div>
     </div>
   </div>
 </section>

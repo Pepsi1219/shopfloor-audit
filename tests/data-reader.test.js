@@ -59,11 +59,62 @@ test('derives read-only KPI rows from audit records', async () => {
   assert.equal(row.hc, record.k.hc);
 });
 
+test('loads assessment criteria in stable topic and criterion order', async () => {
+  const reader = createDataReader({ fetch: fileFetch() });
+  const rows = await reader.getAssessment();
+  const topics = new Set(rows.map(item => item.topic_no));
+
+  assert.ok(rows.length > 0);
+  assert.ok(topics.size > 0);
+  assert.ok(rows.every(item => item.item_id === `${item.topic_no}.${item.sub_no}`));
+  assert.deepEqual(rows.map(item => item.item_id), rows.slice().sort((a, b) =>
+    a.topic_no - b.topic_no || a.sub_no - b.sub_no
+  ).map(item => item.item_id));
+});
+
+test('accepts assessment row additions and removals while preserving unique item IDs', async () => {
+  const rows = JSON.parse(fs.readFileSync(path.join(dataDir, 'assessment.json'), 'utf8'));
+  const deletedRows = rows.slice(1);
+  const deletedReader = createDataReader({
+    fetch: fileFetch({ 'data/assessment.json': deletedRows })
+  });
+  const deletedAssessment = await deletedReader.getAssessment();
+  assert.equal(deletedAssessment.length, rows.length - 1);
+  assert.equal(deletedAssessment[0].item_id, rows[1].item_id);
+
+  const addedRows = JSON.parse(JSON.stringify(rows));
+  const newTopicNo = Math.max(...rows.map(item => item.topic_no)) + 1;
+  addedRows.push({
+    item_id: `${newTopicNo}.1`,
+    section_code: 'KN',
+    topic_no: newTopicNo,
+    sub_no: 1,
+    topic_title: 'New topic',
+    topic_subtitle: 'New subtitle',
+    criterion: 'New criterion',
+    topic_points: 2,
+    sub_count: 1,
+    sub_points: 2
+  });
+  const addedReader = createDataReader({
+    fetch: fileFetch({ 'data/assessment.json': addedRows })
+  });
+  assert.equal((await addedReader.getAssessment()).length, rows.length + 1);
+
+  const duplicateItemRows = JSON.parse(JSON.stringify(rows));
+  duplicateItemRows[1].item_id = duplicateItemRows[0].item_id;
+  const duplicateItemReader = createDataReader({
+    fetch: fileFetch({ 'data/assessment.json': duplicateItemRows })
+  });
+  await assert.rejects(duplicateItemReader.getAssessment(), /duplicate item_id/);
+});
+
 test('loads Line model config and embedded actions', async () => {
   const reader = createDataReader({ fetch: fileFetch() });
   const config = await reader.getConfig();
   const audits = await reader.getAudits();
   const lineFile = JSON.parse(fs.readFileSync(path.join(dataDir, 'line.json'), 'utf8'));
+  const auditorFile = JSON.parse(fs.readFileSync(path.join(dataDir, 'auditor.json'), 'utf8'));
   const recordWithActions = audits.find(record => Object.keys(record.acts || {}).length);
   const actions = await reader.getActions(recordWithActions.date);
   const latestDate = audits.reduce((latest, record) => record.date > latest ? record.date : latest, '');
@@ -75,14 +126,29 @@ test('loads Line model config and embedded actions', async () => {
     bu: line.bu,
     line: line.line,
     leader: line.leader,
+    image: line.image || '',
     h1: line.h1,
     active: line.active
+  })));
+  assert.equal(config.lines.find(line => line.name === 'NYG3 Line 04').image, 'data/images/NYG3_Line_04.jpg');
+  assert.deepEqual(config.auditors, auditorFile.map(({ bu, name, position }) => ({
+    bu,
+    name,
+    position
   })));
   assert.ok(actions.some(action => action.key.startsWith(recordWithActions.date + '|')));
 });
 
+test('validates the auditor JSON schema', async () => {
+  const reader = createDataReader({
+    fetch: fileFetch({ 'data/auditor.json': [{ bu: 'G1', name: 'Auditor', position: '' }] })
+  });
+
+  await assert.rejects(reader.getConfig(), /data\/auditor.json record 1 has no valid position/);
+});
+
 test('reads Line model fields from line.json and validates its records', async () => {
-  const lines = [{ bu: 'g1', line: 'Line 01', leader: 'Leader', h1: 80, active: false }];
+  const lines = [{ bu: 'g1', line: 'Line 01', leader: 'Leader', image: ' data/images/g1-line01.jpg ', h1: 80, active: false }];
   const reader = createDataReader({
     fetch: fileFetch({ 'data/line.json': lines })
   });
@@ -93,6 +159,7 @@ test('reads Line model fields from line.json and validates its records', async (
     bu: 'G1',
     line: 'Line 01',
     leader: 'Leader',
+    image: 'data/images/g1-line01.jpg',
     h1: 80,
     active: false
   }]);
@@ -101,6 +168,11 @@ test('reads Line model fields from line.json and validates its records', async (
     fetch: fileFetch({ 'data/line.json': [{ bu: 'G1', line: 'Line 01', active: 'false' }] })
   });
   await assert.rejects(invalidReader.getConfig(), /active must be a boolean/);
+
+  const invalidImageReader = createDataReader({
+    fetch: fileFetch({ 'data/line.json': [{ bu: 'G1', line: 'Line 01', leader: '', image: 42, active: true }] })
+  });
+  await assert.rejects(invalidImageReader.getConfig(), /image must be a string/);
 });
 
 test('rereads line.json on each config request', async () => {
@@ -148,6 +220,18 @@ test('rejects invalid score arrays and unsafe manifest paths', async () => {
   });
   await assert.rejects(invalidRecordsReader.load(), /exactly 73 binary scores/);
 
+  const versionedRecord = JSON.parse(fs.readFileSync(path.join(dataDir, 'g1.json'), 'utf8'))
+    .find(record => record.type === 'Self');
+  versionedRecord.scores = [1];
+  versionedRecord.assessment_item_ids = ['1.1'];
+  const versionedReader = createDataReader({
+    fetch: fileFetch({
+      'data/manifest.json': { files: ['g1.json'] },
+      'data/g1.json': [versionedRecord]
+    })
+  });
+  assert.equal((await versionedReader.load()).records.length, 1);
+
   const invalidManifestReader = createDataReader({
     fetch: fileFetch({ 'data/manifest.json': { files: ['..\\secret.json'] } })
   });
@@ -191,7 +275,8 @@ test('accepts a valid empty JSON dataset without inventing report data', async (
     fetch: fileFetch({
       'data/manifest.json': { files: ['g1.json'] },
       'data/g1.json': [],
-      'data/line.json': []
+      'data/line.json': [],
+      'data/auditor.json': []
     })
   });
 

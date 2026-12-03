@@ -910,48 +910,17 @@ module.exports = QRCode;
 return module.exports;})();
 return {QRCode:M["index"],L:M["QRErrorCorrectLevel"]};})();
 
-const CATS = [
-  { key:'6S', name:'6ส (6S)', th:'6ส', en:'6S', w:23, color:'#2E7D4E', topics:[
-    [1,'โต๊ะโหลด / จุดโหลด','6S วัตถุดิบ',['โต๊ะโหลดสะอาด มีเฉพาะงาน S/O–Style ปัจจุบัน ชิ้นงานตัด/อุปกรณ์พอดีโหลดชั่วโมงถัดไป','จุดโหลดมีป้ายระบุชัดเจน และชิ้นงานตรงตาม Visual']],
-    [2,'จักร / โต๊ะ QC','6S สถานี',['โต๊ะจักรและโต๊ะ QC สะอาด','ไม่มีของเกินจำเป็น ด้ายหรือเอกสารต่างสไตล์','จักรพร้อมใช้ ไม่มีฝุ่น/สนิม และไม่มีจักรนอกแผนอยู่ในไลน์']],
-    [3,'ท้ายไลน์ / ลงกล่อง','6S งานท้ายไลน์',['แยกสไตล์ และมีจุดเก็บชัดเจน','งานอยู่ในกล่องบนพาเลท ไม่วางพื้น','งานรอลงกล่องไม่เกินยอดตัวต่อชั่วโมง','ไม่มีฝุ่นและขยะ']],
-    [4,'พื้น / จุดเก็บ','6S ทางเดิน',['ทางเดิน (Gangway) ไม่มีสิ่งกีดขวาง','พื้นสะอาด ไม่มีด้าย กาว เทป สติ๊กเกอร์','สายไฟ/ลม/ท่อ, WIP, ขวดน้ำ, ถังขยะ จัดเป็นระเบียบ']],
-    [5,'ทุกพื้นที่ / จักร','ทำสะอาด / PM',['ใช้ป้ายทำความสะอาดรายชั่วโมง ระบุผู้รับผิดชอบทุกชั่วโมง','ทำความสะอาดจักร 2 รอบ/วัน','มีแผนและบันทึก PM ในสมุดเป็นปัจจุบัน (สุ่มอย่างน้อย 3 ขั้นตอน)']],
-    [6,'ตู้เก็บอุปกรณ์ / ทะเบียน','อุปกรณ์โลหะ / งานตัวอย่าง',['กรรไกร คีม โลหะ ขึ้นทะเบียน กล่องเบิก-จ่ายเข็มถูกต้องตามมาตรฐาน','แยกประเภท มีป้าย หยิบง่าย','ยืม–คืน/โละครบ ไม่พบของนอกทะเบียน']],
-    [7,'ผู้ปฏิบัติงาน','Safety',['ใช้การ์ดกันเข็มครบทุกสถานี','กรรไกร/ไม้เลาะผูกกับจักร เชือกที่ผูกยาวไม่เกิน 45 cm','ใส่บัตร ถุงมือสะอาด ไม่ชำรุด','เก็บสารเคมีถูกต้องตามมาตรฐาน']]]},
-  { key:'SW', name:'มาตรฐานการทำงาน (SW)', th:'มาตรฐานการทำงาน', en:'Standard Work', w:13, color:'#1F4E78', topics:[
-    [8,'จุด CTQ / QA','CTQ / FMEA',['จุด CTQ ตรงกับ FMEA–BL2–NiSE ก่อนขึ้นงาน','มีตัวอย่าง/Mock-up ที่ QA approve ก่อนขึ้นงาน และหัวหน้าอธิบายที่มาได้']],
-    [9,'ทุกสถานี / NiSE','มาตรฐานงาน',['SWS, OPL, Quality diagram ที่ QC approve เป็นปัจจุบันครบ','วิดีโอสอนงานครบทุกสถานี ตรงกับ GSD V5']],
-    [10,'NiSE / Layout','BL2 / TT มาตรฐาน',['ทำ BL2 ล่วงหน้า 25 วัน','จำนวนคน เครื่องจักร และ Flow ตรงตาม TT มาตรฐาน','LBR/TT ใช้เกณฑ์อนุมัติตาม BL standard WI และ LBR ≥ 95%']],
-    [11,'NiSE / หน้างาน','BL3 / กำลังคน',['ทำ BL3 ล่วงหน้า 16 วัน','คน ชื่อ งาน จักร Layout จริงตรงกับ BL2/BL3 และ LBR ≥ 90%']]]},
-  { key:'LM', name:'การจัดการไลน์ (LM)', th:'การจัดการไลน์', en:'Line Management', w:16, color:'#5A3EA0', topics:[
-    [12,'สถานีที่แบ่งงาน','การบาลานซ์งาน',['ทำงานตาม BL3 ไม่ข้ามขั้นตอน ไม่เหวี่ยงงานนอกแผน','มีบันทึกการฝึก Multi skill และการมอบหมายให้วิ่งงานจริงตามเป้าหมาย']],
-    [13,'ทุกสถานี / NiSE','จับเวลา / AMV',['ข้อมูลจับเวลาเป็นปัจจุบัน (สุ่ม 3 ขั้นตอน)','ทุกสถานีเป็น AMV ไม่มี HT','TT actual รายวันตรงกับ BL3 Forecast และเป้าหมายตรงกัน']],
-    [14,'Re-balance BL 3','ปรับสมดุลไลน์',['อัปเดต Performance และ Re-balance ≥ 1 ครั้ง/สัปดาห์','ทวน Layout หน้างานให้สอดคล้องกับ Bullet 3 ประจำวัน']],
-    [15,'ทุกสถานี / Scan','โหลด / WIP',['ควบคุม Front line WIP ไม่ต่ำกว่า 1 ชั่วโมง ทุกชั่วโมง','ควบคุมโหลดรายชั่วโมงตามยอด Target Load','วัด WIP ทุกสถานี ไหลสม่ำเสมอ 3–5 ตัว','ยอดสแกนลงกล่องทุกชั่วโมงตรงกับยอด QC Pass']],
-    [16,'หัวหน้า / แผน','ส่งมอบ / OTD',['หัวหน้าคำนวณ TT/Eff ส่งมอบให้ดูได้ และเทียบสถานะสไตล์กับแผนส่งมอบได้ถูกต้อง']]]},
-  { key:'VM', name:'การจัดการที่มองเห็นได้ (VM)', th:'การจัดการที่มองเห็นได้', en:'Visual Management', w:13, color:'#9A6A00', topics:[
-    [17,'ไลน์ / โต๊ะ QC','Visual / ป้าย',['SS/TN/MC/Jumper/CE/QA ใส่เสื้อตามสีมาตรฐาน','มีป้ายจุดโหลด จุด CTQ และจุดคุณภาพ QC']],
-    [18,'ไลน์ / Dashboard','คอขวด',['ป้ายจุดคอขวดชัดเจน ตรงกับ TV Dashboard และปรับรายชั่วโมงตาม Current WIP','ป้ายจุด CTQ ชัดเจน ตรงกับ Top 3 Defects ใน Dashboard และปรับรายชั่วโมง','หัวหน้าชี้สถานีคอขวดและอธิบายแผนจัดการได้']],
-    [19,'ไลน์ / หัวหน้า','Andon',['ใช้ Andon ตามระบบ (เสียง/ไฟ/Mobile) อธิบายการเรียกช่วยและการตอบสนองได้ถูกต้อง อ้างอิง ANDON report']],
-    [20,'ไลน์ / ≥5 สถานี','เป้า / Output',['Visual เป้าหมายรายชั่วโมงตรงกับ TV Dashboard และ TT (สุ่ม ≥ 5 สถานี พนักงานตอบเป้าหมายได้ถูกต้อง)']]]},
-  { key:'MM', name:'การจัดการกำลังคน (MM)', th:'การจัดการกำลังคน', en:'Manpower Management', w:10, color:'#127A86', topics:[
-    [21,'TN / SS / พนักงาน','ฝึก CTQ / Main Skill',['มีแผน/บันทึกฝึก CTQ และทักษะทุกขั้นตอน (≥ 60% Eff) ก่อน QCO','มีบันทึกผลตัวแรกและผลติดตาม 3 วันหลัง QCO']],
-    [22,'CSA / SS / NiSE','Multi-skill',['มีแผนและบันทึกฝึก CSA ของจุด CTQ และคอขวด','ติดตามผล Multi-skill เทียบเป้า NiSE 35% Filled rate','หัวหน้าอธิบายผลได้']],
-    [23,'Inline / Center','Jumper',['Jumper inline/center มีทักษะตรงกับ Product type A, B ของไลน์','ทำงานตามทักษะที่มี ไม่ฝังอยู่ขั้นตอนใดขั้นตอนหนึ่ง']]]},
-  { key:'QM', name:'การจัดการคุณภาพ (QM)', th:'การจัดการคุณภาพ', en:'Quality Management', w:16, color:'#B5531C', topics:[
-    [24,'พนักงาน','Self',['พนักงานเย็บตรวจงาน ISQ ก่อนส่งต่อขั้นตอนถัดไป']],
-    [25,'QC ท้ายไลน์','Endline QC',['ตรวจตามขั้นตอน GICA standard inspection','ลง Defect ถูกต้องในแท็บเล็ต ใช้ QR tag รหัสบัตรตรงอุปกรณ์ ข้อมูล QC-reject เป็นปัจจุบัน','กดยอดงาน QC pass ต่อเนื่องทุกชั่วโมง']],
-    [26,'SS / TN / QA','ติดตามคุณภาพ',['Inline QA เข้าทุก 2 ชั่วโมงตาม NiSE โฟกัส Top 3 defects จาก QC End line และ CTQ','Inline Audit บันทึกปัญหาตรงข้อเท็จจริง','ติดตามงานเสียจนแก้ไขและตรวจซ้ำ ปัญหาไม่ไหลไปชั่วโมงถัดไป']],
-    [27,'QC / งานรอซ่อม','งานซ่อม / Aging',['หัวหน้าจัดการงานซ่อมทุกชั่วโมง ไม่เกิน 60 นาที และจำนวนค้างอยู่ในเกณฑ์อนุมัติ']],
-    [28,'ท้ายไลน์','Pre-final QA',['ตรวจตามมาตรฐาน Pre-final ที่อนุมัติ','มีผลตรวจ และจัดการงานไม่ผ่านพร้อมสื่อสารชัดเจน']]]},
-  { key:'PR', name:'ผลการดำเนินงาน (PR)', th:'ผลการดำเนินงาน', en:'Performance Results', w:3, color:'#7A4A26', topics:[
-    [29,'TV / BL3','Efficiency',['ผลจริงบน TV ≥ BL3 และดีกว่า ≥ 1% ตามฐานเวลาปัจจุบัน']]]},
-  { key:'KN', name:'ความรู้ (KN)', th:'ความรู้', en:'Knowledge', w:6, color:'#5B6B82', topics:[
-    [30,'สัมภาษณ์หน้างาน','ความเข้าใจ SS/TN',['อธิบาย BL1/2/3, TV และ CTQ ได้','ระบุงาน Bal ชื่อคน และชิ้น/ชม. ตรงกับ NiSE','ชี้ Gap และผู้รับผิดชอบแก้ไขได้']],
-    [31,'TN / PE / GSD','เตรียมสไตล์ BL1',['แผน BL1/GSD ล่วงหน้า 30 วัน','QCO Style file (SWS/OPL/GSD VDO), Techpack, Customer comments ครบและพร้อมใช้']]]}
+const ASSESSMENT_SECTIONS = [
+  {key:'6S',name:'6ส (6S)',th:'6ส',en:'6S',w:23,color:'#2E7D4E'},
+  {key:'SW',name:'มาตรฐานการทำงาน (SW)',th:'มาตรฐานการทำงาน',en:'Standard Work',w:13,color:'#1F4E78'},
+  {key:'LM',name:'การจัดการไลน์ (LM)',th:'การจัดการไลน์',en:'Line Management',w:16,color:'#5A3EA0'},
+  {key:'VM',name:'การจัดการที่มองเห็นได้ (VM)',th:'การจัดการที่มองเห็นได้',en:'Visual Management',w:13,color:'#9A6A00'},
+  {key:'MM',name:'การจัดการกำลังคน (MM)',th:'การจัดการกำลังคน',en:'Manpower Management',w:10,color:'#127A86'},
+  {key:'QM',name:'การจัดการคุณภาพ (QM)',th:'การจัดการคุณภาพ',en:'Quality Management',w:16,color:'#B5531C'},
+  {key:'PR',name:'ผลการดำเนินงาน (PR)',th:'ผลการดำเนินงาน',en:'Performance Results',w:3,color:'#7A4A26'},
+  {key:'KN',name:'ความรู้ (KN)',th:'ความรู้',en:'Knowledge',w:6,color:'#5B6B82'}
 ];
-const TOPIC_PTS = 2;
+const CATS = [];
 
  
  
@@ -959,7 +928,7 @@ let LANG = (() => { try { const v = localStorage.getItem('nise-lang'); return ['
 let THEME = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 const T = (k, o) => { let t = (UI[LANG] && UI[LANG][k]) || UI.th[k] || k; if (o) Object.keys(o).forEach(x => t = t.split('{'+x+'}').join(o[x])); return t; };
  
-const tTopic = (no, t, sub, subs) => { const x = TR[LANG] && TR[LANG].tp[no]; return x && x[2].length === subs.length ? x : [t, sub, subs]; };
+const tTopic = (no, t, sub, subs) => { if (LANG === 'th') return [t, sub, subs]; const x = TR[LANG] && TR[LANG].tp[no]; return x && x[2].length === subs.length ? x : [t, sub, subs]; };
  
 const gLab = g => g === 'ผ่าน' ? T('pass') : g === 'ไม่ผ่าน' ? T('fail') : (g || '');
 const tCat = c => { const r = LANG === 'th' ? [c.th, c.en] : [TR[LANG].cat[c.key] || c.en, LANG === 'en' ? c.key : c.en]; return r[0] === r[1] ? [r[0], ''] : r; };
@@ -968,18 +937,80 @@ const TOPIC_RULE = 'ratio';
 const W_EFF = 15, W_Q = 15, W_PTP = 20, W_PROC = 50;
 const TARGET = 90, MIDLINE = 75;      
 const TOPICS = [], ITEMS = [];
-CATS.forEach(c => { c.max = c.topics.length * TOPIC_PTS; c.topics.forEach(([no,t,sub,subs],j) => { const tp = {no,t,sub,cat:c.key,local:j+1,code:`${c.key}-${j+1}`,first:ITEMS.length,n:subs.length}; TOPICS.push(tp); subs.forEach((s,k)=>ITEMS.push({i:ITEMS.length, no:`${c.key}-${j+1}.${k+1}`, topic:no, t:s, tt:t, cat:c.key, m:1})); }); });
-const PROC_MAX = TOPICS.length * TOPIC_PTS;            
-const TOPIC = Object.fromEntries(TOPICS.map(t=>[t.no,t]));
-const CAT = Object.fromEntries(CATS.map(c=>[c.key,c]));
-const SHORT = Object.fromEntries(CATS.map(c=>[c.key,c.key]));
+let PROC_MAX = 0, TOPIC = {}, CAT = {}, SHORT = {}, CAT_COL = {};
+let ASSESSMENT_ROWS = [];
+const LEGACY_SCORE_TOPIC_COUNTS = [2, 3, 4, 3, 3, 3, 4, 2, 2, 3, 2, 2, 3, 2, 4, 1, 2, 3, 1, 1, 2, 3, 2, 1, 3, 3, 1, 2, 1, 3, 2];
+const LEGACY_SCORE_ITEM_IDS = LEGACY_SCORE_TOPIC_COUNTS.reduce((ids, count, index) => {
+  for (let subNo = 1; subNo <= count; subNo++) ids.push((index + 1) + '.' + subNo);
+  return ids;
+}, []);
+function scoresForAssessment(record){
+  if (!Array.isArray(record.scores)) return null;
+  const ids = record.assessment_item_ids || LEGACY_SCORE_ITEM_IDS;
+  if (!Array.isArray(ids) || ids.length !== record.scores.length) return null;
+  const byId = new Map(ids.map((itemId,index)=>[itemId,record.scores[index]]));
+  return ITEMS.map(item=>byId.has(item.itemId) ? byId.get(item.itemId) : null);
+}
+function configureAssessment(rows){
+  const topicRows = new Map();
+  rows.forEach(row => {
+    const section = ASSESSMENT_SECTIONS.find(item=>item.key===row.section_code);
+    if (!section) throw new Error('ไม่รู้จัก section_code ใน assessment.json: ' + row.section_code);
+    if (!topicRows.has(row.topic_no)) topicRows.set(row.topic_no, {section:row.section_code,title:row.topic_title,subtitle:row.topic_subtitle,points:row.topic_points,criteria:[]});
+    const topic = topicRows.get(row.topic_no);
+    topic.criteria.push(row);
+  });
+  const topicNumbers = [...topicRows.keys()].sort((a,b)=>a-b);
+  ASSESSMENT_ROWS = rows.slice().sort((a,b)=>a.topic_no-b.topic_no||a.sub_no-b.sub_no).map(item => {
+    const subCount = topicRows.get(item.topic_no).criteria.length;
+    return {...item,sub_count:subCount,sub_points:Math.round(item.topic_points/subCount*10000)/10000};
+  });
+  CATS.splice(0, CATS.length, ...ASSESSMENT_SECTIONS.map(section => ({
+    ...section,
+    topics:topicNumbers.filter(no=>topicRows.get(no).section===section.key).map(no => {
+      const topic = topicRows.get(no);
+      topic.criteria.sort((a,b)=>a.sub_no-b.sub_no);
+      return [no,topic.title,topic.subtitle,topic.criteria.map(item=>item.criterion),topic.points];
+    })
+  })).filter(category=>category.topics.length));
+  TOPICS.length = 0;
+  ITEMS.length = 0;
+  CATS.forEach(category => {
+    category.max = 0;
+    category.topics.forEach(([no,title,subtitle,criteria,points],index) => {
+      const tp = {no,t:title,sub:subtitle,cat:category.key,local:index+1,code:`${category.key}-${index+1}`,first:ITEMS.length,n:criteria.length,points};
+      TOPICS.push(tp);
+      category.max += points;
+      const topicItems = topicRows.get(no).criteria;
+      topicItems.forEach((item,subIndex) => ITEMS.push({
+        i:ITEMS.length,
+        no:`${category.key}-${index+1}.${subIndex+1}`,
+        itemId:item.item_id,
+        topic:no,
+        t:item.criterion,
+        tt:title,
+        cat:category.key,
+        m:1
+      }));
+    });
+  });
+  PROC_MAX = TOPICS.reduce((sum,topic)=>sum+topic.points,0);
+  TOPIC = Object.fromEntries(TOPICS.map(topic=>[topic.no,topic]));
+  CAT = Object.fromEntries(CATS.map(category=>[category.key,category]));
+  SHORT = Object.fromEntries(CATS.map(category=>[category.key,category.key]));
+  CAT_COL = Object.fromEntries(CATS.map(category=>[category.key,category.color]));
+  S.touched = new Set();
+  S.scores = Array(ITEMS.length).fill(0);
+  S.notes = {};
+  S.photos = {};
+}
 const PASS_MIN = 90;    
 const LEVELS = [['ผ่าน',PASS_MIN,'#1f8a5b'],['ไม่ผ่าน',0,'#c23a3a']];
 const level = p => p == null ? null : LEVELS.find(l => p >= l[1])[0];
 function topicScore(tp, scores){
   let pass = 0, ans = 0; for (let k=0;k<tp.n;k++){ const v = scores[tp.first+k]; if (v != null) { ans++; if (+v === 1) pass++; } }
   if (!ans) return null;
-  return TOPIC_RULE === 'all' ? (pass === tp.n ? TOPIC_PTS : 0) : TOPIC_PTS * pass / tp.n;
+  return TOPIC_RULE === 'all' ? (pass === ans ? tp.points : 0) : tp.points * pass / ans;
 }
 const hitOf = (t, a) => { t = parseFloat(t); a = parseFloat(a); return t > 0 && a >= 0 ? Math.min(100, a/t*100) : null; };
  
@@ -997,6 +1028,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = n => String(n).padStart(2,'0');
 const ymd = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const currentDate = () => ymd(new Date());
 const pd = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); };
 const addD = (s,n) => { const d = pd(s); d.setDate(d.getDate()+n); return ymd(d); };
 const TH_M = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
@@ -1014,15 +1046,16 @@ function monday(s){ const d = pd(s); d.setDate(d.getDate()-((d.getDay()+6)%7)); 
 
  
 function summarize(a){
-  if (!a.scores || a.scores.length !== ITEMS.length) return null;            
+  const scores = scoresForAssessment(a);
+  if (!scores) return null;
   const cats = {}; CATS.forEach(c=>cats[c.key]=0);
   let proc = 0;
-  TOPICS.forEach(tp => { const s = topicScore(tp, a.scores) || 0; cats[tp.cat] += s; proc += s; });
+  TOPICS.forEach(tp => { const s = topicScore(tp, scores) || 0; cats[tp.cat] += s; proc += s; });
   const hit = {}; CATS.forEach(c=>hit[c.key]=cats[c.key]/c.max*100);
   const k = a.k || {};
   const missing = kpiMissing(k), open = a.date ? canEditKPI(a.date) : false;
   const procPct = proc/PROC_MAX*100, total = totalOf(k, procPct, missing && !open);
-  return {...a, k, cats, hit, proc, procPct, effHit:hitOf(k.effT,k.effA), qHit:hitOf(k.qT,k.qA), ptpHit:hitOf(k.ptpT,k.ptpA), pct: total, grade: level(total), pendingKPI: missing && open, missingKPI: missing};
+  return {...a, scores, k, cats, hit, proc, procPct, effHit:hitOf(k.effT,k.effA), qHit:hitOf(k.qT,k.qA), ptpHit:hitOf(k.ptpT,k.ptpA), pct: total, grade: level(total), pendingKPI: missing && open, missingKPI: missing};
 }
 
  
@@ -1031,6 +1064,7 @@ const READ_OPERATIONS = {
   getConfig: () => staticDataReader.getConfig(),
   getAudits: (from, to) => staticDataReader.getAudits(from, to),
   getKPI: (from, to) => staticDataReader.getKPI(from, to),
+  getAssessment: () => staticDataReader.getAssessment(),
   getActions: date => staticDataReader.getActions(date)
 };
 function call(fn, ...args){
@@ -1058,12 +1092,10 @@ function autoRefresh(){
 function clearCache(){ for (const k in cache) delete cache[k]; for (const k in kpiCache) delete kpiCache[k]; }
 
  
-let LINES = [], LINFO = {}, APP_URL = '', AUDS = [], BUS = [], BASE_AUDS = [];
+let LINES = [], LINFO = {}, APP_URL = '', AUDS = [], BUS = [];
 let LINE_MODELS = [], AUDITOR_MODELS = [];
-const AUDITOR_REGISTRY_KEY = 'nise-auditors';
-const LEGACY_ADMIN_REGISTRY_KEY = 'nise-admin-registry';
 let DATA_LATEST_DATE = '';
-const reportToday = () => DATA_LATEST_DATE || ymd(new Date());
+const reportToday = () => DATA_LATEST_DATE || currentDate();
  
 let CUR_BU = '';
 const buOf = l => (LINFO[l] && LINFO[l].bu) || '';
@@ -1091,9 +1123,10 @@ const sameLine = (a, b) => normL(a) === normL(b);
 const rawLine = l => (LINFO[l] && LINFO[l].line) || l;
 const lineLab = l => { const r = rawLine(l), b = buOf(l); return r === l && b && l.toUpperCase().indexOf(b + ' ') === 0 ? l.slice(b.length + 1) : r; };    
 function canonLine(x){ if (!x || LINES.includes(x)) return x; const m = LINES.filter(l => sameLine(rawLine(l), x) || sameLine(l, x)); return m.length === 1 ? m[0] : x; }
+const normalizeBU = bu => String(bu || '').trim().toUpperCase().replace(/^G([1-4])$/, 'NYG$1');
 const audsOf = l => AUDS.filter(a => {
   if (a.line) return sameLine(a.line, l) || (sameLine(a.line, rawLine(l)) && LINES.filter(x => sameLine(rawLine(x), a.line)).length === 1);
-  return !!a.bu && a.bu === buOf(l);
+  return !!a.bu && normalizeBU(a.bu) === normalizeBU(buOf(l));
 });
 const audInfo = (l, name) => audsOf(l).find(a => a.name === name) || AUDS.find(a => a.name === name) || null;
 const lineMeta = l => { const i = LINFO[l] || {}; return { so: i.so || '', product: i.product || '', style: i.style || '', facil: i.facil || '' }; };
@@ -1113,9 +1146,9 @@ function renderChecklist(){
     const nt = c.topics.length;
     h += `<tbody id="cg-${c.key}" style="--sc:${c.color}">` + c.topics.map(([no,t0,sub0,subs0], j) => {
       const tp = TOPIC[no], [t,sub,subs] = tTopic(no,t0,sub0,subs0);
-      return `<tr id="tp-${no}">${j===0?`<td class="w" rowspan="${nt}">${c.w}%</td><td class="cat" rowspan="${nt}" id="cat-${c.key}"><span class="wm">${c.w}%</span><b>${esc(tCat(c)[0])}</b><span class="en">${esc(tCat(c)[1])}</span><span class="pts" id="pts-${c.key}">0 / ${c.max}</span><button type="button" data-all="${c.key}">${esc(T('passAll'))}</button></td>`:''}<td class="tno">${j+1}</td><td class="tt"><b>${esc(t)}</b><small>${esc(sub)}</small><span class="tsc" id="tsc-${no}">0/${TOPIC_PTS}</span></td><td class="subs">${
+      return `<tr id="tp-${no}">${j===0?`<td class="w" rowspan="${nt}">${c.w}%</td><td class="cat" rowspan="${nt}" id="cat-${c.key}"><span class="wm">${c.w}%</span><b>${esc(tCat(c)[0])}</b><span class="en">${esc(tCat(c)[1])}</span><span class="pts" id="pts-${c.key}">0 / ${c.max}</span><button type="button" data-all="${c.key}">${esc(T('passAll'))}</button></td>`:''}<td class="tno">${j+1}</td><td class="tt"><b>${esc(t)}</b><small>${esc(sub)}</small><span class="tsc" id="tsc-${no}">0/${tp.points}</span></td><td class="subs">${
         subs.map((s,k)=>`<button type="button" class="ci" id="it-${tp.first+k}" data-i="${tp.first+k}" aria-pressed="false"><span class="box">✓</span><span>${esc(s)}</span></button>`).join('')
-      }</td><td class="rm"><textarea data-note="${no}" aria-label="หมายเหตุ ${tp.code}"></textarea><div class="cam"><button type="button" data-cam="${no}" aria-label="ถ่ายรูป ${tp.code}">${CAM_SVG}</button></div></td><td class="got" id="got-${no}"></td><td class="full2">${TOPIC_PTS}</td></tr>`;
+      }</td><td class="rm"><textarea data-note="${no}" aria-label="หมายเหตุ ${tp.code}"></textarea><div class="cam"><button type="button" data-cam="${no}" aria-label="ถ่ายรูป ${tp.code}">${CAM_SVG}</button></div></td><td class="got" id="got-${no}"></td><td class="full2">${tp.points}</td></tr>`;
     }).join('') + `</tbody>`;
   });
   h += `</table><input type="file" id="cam-in" accept="${IMG_ACCEPT}" capture="environment" hidden><input type="file" id="lib-in" accept="${IMG_ACCEPT}" multiple hidden>`;
@@ -1191,8 +1224,8 @@ function updateTotals(){
   { const m = parseFloat($('#k-ms').value), h = parseFloat($('#k-hc').value); $('#k-mspct').textContent = h > 0 && !isNaN(m) ? `= ${f1(m / h * 100)}%` : '–'; }
   const r = calc(); let ans = 0;
   TOPICS.forEach(tp => { const tch = touched(tp); for (let k=0;k<tp.n;k++){ const i = tp.first+k, b = $('#it-'+i), x = tch && S.scores[i] !== 1; b.classList.toggle('x', x); b.querySelector('.box').textContent = x ? '✗' : '✓'; }
-    const s = topicScore(tp, S.scores) || 0, txt = (Number.isInteger(s) ? s : f2(s)), cl = s === TOPIC_PTS ? ' full' : s === 0 ? ' zero' : ' part';
-    const el = $('#tsc-'+tp.no); el.textContent = txt + '/' + TOPIC_PTS; el.className = 'tsc' + cl;
+    const s = topicScore(tp, S.scores) || 0, txt = (Number.isInteger(s) ? s : f2(s)), cl = s === tp.points ? ' full' : s === 0 ? ' zero' : ' part';
+    const el = $('#tsc-'+tp.no); el.textContent = txt + '/' + tp.points; el.className = 'tsc' + cl;
     const g = $('#got-'+tp.no); g.textContent = touched(tp) ? txt : ''; g.className = 'got' + (touched(tp) ? cl : ''); });
   CATS.forEach(c => {
     const a = c.topics.filter(([no]) => touched(TOPIC[no])).length; ans += a;
@@ -1430,7 +1463,7 @@ function fillLeader(){
 function fillAuditors(){
   const l = $('#f-line').value, sel = $('#f-aud-sel'), inp = $('#f-auditor'), list = l && isLineActive(l) ? audsOf(l) : [];
   const cur = inp.value.trim() || (store.get('nise-trm-people', {}).auditor || '');
-  sel.innerHTML = `<option value="">${esc(T('pickName'))}</option>` + list.map(a => `<option value="${esc(a.name)}">${esc(a.name)} · ${esc(a.bu)} · ${esc(a.pos)}</option>`).join('');
+  sel.innerHTML = `<option value="">${esc(T('pickName'))}</option>` + list.map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
   if (cur && list.some(a => a.name === cur)) { sel.value = cur; inp.value = cur; inp.hidden = true; }
   else { sel.value = ''; inp.value = ''; inp.hidden = true; }
 }
@@ -1549,7 +1582,7 @@ function kpiModal(a){
       <tr><th>Efficiency -15%</th><td class="in"><input class="num" data-k="effT" inputmode="decimal" value="${v('effT')}"></td><td class="in"><input class="num" data-k="effA" inputmode="decimal" value="${v('effA')}"></td></tr>
       <tr><th>Quality -15%</th><td class="in"><input class="num" data-k="qT" inputmode="decimal" value="${v('qT')}"></td><td class="in"><input class="num" data-k="qA" inputmode="decimal" value="${v('qA')}"></td></tr>
       <tr><th>PTP -20%</th><td class="in"><input class="num" data-k="ptpT" inputmode="decimal" value="${v('ptpT')}"></td><td class="in"><input class="num" data-k="ptpA" inputmode="decimal" value="${v('ptpA')}"></td></tr>
-      <tr><th>Process Audit -50%</th><td class="v">62</td><td class="v">${f2(avg(arr.map(x=>x.proc)))}</td></tr>
+      <tr><th>Process Audit -50%</th><td class="v">${PROC_MAX}</td><td class="v">${f2(avg(arr.map(x=>x.proc)))}</td></tr>
     </tbody></table>
     <div class="sub" id="km-tot" style="margin:10px 0 0"></div><div class="err" id="km-err" hidden></div>
     <div class="ctl" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-a="close">ปิด</button><button class="btn pri" data-a="save">บันทึก Actual</button></div></div>`;
@@ -1572,15 +1605,15 @@ function initAssess(){
   renderChecklist(); bindAssess();
   const activeLines = activeLineModels(), activeBUs = [...new Set(activeLines.map(model=>model.bu))];
   $('#f-line').innerHTML = `<option value="">${esc(T('pickLine'))}</option>` + activeBUs.map(b => { const ls = activeLines.filter(model=>model.bu===b); return `<optgroup label="${esc(b)}">` + ls.map(model=>`<option value="${esc(lineModelName(model))}">${esc(model.line)}${model.leader?' · '+esc(model.leader):''}</option>`).join('') + '</optgroup>'; }).join('');
-  $('#f-date').value = reportToday();
+  $('#f-date').value = currentDate();
   $('#b-save').disabled = true;
   $('#b-save').title = 'เว็บ Static Read-only ไม่สามารถบันทึกผลได้';
   $('#b-msg').textContent = 'โหมดอ่านอย่างเดียว: ทดลองกรอกแบบประเมินในหน้านี้ได้ แต่ไม่สามารถบันทึกผลได้';
   const ppl = store.get('nise-trm-people', {}); if (ppl.mgr) $('#f-mgr').value = ppl.mgr;
   fillAuditors();
   const lastK = store.get('nise-v2-last', ''), dr = lastK && store.get(DRAFTS_KEY, {})[lastK];
-  if (dr && dr.line && isLineActive(dr.line)) {
-    $('#f-line').value = dr.line; if (dr.date) $('#f-date').value = dr.date; if (dr.style) $('#f-style').value = dr.style;
+  if (dr && dr.line && dr.date === $('#f-date').value && isLineActive(dr.line)) {
+    $('#f-line').value = dr.line; if (dr.style) $('#f-style').value = dr.style;
     fillLeader(); $('#f-auditor').value = dr.auditor; fillAuditors();
     if (draftLoad(lastK)) toast(`กู้คืนแบบประเมินของ ${dr.auditor} ที่ยังไม่ได้บันทึก`);
   } else fillAuditors();
@@ -1589,10 +1622,10 @@ function initAssess(){
 
 /* =================== ฟอร์มเปล่า A4 (พิมพ์ตามภาษาที่เลือก) =================== */
 const BF = {
-  th:{line:'ไลน์',leader:'หัวหน้าไลน์',date:'วันที่',auditor:'ผู้ตรวจ',target:'Target',actual:'Actual',proc:'Process Audit 50% (เต็ม 62)',total:'Total / Result',pass:'ผ่าน',fail:'ไม่ผ่าน',no:'ข้อ',topic:'จุดตรวจ · หัวข้อ',crit:'เกณฑ์ย่อย (ติ๊กทีละข้อ)',rm:'หมายเหตุ / หลักฐาน',sum:'สรุปคะแนน',passMin:'ผ่าน (≥ 90%)',mgr:'ผู้จัดการ',foot:'Total = Eff hit × 15% + Quality hit × 15% + PTP hit × 20% + Process × 50% · ผ่าน ≥ 90% · ไม่ผ่าน < 90% · หัวข้อละ 2 คะแนน แบ่งตามสัดส่วนเกณฑ์ย่อยที่ผ่าน'},
-  en:{line:'Line',leader:'Line leader',date:'Date',auditor:'Auditor',target:'Target',actual:'Actual',proc:'Process Audit 50% (max 62)',total:'Total / Result',pass:'Pass',fail:'Fail',no:'No.',topic:'Location · Topic',crit:'Sub-criteria (tick each)',rm:'Remarks / evidence',sum:'Score summary',passMin:'Pass (≥ 90%)',mgr:'Manager',foot:'Total = Eff hit × 15% + Quality hit × 15% + PTP hit × 20% + Process × 50% · Pass ≥ 90% · Fail < 90% · 2 pts per topic, pro-rata by sub-criteria passed'},
-  vi:{line:'Chuyền',leader:'Tổ trưởng',date:'Ngày',auditor:'Người đánh giá',target:'Mục tiêu',actual:'Thực tế',proc:'Process Audit 50% (tối đa 62)',total:'Tổng / Kết quả',pass:'Đạt',fail:'Không đạt',no:'STT',topic:'Vị trí · Nội dung',crit:'Tiêu chí con (đánh dấu từng mục)',rm:'Ghi chú / bằng chứng',sum:'Tổng hợp điểm',passMin:'Đạt (≥ 90%)',mgr:'Quản lý',foot:'Total = Eff hit × 15% + Quality hit × 15% + PTP hit × 20% + Process × 50% · Đạt ≥ 90% · Không đạt < 90% · Mỗi mục 2 điểm, theo tỷ lệ tiêu chí đạt'},
-  lo:{line:'ສາຍການຜະລິດ',leader:'ຫົວໜ້າສາຍ',date:'ວັນທີ',auditor:'ຜູ້ປະເມີນ',target:'ເປົ້າໝາຍ',actual:'ຕົວຈິງ',proc:'Process Audit 50% (ເຕັມ 62)',total:'Total / ຜົນ',pass:'ຜ່ານ',fail:'ບໍ່ຜ່ານ',no:'ຂໍ້',topic:'ຈຸດກວດ · ຫົວຂໍ້',crit:'ເກນຍ່ອຍ (ໝາຍແຕ່ລະຂໍ້)',rm:'ໝາຍເຫດ / ຫຼັກຖານ',sum:'ສະຫຼຸບຄະແນນ',passMin:'ຜ່ານ (≥ 90%)',mgr:'ຜູ້ຈັດການ',foot:'Total = Eff hit × 15% + Quality hit × 15% + PTP hit × 20% + Process × 50% · ຜ່ານ ≥ 90% · ບໍ່ຜ່ານ < 90% · ຫົວຂໍ້ລະ 2 ຄະແນນ ແບ່ງຕາມສັດສ່ວນເກນຍ່ອຍທີ່ຜ່ານ'}
+  th:{line:'ไลน์',leader:'หัวหน้าไลน์',date:'วันที่',auditor:'ผู้ตรวจ',target:'Target',actual:'Actual',proc:'Process Audit 50%',total:'Total / Result',pass:'ผ่าน',fail:'ไม่ผ่าน',no:'ข้อ',topic:'จุดตรวจ · หัวข้อ',crit:'เกณฑ์ย่อย (ติ๊กทีละข้อ)',rm:'หมายเหตุ / หลักฐาน',sum:'สรุปคะแนน',passMin:'ผ่าน (≥ 90%)',mgr:'ผู้จัดการ',foot:'Total = Eff hit × 15% + Quality hit × 15% + PTP hit × 20% + Process × 50% · ผ่าน ≥ 90% · ไม่ผ่าน < 90% · คะแนนแต่ละหัวข้อแบ่งตามสัดส่วนเกณฑ์ย่อยที่ผ่าน'},
+  en:{line:'Line',leader:'Line leader',date:'Date',auditor:'Auditor',target:'Target',actual:'Actual',proc:'Process Audit 50%',total:'Total / Result',pass:'Pass',fail:'Fail',no:'No.',topic:'Location · Topic',crit:'Sub-criteria (tick each)',rm:'Remarks / evidence',sum:'Score summary',passMin:'Pass (≥ 90%)',mgr:'Manager',foot:'Total = Eff hit × 15% + Quality hit × 15% + PTP hit × 20% + Process × 50% · Pass ≥ 90% · Fail < 90% · Topic points are proportional to passed sub-criteria'},
+  vi:{line:'Chuyền',leader:'Tổ trưởng',date:'Ngày',auditor:'Người đánh giá',target:'Mục tiêu',actual:'Thực tế',proc:'Process Audit 50%',total:'Tổng / Kết quả',pass:'Đạt',fail:'Không đạt',no:'STT',topic:'Vị trí · Nội dung',crit:'Tiêu chí con (đánh dấu từng mục)',rm:'Ghi chú / bằng chứng',sum:'Tổng hợp điểm',passMin:'Đạt (≥ 90%)',mgr:'Quản lý',foot:'Total = Eff hit × 15% + Quality hit × 15% + PTP hit × 20% + Process × 50% · Đạt ≥ 90% · Không đạt < 90% · Điểm mỗi mục tính theo tỷ lệ tiêu chí con đạt'},
+  lo:{line:'ສາຍການຜະລິດ',leader:'ຫົວໜ້າສາຍ',date:'ວັນທີ',auditor:'ຜູ້ປະເມີນ',target:'ເປົ້າໝາຍ',actual:'ຕົວຈິງ',proc:'Process Audit 50%',total:'Total / ຜົນ',pass:'ຜ່ານ',fail:'ບໍ່ຜ່ານ',no:'ຂໍ້',topic:'ຈຸດກວດ · ຫົວຂໍ້',crit:'ເກນຍ່ອຍ (ໝາຍແຕ່ລະຂໍ້)',rm:'ໝາຍເຫດ / ຫຼັກຖານ',sum:'ສະຫຼຸບຄະແນນ',passMin:'ຜ່ານ (≥ 90%)',mgr:'ຜູ້ຈັດການ',foot:'Total = Eff hit × 15% + Quality hit × 15% + PTP hit × 20% + Process × 50% · ຜ່ານ ≥ 90% · ບໍ່ຜ່ານ < 90% · ຄະແນນຫົວຂໍ້ຄິດຕາມສັດສ່ວນເກນຍ່ອຍທີ່ຜ່ານ'}
 };
 function blankFormHTML(){
   const L = BF[LANG] || BF.th, bx = '<span class="bxi"></span>';
@@ -1600,7 +1633,7 @@ function blankFormHTML(){
   const logo = (document.querySelector('.logo .nyg') || {}).src || '';
   const head = `<div class="bf-top"><div style="display:flex;align-items:center;gap:10px">${logo?`<img src="${logo}" alt="" style="width:30px;height:30px;background:#fff;border-radius:5px;padding:1px">`:''}<div><b>NiSE Assessment</b><small>Nanyang Integrated Shopfloor Excellence · V.2 STD</small></div></div><div class="bf-v">NiSE V2 · ${TOPICS.length} / ${ITEMS.length} · ${PROC_MAX}</div></div>`;
   const fields = `<div class="bf-fields">${[L.line,L.leader,L.date,L.auditor].map(x=>`<div>${esc(x)}:<span></span></div>`).join('')}</div>`;
-  const kpi = `<table class="bf-kpi"><thead><tr><th></th><th>Efficiency 15%</th><th>Quality 15%</th><th>PTP 20%</th><th>${esc(L.proc)}</th><th>${esc(L.total)}</th></tr></thead><tbody><tr><th>${esc(L.target)}</th><td></td><td></td><td></td><td style="text-align:center">${PROC_MAX}</td><td rowspan="2" class="res"><div style="height:16px"></div>${bx} ${esc(L.pass)} &nbsp; ${bx} ${esc(L.fail)}</td></tr><tr><th>${esc(L.actual)}</th><td></td><td></td><td></td><td></td></tr></tbody></table>`;
+  const kpi = `<table class="bf-kpi"><thead><tr><th></th><th>Efficiency 15%</th><th>Quality 15%</th><th>PTP 20%</th><th>${esc(L.proc)} / ${PROC_MAX}</th><th>${esc(L.total)}</th></tr></thead><tbody><tr><th>${esc(L.target)}</th><td></td><td></td><td></td><td style="text-align:center">${PROC_MAX}</td><td rowspan="2" class="res"><div style="height:16px"></div>${bx} ${esc(L.pass)} &nbsp; ${bx} ${esc(L.fail)}</td></tr><tr><th>${esc(L.actual)}</th><td></td><td></td><td></td><td></td></tr></tbody></table>`;
   let rows = '';
   CATS.forEach(c => {
     rows += `<tbody style="--sc:${c.color}"><tr class="sec"><td colspan="6">${esc(secName(c))} · ${c.w}%</td></tr></tbody>`;
@@ -1626,83 +1659,151 @@ function printBlank(){
 /* =================== ADMIN (คนเดียวที่กรอก Actual) =================== */
 let ADMIN = '';   /* token จากเซิร์ฟเวอร์ · รหัสจริงอยู่ใน Code.gs (ADMIN_PASSWORD) ไม่ได้อยู่ในหน้าเว็บ */
 const isAdmin = () => !!ADMIN;
-function initAdminRegistry(configLines){
-  const savedAuditors = store.get(AUDITOR_REGISTRY_KEY, null);
-  const legacy = store.get(LEGACY_ADMIN_REGISTRY_KEY, null);
+const AUDITOR_BU_ORDER = ['G1', 'G2', 'G3', 'G4', 'TRM', 'EA'];
+const auditorBUColor = bu => BU_COL[bu.startsWith('G') ? 'NY' + bu : bu] || '#5B6B82';
+const MANAGE_PAGE_SIZE = 25;
+const MANAGE_PAGES = {lineModel:1, auditors:1, assessment:1};
+function initAdminRegistry(configLines, configAuditors){
   const defaults = (configLines || []).map(x => {
     const o = typeof x === 'string' ? {name:x} : x;
     const bu = String(o.bu || '').trim().toUpperCase();
     const name = String(o.name || '').trim();
     const line = String(o.line || name.replace(new RegExp('^' + bu + '\\s+', 'i'), '')).trim();
-    return {id:name || line, line, bu, leader:String(o.leader || ''), h1:o.h1 ?? '', active:o.active !== false};
+    return {id:name || line, line, bu, leader:String(o.leader || ''), image:String(o.image || o.photo || '').trim(), h1:o.h1 ?? '', active:o.active !== false};
   }).filter(x => x.line && x.bu);
   LINE_MODELS = defaults.map(x => ({
     id:String(x.id || lineModelName(x)),
     line:String(x.line || '').trim(),
     bu:String(x.bu || '').trim().toUpperCase(),
     leader:String(x.leader || '').trim(),
+    image:String(x.image || '').trim(),
     active:x.active !== false
   })).filter(x => x.line && x.bu);
-  const auditorRows = Array.isArray(savedAuditors) ? savedAuditors : legacy && Array.isArray(legacy.auditors) ? legacy.auditors : [];
-  AUDITOR_MODELS = auditorRows.map(x => ({
-    id:String(x.id || x.name || ''),
-    name:String(x.name || '').trim(),
-    position:String(x.position || x.pos || '').trim(),
-    bu:String(x.bu || '').trim().toUpperCase()
-  })).filter(x => x.name && x.position && x.bu);
+  AUDITOR_MODELS = (configAuditors || []).map(x => {
+    const assignedBUs = Array.isArray(x.bus) ? x.bus : [x.bu];
+    const bus = [...new Set(assignedBUs.map(bu=>String(bu || '').trim().toUpperCase()).filter(bu=>AUDITOR_BU_ORDER.includes(bu)))];
+    return {
+      id:String(x.id || x.name || ''),
+      name:String(x.name || '').trim(),
+      position:String(x.position || x.pos || '').trim(),
+      bus,
+      sortBU:AUDITOR_BU_ORDER.find(bu=>bus.includes(bu)) || ''
+    };
+  }).filter(x => x.name && x.position && x.bus.length);
   syncLineRegistry();
 }
 function syncLineRegistry(){
   LINE_MODELS.forEach(model => {
     const name = lineModelName(model);
     if (!LINES.includes(name)) LINES.push(name);
-    LINFO[name] = {...(LINFO[name] || {}), name, line:model.line, bu:model.bu, leader:model.leader};
+    LINFO[name] = {...(LINFO[name] || {}), name, line:model.line, bu:model.bu, leader:model.leader, image:model.image};
   });
   BUS = [...new Set([...BUS, ...LINE_MODELS.map(model => model.bu)])];
-  AUDS = [...BASE_AUDS, ...AUDITOR_MODELS.map(model => ({name:model.name, bu:model.bu, pos:model.position}))];
+  AUDS = AUDITOR_MODELS.flatMap(model => model.bus.map(bu=>({name:model.name, bu, pos:model.position})));
 }
-function persistAuditorModels(auditors){
-  try {
-    localStorage.setItem(AUDITOR_REGISTRY_KEY, JSON.stringify(auditors));
-    return true;
-  } catch(e) {
-    toast('บันทึกข้อมูลต้นแบบลงเครื่องไม่ได้: ' + (e.message || e), {assertive:true});
-    return false;
-  }
+function managePage(rows, key){
+  const totalPages = Math.max(1, Math.ceil(rows.length / MANAGE_PAGE_SIZE));
+  const page = Math.min(MANAGE_PAGES[key], totalPages);
+  MANAGE_PAGES[key] = page;
+  const start = (page - 1) * MANAGE_PAGE_SIZE;
+  return {
+    rows: rows.slice(start, start + MANAGE_PAGE_SIZE),
+    page,
+    totalPages,
+    start
+  };
 }
-function adminBUOptions(selected){
-  const options = [...new Set([...BU_ORDER.slice(0,6), ...BUS, ...LINE_MODELS.map(model => model.bu)])]
-    .sort((a,b)=>buRank(a)-buRank(b)||a.localeCompare(b));
-  return options.map(b=>`<option value="${esc(b)}"${b===selected?' selected':''}>${esc(buName(b))}</option>`).join('');
+function managePagination(page, totalPages, start, totalItems, key){
+  return `<nav class="manage-pagination" aria-label="Pagination">
+    <span class="manage-page-info">แสดง ${start + 1}–${Math.min(start + MANAGE_PAGE_SIZE, totalItems)} จาก ${totalItems} · ${MANAGE_PAGE_SIZE} รายการ/หน้า</span>
+    <div class="manage-page-controls">
+      <button type="button" class="btn" data-manage-page="${key}" data-page-action="prev"${page === 1 ? ' disabled' : ''}>ก่อนหน้า</button>
+      <span class="manage-page-number">${page} / ${totalPages}</span>
+      <button type="button" class="btn" data-manage-page="${key}" data-page-action="next"${page === totalPages ? ' disabled' : ''}>ถัดไป</button>
+    </div>
+  </nav>`;
 }
 function renderLineModelPage(){
   const rows = LINE_MODELS.slice().sort((a,b)=>buRank(a.bu)-buRank(b.bu)||a.bu.localeCompare(b.bu)||a.line.localeCompare(b.line));
+  const page = managePage(rows, 'lineModel');
   $('#line-model-count').textContent = `${rows.filter(x=>x.active).length} Active / ${rows.length} รายการ`;
   $('#line-model-table').innerHTML = rows.length ? `<div class="manage-table-wrap"><table class="manage-table">
-    <thead><tr><th>Line</th><th>BU</th><th>Leader</th><th>สถานะ</th></tr></thead>
-    <tbody>${rows.map(model=>`<tr>
+    <thead><tr><th>Line</th><th>BU</th><th>Leader</th><th>Image</th><th>สถานะ</th></tr></thead>
+    <tbody>${page.rows.map(model=>{
+      const image = photoUrl(model.image);
+      return `<tr>
       <td><span class="manage-primary">${esc(model.line)}</span></td>
       <td><span class="manage-bu">${esc(model.bu)}</span></td>
       <td>${model.leader?esc(model.leader):'<span class="manage-secondary">ยังไม่ระบุ</span>'}</td>
+      <td>${image ? `<img class="manage-line-image" src="${esc(image)}" alt="${esc('รูป ' + (model.leader || 'Leader'))}" loading="lazy" onerror="this.remove()">` : '<span class="manage-secondary">ยังไม่มีรูป</span>'}</td>
       <td><span class="manage-active${model.active?'':' off'}">${model.active?'Active':'Inactive'}</span></td>
-    </tr>`).join('')}</tbody></table></div>` : `<div class="manage-empty"><span class="manage-empty-icon">＋</span><strong>ยังไม่มี Production line</strong><span>เพิ่มรายการใน data/line.json แล้วโหลดหน้าใหม่</span></div>`;
+    </tr>`;
+    }).join('')}</tbody></table></div>${managePagination(page.page, page.totalPages, page.start, rows.length, 'lineModel')}` : `<div class="manage-empty"><span class="manage-empty-icon">＋</span><strong>ยังไม่มี Production line</strong><span>เพิ่มรายการใน data/line.json แล้วโหลดหน้าใหม่</span></div>`;
 }
 function renderAuditorPage(){
-  const rows = AUDITOR_MODELS.slice().sort((a,b)=>buRank(a.bu)-buRank(b.bu)||a.bu.localeCompare(b.bu)||a.name.localeCompare(b.name));
+  const sortBU = model => normalizeBU(model.sortBU || '');
+  const rows = AUDITOR_MODELS.slice().sort((a,b)=>buRank(sortBU(a))-buRank(sortBU(b))||sortBU(a).localeCompare(sortBU(b))||a.name.localeCompare(b.name));
+  const page = managePage(rows, 'auditors');
   $('#auditor-count').textContent = `${rows.length} รายการ`;
   $('#auditor-table').innerHTML = rows.length ? `<div class="manage-table-wrap"><table class="manage-table">
-    <thead><tr><th>Name</th><th>Position</th><th>Auditor BU</th><th></th></tr></thead>
-    <tbody>${rows.map(model=>`<tr>
+    <thead><tr><th>Name</th><th>Position</th><th>Auditor BU</th></tr></thead>
+    <tbody>${page.rows.map(model=>`<tr>
       <td><span class="manage-primary">${esc(model.name)}</span></td>
       <td>${esc(model.position)}</td>
-      <td><span class="manage-bu">${esc(model.bu)}</span></td>
-      <td><div class="manage-actions"><button type="button" class="btn" data-auditor-action="edit" data-id="${esc(model.id)}">แก้ไข</button><button type="button" class="btn" data-auditor-action="delete" data-id="${esc(model.id)}">ลบ</button></div></td>
-    </tr>`).join('')}</tbody></table></div>` : `<div class="manage-empty"><span class="manage-empty-icon">＋</span><strong>ยังไม่มีรายชื่อ Auditor</strong><span>เพิ่มชื่อและ BU เพื่อกำหนดสิทธิ์การเลือกไลน์</span></div>`;
+      <td><div class="auditor-bu-list">${AUDITOR_BU_ORDER.map(bu => {
+        const active = model.bus.includes(bu);
+        return `<button type="button" class="auditor-bu-chip${active ? ' active' : ''}" data-auditor-id="${esc(model.id)}" data-auditor-bu="${bu}" aria-label="${esc(model.name + ' · ' + bu)}" aria-pressed="${active}" style="--bu-color:${auditorBUColor(bu)}">${esc(bu)}</button>`;
+      }).join('')}</div></td>
+    </tr>`).join('')}</tbody></table></div>${managePagination(page.page, page.totalPages, page.start, rows.length, 'auditors')}` : `<div class="manage-empty"><span class="manage-empty-icon">＋</span><strong>ยังไม่มีรายชื่อ Auditor</strong><span>เพิ่มรายชื่อใน data/auditor.json แล้วโหลดหน้าใหม่</span></div>`;
+}
+function toggleAuditorBU(id, bu){
+  const model = AUDITOR_MODELS.find(item=>item.id===id);
+  if (!model || !AUDITOR_BU_ORDER.includes(bu)) return;
+  const selected = new Set(model.bus);
+  if (selected.has(bu)) selected.delete(bu); else selected.add(bu);
+  model.bus = AUDITOR_BU_ORDER.filter(item=>selected.has(item));
+  syncLineRegistry();
+  renderAuditorPage();
+  if ($('#f-line').value) fillAuditors();
+}
+function renderAssessmentPage(){
+  const rows = ASSESSMENT_ROWS, page = managePage(rows, 'assessment');
+  $('#assessment-count').textContent = `${rows.length} เกณฑ์ · ${TOPICS.length} หัวข้อ`;
+  $('#assessment-table').innerHTML = rows.length ? `<div class="manage-table-wrap"><table class="manage-table">
+    <thead><tr><th>ID</th><th>Section</th><th>Topic</th><th>Topic subtitle</th><th>Criterion</th><th>Score</th></tr></thead>
+    <tbody>${page.rows.map(item=>`<tr>
+      <td><span class="manage-primary">${esc(item.item_id)}</span></td>
+      <td><span class="manage-bu">${esc(item.section_code)}</span></td>
+      <td>${esc(item.topic_title)}</td>
+      <td>${esc(item.topic_subtitle)}</td>
+      <td class="assessment-criterion">${esc(item.criterion)}</td>
+      <td class="n">${esc(item.sub_points)} / ${esc(item.topic_points)}</td>
+    </tr>`).join('')}</tbody></table></div>${managePagination(page.page, page.totalPages, page.start, rows.length, 'assessment')}` : '<div class="manage-empty">ยังไม่มีข้อมูลใน data/assessment.json</div>';
+}
+function bindManagePagination(){
+  const targets = {
+    lineModel: ['#line-model-table', renderLineModelPage],
+    auditors: ['#auditor-table', renderAuditorPage],
+    assessment: ['#assessment-table', renderAssessmentPage]
+  };
+  Object.entries(targets).forEach(([key, [selector, render]]) => {
+    $(selector).addEventListener('click', event => {
+      const button = event.target.closest(`[data-manage-page="${key}"]`);
+      if (!button || button.disabled) return;
+      MANAGE_PAGES[key] += button.dataset.pageAction === 'next' ? 1 : -1;
+      render();
+    });
+  });
+  $('#auditor-table').addEventListener('click', event => {
+    const button = event.target.closest('[data-auditor-id][data-auditor-bu]');
+    if (button) toggleAuditorBU(button.dataset.auditorId, button.dataset.auditorBu);
+  });
 }
 function renderAdminPages(){
   if (!isAdmin()) return;
   renderLineModelPage();
   renderAuditorPage();
+  renderAssessmentPage();
 }
 async function refreshLineModelsFromFile(){
   $('#line-model-table').innerHTML = '<div class="manage-empty">กำลังอ่าน data/line.json…</div>';
@@ -1711,7 +1812,7 @@ async function refreshLineModelsFromFile(){
     if (PAGE !== 'line-model') return;
     BUS = config.bus || [];
     DATA_LATEST_DATE = config.latestDate || DATA_LATEST_DATE;
-    initAdminRegistry(config.lines || []);
+    initAdminRegistry(config.lines || [], config.auditors || []);
     refreshLineChoices();
     renderLineModelPage();
     renderHome();
@@ -1740,47 +1841,6 @@ function openAdminModalError(form, message){
   error.textContent = message;
   error.hidden = false;
 }
-function openAuditorEditor(id){
-  const existing = AUDITOR_MODELS.find(x=>x.id===id);
-  const model = existing || {name:'',position:'',bu:CUR_BU || BU_ORDER[0]};
-  const el = document.createElement('div'); el.className='scrim';
-  el.innerHTML = `<div class="modal manage-modal" role="dialog" aria-modal="true" aria-labelledby="manage-editor-title">
-    <div class="manage-modal-head"><div><h3 id="manage-editor-title">${existing?'แก้ไข Auditor':'เพิ่ม Auditor'}</h3><div class="sub" style="margin:0">Auditor จะเลือกได้เฉพาะไลน์ใน BU นี้</div></div><button type="button" class="btn" data-close aria-label="ปิด">×</button></div>
-    <form class="manage-form">
-      <div class="fld wide"><label for="auditor-name">Name <i>*</i></label><input class="inp" id="auditor-name" name="name" required maxlength="100" placeholder="ชื่อ-นามสกุล" value="${esc(model.name)}"></div>
-      <div class="fld"><label for="auditor-position">Position <i>*</i></label><input class="inp" id="auditor-position" name="position" required maxlength="80" placeholder="เช่น Auditor" value="${esc(model.position)}"></div>
-      <div class="fld"><label for="auditor-bu">Auditor BU <i>*</i></label><select class="inp" id="auditor-bu" name="bu" required>${adminBUOptions(model.bu)}</select></div>
-      <p class="manage-form-error" role="alert" hidden></p>
-      <div class="manage-form-actions"><button type="button" class="btn" data-close>ยกเลิก</button><button type="submit" class="btn pri">บันทึก Auditor</button></div>
-    </form></div>`;
-  document.body.appendChild(el);
-  const form=el.querySelector('form');
-  form.elements.name.focus();
-  el.addEventListener('click',e=>{if(e.target===el||e.target.closest('[data-close]'))el.remove();});
-  form.addEventListener('submit',e=>{
-    e.preventDefault();
-    const name=form.elements.name.value.trim().replace(/\s+/g,' '),position=form.elements.position.value.trim(),bu=form.elements.bu.value;
-    if(AUDITOR_MODELS.some(x=>x.id!==id&&x.bu===bu&&x.name.toLowerCase()===name.toLowerCase())){openAdminModalError(form,'มีชื่อ Auditor นี้ใน BU ที่เลือกแล้ว');return;}
-    const record={id:existing?existing.id:'auditor-'+Date.now().toString(36),name,position,bu};
-    const next=existing?AUDITOR_MODELS.map(x=>x.id===id?record:x):[...AUDITOR_MODELS,record];
-    if(!persistAuditorModels(next))return;
-    AUDITOR_MODELS=next;syncLineRegistry();renderAdminPages();fillAuditors();renderHome();
-    el.remove();toast('บันทึกข้อมูล Auditor แล้ว');
-  });
-}
-function bindAdminPages(){
-  $('#auditor-add').addEventListener('click',()=>openAuditorEditor());
-  $('#auditor-table').addEventListener('click',e=>{
-    const button=e.target.closest('[data-auditor-action]');if(!button)return;
-    const {auditorAction:action,id}=button.dataset,model=AUDITOR_MODELS.find(x=>x.id===id);if(!model)return;
-    if(action==='edit'){openAuditorEditor(id);return;}
-    if(action==='delete'&&window.confirm(`ลบรายชื่อ ${model.name} หรือไม่?`)){
-      const next=AUDITOR_MODELS.filter(x=>x.id!==id);
-      if(!persistAuditorModels(next))return;
-      AUDITOR_MODELS=next;syncLineRegistry();renderAuditorPage();fillAuditors();renderHome();toast('ลบ Auditor แล้ว');
-    }
-  });
-}
 function buildBuBars(){
   if (isVer(CUR_BU) && !isAdmin()) setBU('');
   [...(IMP_ON ? ['p-improve'] : []),'p-daily','p-line','p-action','p-period'].forEach(id => {
@@ -1797,7 +1857,7 @@ function applyAdmin(){
   $('#admin-lbl').textContent = isAdmin() ? 'Admin ✓' : 'Admin';
   if (READY) {
     buildBuBars();
-    if (['line-model','auditors'].includes(PAGE) && !isAdmin()) go('home');
+    if (['line-model','auditors','assessment'].includes(PAGE) && !isAdmin()) go('home');
     else if (PAGE === 'home') renderHome();
     renderAdminPages();
   }
@@ -1886,7 +1946,6 @@ function applyLang(){
   $('#pp-guide').innerHTML = T('guide');
   $('#f-auditor').placeholder = T('auditorPh'); if ($('#f-aud-sel').options.length) fillAuditors();
   const o = $('#f-line').querySelector('option[value=""]'); if (o) o.textContent = T('pickLine');
-  $('#h-sub').textContent = T('hSub', {d: dmyFull($('#f-date').value || reportToday())});
 }
 function updateThemeToggleLabel(){
   const labels = {
@@ -1935,14 +1994,13 @@ function pickBU(b){ if (!lineModelsForBU(b, true).length) { toast('BU นี้�
 async function renderHome(){
   if (!$('#h-bu').hidden) return renderBUs();
   const date = $('#f-date').value || reportToday(), box = $('#lcards');
-  $('#h-sub').textContent = T('hSub', {d: dmyFull(date)});
   const lines = lineModelsForBU(CUR_BU, true).map(lineModelName);
   if (!lines.length) { box.innerHTML = '<div class="empty">ยังไม่มี Line ที่เปิด Active ใน BU นี้</div>'; return; }
   let done = new Map();
   try { lineDays((await audits(date, date)).filter(a => inBU(a.line))).forEach(a => done.set(a.line, a)); }
   catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e.message || e)}</div>`; return; }
   box.innerHTML = lines.map(l => {
-    const info = LINFO[l] || {}, ph = photoUrl(info.photo).replace('sz=w120', 'sz=w300'), a = done.get(l);
+    const info = LINFO[l] || {}, ph = photoUrl(info.image || info.photo).replace('sz=w120', 'sz=w300'), a = done.get(l);
     const ini = esc((lineLab(l).match(/\d+/) || [lineLab(l).slice(0,2)])[0]);
     const mi = lineMeta(l);
     const st = a ? `<em class="st ${a.grade === 'ผ่าน' ? 'ok' : 'ng'}" style="font-style:normal">${a.n} รายการ · ${f1(a.pct)}%</em>` : `<em class="st" style="font-style:normal">${esc(T('stNone'))}</em>`;
@@ -2120,7 +2178,10 @@ function avgAudit(g){
   const pct = m(x => x.pct);
   return { ...a0, members: g, n: g.length, auditor: g.length + ' auditors', pct, procPct: m(x => x.procPct), proc: m(x => x.proc), hit, cats,
     effHit: m(x => x.effHit), qHit: m(x => x.qHit), ptpHit: m(x => x.ptpHit), grade: pct == null ? '' : level(pct),
-    scores: ITEMS.map((_, i) => g.filter(x => +x.scores[i] === 1).length * 2 >= g.length ? 1 : 0), notes: {}, photos: {},
+    scores: ITEMS.map((_, i) => {
+      const available = g.map(a=>a.scores[i]).filter(score=>score===0||score===1);
+      return available.length ? available.filter(score=>score===1).length * 2 >= available.length ? 1 : 0 : null;
+    }), notes: {}, photos: {},
     pendingKPI: g.some(x => x.pendingKPI), missingKPI: g.some(x => x.missingKPI) };
 }
 /* ผลต่อ ไลน์ต่อวัน (เฉลี่ยทุก auditor) */
@@ -2142,16 +2203,16 @@ const DR = { tab: 'sum', byId: new Map(), groups: new Map(), lines: [] };
 function lostTopics(a, catKey){
   return TOPICS.filter(tp => !catKey || tp.cat === catKey).map(tp => {
     const sc = topicScore(tp, a.scores) || 0, fails = ITEMS.filter(it => it.topic === tp.no && +a.scores[it.i] === 0).map(it => it.t);
-    return { tp, sc, lost: TOPIC_PTS - sc, fails, note: (a.notes || {})[tp.no] || '', photo: phList((a.photos || {})[tp.no]) };
+    return { tp, sc, lost: tp.points - sc, fails, note: (a.notes || {})[tp.no] || '', photo: phList((a.photos || {})[tp.no]) };
   }).filter(x => x.lost > 0.001 || x.note || x.photo.length);
 }
 /* ประเด็นของไลน์: รวมทุก auditor → หัวข้อ/เกณฑ์ที่มีคนให้ไม่ผ่าน */
 function lineIssues(g){
   return TOPICS.map(tp => {
-    const who = g.filter(a => (topicScore(tp, a.scores) || 0) < TOPIC_PTS - 0.001);
+    const who = g.filter(a => (topicScore(tp, a.scores) || 0) < tp.points - 0.001);
     const crit = ITEMS.filter(it => it.topic === tp.no).map(it => ({ it, n: g.filter(a => +a.scores[it.i] === 0).length })).filter(x => x.n);
     const notes = g.filter(a => (a.notes || {})[tp.no] || phList((a.photos || {})[tp.no]).length).map(a => ({ by: a.auditor, t: (a.notes || {})[tp.no] || '', photo: phList((a.photos || {})[tp.no]) }));
-    const lost = avg(g.map(a => TOPIC_PTS - (topicScore(tp, a.scores) || 0)));
+    const lost = avg(g.map(a => tp.points - (topicScore(tp, a.scores) || 0)));
     return { tp, n: who.length, lost, crit, notes };
   }).filter(x => x.n).sort((a, b) => b.n - a.n || b.lost - a.lost || a.tp.no - b.tp.no);
 }
@@ -2224,7 +2285,7 @@ function drModal(id, catKey){
   const body = cats.map(c => {
     const rows = lostTopics(a, c.key), nf = ITEMS.filter(it=>it.cat===c.key && +a.scores[it.i]===0).length;
     return `<div class="dm-sec" style="--sc:${c.color}"><div class="dm-band"><b>${esc(c.name)} · ${c.w}%</b><span><em>ได้ ${f1(a.hit[c.key])}%</em>${nf?`<em>ไม่ผ่าน ${nf} เกณฑ์</em>`:'<em>ผ่านครบ</em>'}</span></div>${
-      rows.length ? rows.map(x=>`<div class="dm-row"><div class="dm-t"><b>${x.tp.code} ${esc(x.tp.t)}</b><small>${esc(x.tp.sub)}</small><span class="sc ${cls(x.sc/TOPIC_PTS*100)}">${scN(Math.round(x.sc*100)/100)} / ${TOPIC_PTS}</span></div><div class="dm-d">${x.fails.map(t=>`<div class="x"><span>${esc(t)}</span></div>`).join('')}${x.note?`<div class="fd">Findings: ${esc(x.note)}</div>`:(x.fails.length?'<div class="fd">Findings: –</div>':'')}${x.photo.length?`<div class="fd">${phLinks(x.photo)}</div>`:''}</div></div>`).join('')
+      rows.length ? rows.map(x=>`<div class="dm-row"><div class="dm-t"><b>${x.tp.code} ${esc(x.tp.t)}</b><small>${esc(x.tp.sub)}</small><span class="sc ${cls(x.sc/x.tp.points*100)}">${scN(Math.round(x.sc*100)/100)} / ${x.tp.points}</span></div><div class="dm-d">${x.fails.map(t=>`<div class="x"><span>${esc(t)}</span></div>`).join('')}${x.note?`<div class="fd">Findings: ${esc(x.note)}</div>`:(x.fails.length?'<div class="fd">Findings: –</div>':'')}${x.photo.length?`<div class="fd">${phLinks(x.photo)}</div>`:''}</div></div>`).join('')
       : '<div class="dm-ok">✓ ผ่านทุกเกณฑ์ในหมวดนี้</div>'}</div>`;
   }).join('');
   const el = document.createElement('div'); el.className = 'scrim dmw';
@@ -2252,10 +2313,10 @@ function lrSlide(l, g, date, rec){
   const tName = no => tTopic(no, TOPIC[no].t, TOPIC[no].sub, ITEMS.filter(it=>it.topic===no).map(it=>it.t));
   let bottom;
   if (IM) {    
-    const gains = TOPICS.map(tp => ({ tp, b: avg(rate.slice(tp.first, tp.first+tp.n)) * TOPIC_PTS, a: avg(IM.v.slice(tp.first, tp.first+tp.n)) * TOPIC_PTS, n: fixed.filter(i => ITEMS[i].topic === tp.no).length }))
+    const gains = TOPICS.map(tp => ({ tp, b: avg(rate.slice(tp.first, tp.first+tp.n)) * tp.points, a: avg(IM.v.slice(tp.first, tp.first+tp.n)) * tp.points, n: fixed.filter(i => ITEMS[i].topic === tp.no).length }))
       .filter(x => x.a - x.b > 0.001).sort((x, y) => (y.a - y.b) - (x.a - x.b));
     const left = ITEMS.filter((_, i) => IM.v[i] < 1).length;
-    bottom = `<h4>Improvements <small>(${fixed.length} criteria fixed in ${gains.length} topics · ${left} criteria still open${hasKA(rec.kAfter) ? ' · KPI actual updated' : ''})</small></h4><div class="s-ig">${gains.length ? '' : '<div class="si"><div><b>KPI actual improved after workshop</b><small>No checklist criteria changed</small></div></div>'}${gains.slice(0, 6).map(x => { const [t, sub] = tName(x.tp.no); return `<div class="si"><span class="sn" style="background:${CAT[x.tp.cat].color}">+${f2(x.a - x.b)}</span><div><b>${x.tp.code} · ${esc(sub)}</b><small>${esc(t)} · ${f2(x.b)} → ${f2(x.a)} / ${TOPIC_PTS}</small></div></div>`; }).join('')}</div>`;
+    bottom = `<h4>Improvements <small>(${fixed.length} criteria fixed in ${gains.length} topics · ${left} criteria still open${hasKA(rec.kAfter) ? ' · KPI actual updated' : ''})</small></h4><div class="s-ig">${gains.length ? '' : '<div class="si"><div><b>KPI actual improved after workshop</b><small>No checklist criteria changed</small></div></div>'}${gains.slice(0, 6).map(x => { const [t, sub] = tName(x.tp.no); return `<div class="si"><span class="sn" style="background:${CAT[x.tp.cat].color}">+${f2(x.a - x.b)}</span><div><b>${x.tp.code} · ${esc(sub)}</b><small>${esc(t)} · ${f2(x.b)} → ${f2(x.a)} / ${x.tp.points}</small></div></div>`; }).join('')}</div>`;
   } else {
     const iss = lineIssues(g).slice(0, 6);
     bottom = `<h4>Top issues <small>(number of auditors marking FAIL)</small></h4><div class="s-ig">${iss.length ? iss.map(x => { const [t, sub] = tName(x.tp.no); return `<div class="si"><span class="sn" style="background:${CAT[x.tp.cat].color}">${x.n}/${g.length}</span><div><b>${x.tp.code} · ${esc(sub)}</b><small>${esc(t)}</small></div></div>`; }).join('') : '<div class="si"><div><b>All auditors passed every criterion</b></div></div>'}</div>`;
@@ -2342,7 +2403,7 @@ function baSlide(st, date, rec){
     return `<div class="ba-cr"><div class="sm-cl"><b style="color:${c.color}">${c.key}</b><span>${cname(c)}</span></div>
       <div class="ba-bars"><div class="ba-b"><div class="st2"><i style="width:${Math.min(100,b)}%;background:#9aa5b5"></i><u></u></div><b>${f1(b)}%</b></div>
       <div class="ba-b"><div class="st2"><i style="width:${Math.min(100,a)}%;background:${c.color}"></i><u></u></div><b style="color:${col(a)}">${f1(a)}%${a - b > 0.05 ? `<em>+${f1(a - b)}</em>` : ''}</b></div></div></div>`; }).join('');
-  const gains = TOPICS.map(tp => ({ tp, b: avg(rate.slice(tp.first, tp.first+tp.n)) * TOPIC_PTS, a: avg(IM.v.slice(tp.first, tp.first+tp.n)) * TOPIC_PTS }))
+  const gains = TOPICS.map(tp => ({ tp, b: avg(rate.slice(tp.first, tp.first+tp.n)) * tp.points, a: avg(IM.v.slice(tp.first, tp.first+tp.n)) * tp.points }))
     .filter(x => x.a - x.b > 0.001).sort((x, y) => (y.a - y.b) - (x.a - x.b)).slice(0, 4);
   const tName = no => tTopic(no, TOPIC[no].t, TOPIC[no].sub, ITEMS.filter(it=>it.topic===no).map(it=>it.t));
   return `<div class="sl-wrap" data-line="${esc(l)}_BeforeAfter"><div class="slide ba">
@@ -2353,7 +2414,7 @@ function baSlide(st, date, rec){
       <div class="ba-mid"><h4>Score by category <small>(grey = before · color = after · dashed = ${TARGET}%)</small></h4>${rows}</div>
       ${card('after', IM.total, IM.kh, IM.procPct, okA)}
     </div>
-    <div class="s-iss"><h4>Key improvements <small>(${st.fixed} criteria fixed${hasKA(rec && rec.kAfter) ? ' · KPI actual updated' : ''})</small></h4><div class="s-ig ba-ig">${gains.length ? gains.map(x => { const [t, sub] = tName(x.tp.no); return `<div class="si"><span class="sn" style="background:${CAT[x.tp.cat].color}">+${f2(x.a - x.b)}</span><div><b>${x.tp.code} · ${esc(sub)}</b><small>${esc(t)} · ${f2(x.b)} → ${f2(x.a)} / ${TOPIC_PTS}</small></div></div>`; }).join('') : '<div class="si"><div><b>KPI actual improved</b><small>No checklist criteria changed</small></div></div>'}</div></div>
+    <div class="s-iss"><h4>Key improvements <small>(${st.fixed} criteria fixed${hasKA(rec && rec.kAfter) ? ' · KPI actual updated' : ''})</small></h4><div class="s-ig ba-ig">${gains.length ? gains.map(x => { const [t, sub] = tName(x.tp.no); return `<div class="si"><span class="sn" style="background:${CAT[x.tp.cat].color}">+${f2(x.a - x.b)}</span><div><b>${x.tp.code} · ${esc(sub)}</b><small>${esc(t)} · ${f2(x.b)} → ${f2(x.a)} / ${x.tp.points}</small></div></div>`; }).join('') : '<div class="si"><div><b>KPI actual improved</b><small>No checklist criteria changed</small></div></div>'}</div></div>
     <div class="s-foot"><span>${mi.facil ? 'Shopfloor facilitators: <b>' + esc(mi.facil) + '</b>' : ''}</span><span>Line score = average of all auditors · Total = Eff×15% + Quality×15% + PTP×20% + Process×50%</span></div>
   </div></div>`;
 }
@@ -2476,7 +2537,7 @@ function impCompute(A, rate, items, kBase, kAfter){
   items = items || {};
   const v = ITEMS.map((_, i) => items[i] ? 1 : rate[i]);
   const cats = {}; CATS.forEach(c => cats[c.key] = 0); let proc = 0;
-  TOPICS.forEach(tp => { const sc = avg(v.slice(tp.first, tp.first + tp.n)) * TOPIC_PTS; cats[tp.cat] += sc; proc += sc; });
+  TOPICS.forEach(tp => { const sc = avg(v.slice(tp.first, tp.first + tp.n)) * tp.points; cats[tp.cat] += sc; proc += sc; });
   const hit = {}; CATS.forEach(c => hit[c.key] = cats[c.key] / c.max * 100);
   const procPct = proc / PROC_MAX * 100;
   let total = A.pct == null ? null : A.pct + 0.5 * (procPct - A.procPct);    
@@ -2530,10 +2591,10 @@ function drawIMP(){
     h += `<div class="im-sec" style="--sc:${c.color}" data-cat="${c.key}"><div class="im-band"><span>${esc(cn)} · ${c.w}%</span><span><em>${f1(A.hit[c.key])}% → ${f1(r.hit[c.key])}%</em></span></div>`;
     c.topics.forEach(([no, t0, sub0, subs0]) => {
       const tp = TOPIC[no], [t, sub, subs] = tTopic(no, t0, sub0, subs0);
-      const before = avg(IMP.rate.slice(tp.first, tp.first + tp.n)) * TOPIC_PTS, after = avg(r.v.slice(tp.first, tp.first + tp.n)) * TOPIC_PTS;
+      const before = avg(IMP.rate.slice(tp.first, tp.first + tp.n)) * tp.points, after = avg(r.v.slice(tp.first, tp.first + tp.n)) * tp.points;
       const allok = IMP.rate.slice(tp.first, tp.first + tp.n).every(x => x >= 1);
       const ph = phList(IMP.photos[no]);
-      h += `<div class="im-tp${allok ? ' allok' : ''}" data-no="${no}"><div class="tt"><b>${tp.code} ${esc(t)}</b><small>${esc(sub)}</small><span class="sc" style="color:${col(after / TOPIC_PTS * 100)}">${f2(before)} → ${f2(after)} / ${TOPIC_PTS}</span></div><div class="its">${
+      h += `<div class="im-tp${allok ? ' allok' : ''}" data-no="${no}"><div class="tt"><b>${tp.code} ${esc(t)}</b><small>${esc(sub)}</small><span class="sc" style="color:${col(after / tp.points * 100)}">${f2(before)} → ${f2(after)} / ${tp.points}</span></div><div class="its">${
         subs.map((s, k) => { const i = tp.first + k, rt = IMP.rate[i], nP = Math.round(rt * g.length);
           return rt >= 1 ? `<div class="im-it lock" title="ทุก auditor ให้ผ่าน · ล็อก"><span class="bx">✓</span><span>${esc(s)}</span><span class="rt">${nP}/${g.length} 🔒</span></div>`
             : `<button type="button" class="im-it open" data-i="${i}" aria-pressed="${!!IMP.items[i]}"><span class="bx">✓</span><span>${esc(s)}</span><span class="rt">${IMP.items[i] ? 'แก้ไขแล้ว' : `${nP}/${g.length} ผ่าน`}</span></button>`; }).join('')
@@ -2704,7 +2765,6 @@ function gapTable(rows){
 /* =================== PAGE 3 : WEEK / MONTH SUMMARY =================== */
 const W = { mode: 'week' };
 const MS_TARGET = 35;
-const CAT_COL = Object.fromEntries(CATS.map(c=>[c.key,c.color]));
 const kpiCache = {};
 function kpis(from, to){ const k = from+'|'+to; if (!kpiCache[k]) kpiCache[k] = call('getKPI', from, to); return kpiCache[k]; }
 const dmy = s => { const d = pd(s); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}`; };
@@ -2725,7 +2785,7 @@ function msOf(rows){ // latest headcount row per line in the period → % multis
   return hc ? {pct: ms/hc*100, ms, hc} : null;
 }
 function avatar(l){
-  const info = LINFO[l] || {}, ph = photoUrl(info.photo);
+  const info = LINFO[l] || {}, ph = photoUrl(info.image || info.photo);
   const ini = esc((lineLab(l).match(/\d+/)||[lineLab(l).slice(0,2)])[0]);
   return `<span class="av">${ini}${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
 }
@@ -2897,7 +2957,7 @@ function srMatrix(){
   const cell = v => v == null ? '–' : `<span class="cl" style="background:${v>=TARGET?'#e6f4ec':v>=MIDLINE?'#fff6e0':'#fdecec'};color:${col(v)}">${Math.round(v)}</span>`;
   const body = lines.map((x,i) => { const g = R.cur.filter(a => a.line === x.l); const pr = avg(g.map(a => a.proc));
     return `<tr><td>${i+1}</td><td class="l"><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader || '–')}</small></td>${CATS.map(c => `<td>${cell(avg(g.map(a => a.hit[c.key])))}</td>`).join('')}<td>${pr!=null?f1(pr):'–'}</td><td style="font-weight:700;color:${x.a!=null?col(x.a):'#9aa5b5'}">${x.a!=null?f1(x.a)+'%':'–'}</td><td>${x.eff!=null?f1(x.eff)+'%':'–'}<br><small style="color:#7a8698">H1 ${x.h1?f1(x.h1)+'%':'–'}</small></td><td>${x.ms?f1(x.ms.pct)+'%':'–'}<br><small style="color:#7a8698">${x.ms?x.ms.ms+'/'+x.ms.hc:''}</small></td><td>${x.a!=null?`<span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(ST(x.a>=TARGET?'ok':'ng'))}</span>`:'–'}</td></tr>`; }).join('');
-  return srWrap(`${top(ST('mxT'))}<div class="sr-full"><table class="sr-mx"><thead><tr><th>#</th><th>${esc(ST('line'))}</th>${CATS.map(c => `<th>${esc(c.key)}</th>`).join('')}<th>Process<br>/62</th><th>NiSE</th><th>Eff</th><th>MS</th><th>${esc(ST('res'))}</th></tr></thead><tbody>${body}</tbody></table></div>${srFoot()}`, 'ByLine');
+  return srWrap(`${top(ST('mxT'))}<div class="sr-full"><table class="sr-mx"><thead><tr><th>#</th><th>${esc(ST('line'))}</th>${CATS.map(c => `<th>${esc(c.key)}</th>`).join('')}<th>Process<br>/${PROC_MAX}</th><th>NiSE</th><th>Eff</th><th>MS</th><th>${esc(ST('res'))}</th></tr></thead><tbody>${body}</tbody></table></div>${srFoot()}`, 'ByLine');
 }
 /* สไลด์ 4: Top 10 เกณฑ์ย่อยที่ไม่ผ่าน */
 function srPareto(){
@@ -3084,7 +3144,7 @@ function paretoSVG(top, totalLost){
 
 /* =================== router & init =================== */
 const IMP_ON = false;   /* v7.2: BU ประเมินตนเอง · ปิดหน้า Improvement */
-const ADMIN_PAGES = ['line-model','auditors'];
+const ADMIN_PAGES = ['line-model','auditors','assessment'];
 const PAGES = ['home','assess','daily','line','action','period','exec',...ADMIN_PAGES];
 /* วันที่ของหน้ารายงานใช้ร่วมกัน: เลือกวันในหน้าไหน หน้าอื่นก็เปิดวันเดียวกัน (Improvement / รายงาน / Line Result / Action Plan) */
 const RD_ID = { improve:'im-date', daily:'d-date', line:'lr-date', action:'ap-date' };
@@ -3114,7 +3174,11 @@ function route(force){
   syncRoute(p);
   if (RD_ID[p] && REPORT_DATE) $('#' + RD_ID[p]).value = REPORT_DATE;
   if (p === 'home') renderHome();
-  if (p === 'assess') { fillLeader(); updateTotals(); }
+  if (p === 'assess') {
+    const today = currentDate();
+    if ($('#f-date').value !== today) { $('#f-date').value = today; draftSwitch(); }
+    fillLeader(); updateTotals();
+  }
   if (p === 'daily') renderDaily();
   if (p === 'period') renderPeriod();
   if (p === 'exec') renderExec();
@@ -3123,6 +3187,7 @@ function route(force){
   if (p === 'improve') renderIMP();
   if (p === 'line-model') refreshLineModelsFromFile();
   if (p === 'auditors') renderAuditorPage();
+  if (p === 'assessment') renderAssessmentPage();
 }
 // Apps Script adds <base target="_top">, so plain #links would change the outer page: route in-page instead
 function syncRoute(p){ if (p === 'assess' && syncKeyNow()) syncStart(); else if (p !== 'assess') syncStop(); }
@@ -3144,11 +3209,11 @@ async function init(){
   setHH();
   document.querySelectorAll('.tabs a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); go(a.dataset.p); }));
   window.addEventListener('hashchange', () => route());
+  bindManagePagination();
   route();                                  // show the page shell right away
   try {
     const cfg = await call('getConfig');
     DATA_LATEST_DATE = cfg.latestDate || '';
-    BASE_AUDS = cfg.auditors || [];
     BUS = cfg.bus || [];
     EXT_BU = cfg.ext || [];
     (cfg.lines || []).forEach(x => {
@@ -3156,15 +3221,23 @@ async function init(){
       LINES.push(o.name);
       LINFO[o.name] = o;
     });
-    initAdminRegistry(cfg.lines || []);
+    initAdminRegistry(cfg.lines || [], cfg.auditors || []);
     $('#f-date').value = reportToday();
     $('#d-date').value = reportToday();
   } catch(e) {
     showErr('โหลดข้อมูล Static ไม่ได้ – ' + (e.message || e));
   }
   try {
+    configureAssessment(await call('getAssessment'));
+  } catch(e) {
+    showErr('โหลดข้อมูล data/assessment.json ไม่ได้ – ' + (e.message || e));
+    READY = true;
+    document.body.classList.remove('is-loading');
+    return;
+  }
+  try {
     initAssess();
-    bindHome(); bindAdminPages(); applyLang();
+    bindHome(); applyLang();
     $('#d-date').addEventListener('change', renderDaily);
     bindDaily(); bindLR(); bindAP(); bindSR(); bindExec();
     /* แถบเลือก BU บนหน้ารายงาน: ผลของ BU ใคร BU มัน */

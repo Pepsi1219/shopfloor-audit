@@ -1,0 +1,3184 @@
+window.APP_VER = '0.1.15';
+(function(){
+  function bar(msg){
+    var el = document.getElementById('errbar');
+    if (!el) { el = document.createElement('div'); el.id = 'errbar'; el.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99;background:#fbe6e6;color:#8e0b20;font:13px/1.4 sans-serif;padding:10px 16px;border-top:3px solid #c8102e;white-space:pre-wrap'; (document.body || document.documentElement).appendChild(el); }
+    el.textContent = 'เกิดข้อผิดพลาด (' + window.APP_VER + '): ' + msg + '\nแคปหน้าจอนี้ส่งให้ Admin';
+  }
+  window.__showErr = bar;
+  window.addEventListener('error', function(e){ bar((e.message || 'script error') + (e.lineno ? ' @ บรรทัด ' + e.lineno + ':' + e.colno : '')); });
+  window.addEventListener('unhandledrejection', function(e){ bar(String(e.reason && e.reason.message || e.reason)); });
+  setTimeout(function(){ if (!window.__APP_OK) bar('สคริปต์หลักไม่ทำงาน (ไม่ได้เริ่มภายใน 15 วินาที)'); }, 15000);
+})();
+
+var NiseQR=(function(){var M={};function R(n){return M[n.replace("./","")];}
+M["QRMode"]=(function(){var module={exports:{}};
+module.exports = {
+    MODE_NUMBER :       1 << 0,
+    MODE_ALPHA_NUM :    1 << 1,
+    MODE_8BIT_BYTE :    1 << 2,
+    MODE_KANJI :        1 << 3
+};
+return module.exports;})();
+M["QRErrorCorrectLevel"]=(function(){var module={exports:{}};
+module.exports = {
+	L : 1,
+	M : 0,
+	Q : 3,
+	H : 2
+};
+return module.exports;})();
+M["QRMaskPattern"]=(function(){var module={exports:{}};
+module.exports = {
+	PATTERN000 : 0,
+	PATTERN001 : 1,
+	PATTERN010 : 2,
+	PATTERN011 : 3,
+	PATTERN100 : 4,
+	PATTERN101 : 5,
+	PATTERN110 : 6,
+	PATTERN111 : 7
+};
+return module.exports;})();
+M["QRMath"]=(function(){var module={exports:{}};
+var QRMath = {
+	glog : function(n) {
+		if (n < 1) {
+			throw new Error("glog(" + n + ")");
+		}
+		return QRMath.LOG_TABLE[n];
+	},
+	gexp : function(n) {
+		while (n < 0) {
+			n += 255;
+		}
+		while (n >= 256) {
+			n -= 255;
+		}
+		return QRMath.EXP_TABLE[n];
+	},
+	EXP_TABLE : new Array(256),
+	LOG_TABLE : new Array(256)
+};
+for (var i = 0; i < 8; i++) {
+	QRMath.EXP_TABLE[i] = 1 << i;
+}
+for (var i = 8; i < 256; i++) {
+	QRMath.EXP_TABLE[i] = QRMath.EXP_TABLE[i - 4]
+		^ QRMath.EXP_TABLE[i - 5]
+		^ QRMath.EXP_TABLE[i - 6]
+		^ QRMath.EXP_TABLE[i - 8];
+}
+for (var i = 0; i < 255; i++) {
+	QRMath.LOG_TABLE[QRMath.EXP_TABLE[i] ] = i;
+}
+module.exports = QRMath;
+return module.exports;})();
+M["QRPolynomial"]=(function(){var module={exports:{}};
+var QRMath = R('./QRMath');
+function QRPolynomial(num, shift) {
+	if (num.length === undefined) {
+		throw new Error(num.length + "/" + shift);
+	}
+	var offset = 0;
+	while (offset < num.length && num[offset] === 0) {
+		offset++;
+	}
+	this.num = new Array(num.length - offset + shift);
+	for (var i = 0; i < num.length - offset; i++) {
+		this.num[i] = num[i + offset];
+	}
+}
+QRPolynomial.prototype = {
+	get : function(index) {
+		return this.num[index];
+	},
+	getLength : function() {
+		return this.num.length;
+	},
+	multiply : function(e) {
+		var num = new Array(this.getLength() + e.getLength() - 1);
+		for (var i = 0; i < this.getLength(); i++) {
+			for (var j = 0; j < e.getLength(); j++) {
+				num[i + j] ^= QRMath.gexp(QRMath.glog(this.get(i) ) + QRMath.glog(e.get(j) ) );
+			}
+		}
+		return new QRPolynomial(num, 0);
+	},
+	mod : function(e) {
+		if (this.getLength() - e.getLength() < 0) {
+			return this;
+		}
+		var ratio = QRMath.glog(this.get(0) ) - QRMath.glog(e.get(0) );
+		var num = new Array(this.getLength() );
+		for (var i = 0; i < this.getLength(); i++) {
+			num[i] = this.get(i);
+		}
+		for (var x = 0; x < e.getLength(); x++) {
+			num[x] ^= QRMath.gexp(QRMath.glog(e.get(x) ) + ratio);
+		}
+		return new QRPolynomial(num, 0).mod(e);
+	}
+};
+module.exports = QRPolynomial;
+return module.exports;})();
+M["QRBitBuffer"]=(function(){var module={exports:{}};
+function QRBitBuffer() {
+	this.buffer = [];
+	this.length = 0;
+}
+QRBitBuffer.prototype = {
+	get : function(index) {
+		var bufIndex = Math.floor(index / 8);
+		return ( (this.buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+	},
+	put : function(num, length) {
+		for (var i = 0; i < length; i++) {
+			this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+		}
+	},
+	getLengthInBits : function() {
+		return this.length;
+	},
+	putBit : function(bit) {
+		var bufIndex = Math.floor(this.length / 8);
+		if (this.buffer.length <= bufIndex) {
+			this.buffer.push(0);
+		}
+		if (bit) {
+			this.buffer[bufIndex] |= (0x80 >>> (this.length % 8) );
+		}
+		this.length++;
+	}
+};
+module.exports = QRBitBuffer;
+return module.exports;})();
+M["QR8bitByte"]=(function(){var module={exports:{}};
+var QRMode = R('./QRMode');
+function QR8bitByte(data) {
+	this.mode = QRMode.MODE_8BIT_BYTE;
+	this.data = data;
+}
+QR8bitByte.prototype = {
+	getLength : function() {
+		return this.data.length;
+	},
+	write : function(buffer) {
+		for (var i = 0; i < this.data.length; i++) {
+			buffer.put(this.data.charCodeAt(i), 8);
+		}
+	}
+};
+module.exports = QR8bitByte;
+return module.exports;})();
+M["QRRSBlock"]=(function(){var module={exports:{}};
+var QRErrorCorrectLevel = R('./QRErrorCorrectLevel');
+function QRRSBlock(totalCount, dataCount) {
+	this.totalCount = totalCount;
+	this.dataCount  = dataCount;
+}
+QRRSBlock.RS_BLOCK_TABLE = [
+	[1, 26, 19],
+	[1, 26, 16],
+	[1, 26, 13],
+	[1, 26, 9],
+	[1, 44, 34],
+	[1, 44, 28],
+	[1, 44, 22],
+	[1, 44, 16],
+	[1, 70, 55],
+	[1, 70, 44],
+	[2, 35, 17],
+	[2, 35, 13],
+	[1, 100, 80],
+	[2, 50, 32],
+	[2, 50, 24],
+	[4, 25, 9],
+	[1, 134, 108],
+	[2, 67, 43],
+	[2, 33, 15, 2, 34, 16],
+	[2, 33, 11, 2, 34, 12],
+	[2, 86, 68],
+	[4, 43, 27],
+	[4, 43, 19],
+	[4, 43, 15],
+	[2, 98, 78],
+	[4, 49, 31],
+	[2, 32, 14, 4, 33, 15],
+	[4, 39, 13, 1, 40, 14],
+	[2, 121, 97],
+	[2, 60, 38, 2, 61, 39],
+	[4, 40, 18, 2, 41, 19],
+	[4, 40, 14, 2, 41, 15],
+	[2, 146, 116],
+	[3, 58, 36, 2, 59, 37],
+	[4, 36, 16, 4, 37, 17],
+	[4, 36, 12, 4, 37, 13],
+	[2, 86, 68, 2, 87, 69],
+	[4, 69, 43, 1, 70, 44],
+	[6, 43, 19, 2, 44, 20],
+	[6, 43, 15, 2, 44, 16],
+	[4, 101, 81],
+	[1, 80, 50, 4, 81, 51],
+	[4, 50, 22, 4, 51, 23],
+	[3, 36, 12, 8, 37, 13],
+	[2, 116, 92, 2, 117, 93],
+	[6, 58, 36, 2, 59, 37],
+	[4, 46, 20, 6, 47, 21],
+	[7, 42, 14, 4, 43, 15],
+	[4, 133, 107],
+	[8, 59, 37, 1, 60, 38],
+	[8, 44, 20, 4, 45, 21],
+	[12, 33, 11, 4, 34, 12],
+	[3, 145, 115, 1, 146, 116],
+	[4, 64, 40, 5, 65, 41],
+	[11, 36, 16, 5, 37, 17],
+	[11, 36, 12, 5, 37, 13],
+	[5, 109, 87, 1, 110, 88],
+	[5, 65, 41, 5, 66, 42],
+	[5, 54, 24, 7, 55, 25],
+	[11, 36, 12],
+	[5, 122, 98, 1, 123, 99],
+	[7, 73, 45, 3, 74, 46],
+	[15, 43, 19, 2, 44, 20],
+	[3, 45, 15, 13, 46, 16],
+	[1, 135, 107, 5, 136, 108],
+	[10, 74, 46, 1, 75, 47],
+	[1, 50, 22, 15, 51, 23],
+	[2, 42, 14, 17, 43, 15],
+	[5, 150, 120, 1, 151, 121],
+	[9, 69, 43, 4, 70, 44],
+	[17, 50, 22, 1, 51, 23],
+	[2, 42, 14, 19, 43, 15],
+	[3, 141, 113, 4, 142, 114],
+	[3, 70, 44, 11, 71, 45],
+	[17, 47, 21, 4, 48, 22],
+	[9, 39, 13, 16, 40, 14],
+	[3, 135, 107, 5, 136, 108],
+	[3, 67, 41, 13, 68, 42],
+	[15, 54, 24, 5, 55, 25],
+	[15, 43, 15, 10, 44, 16],
+	[4, 144, 116, 4, 145, 117],
+	[17, 68, 42],
+	[17, 50, 22, 6, 51, 23],
+	[19, 46, 16, 6, 47, 17],
+	[2, 139, 111, 7, 140, 112],
+	[17, 74, 46],
+	[7, 54, 24, 16, 55, 25],
+	[34, 37, 13],
+	[4, 151, 121, 5, 152, 122],
+	[4, 75, 47, 14, 76, 48],
+	[11, 54, 24, 14, 55, 25],
+	[16, 45, 15, 14, 46, 16],
+	[6, 147, 117, 4, 148, 118],
+	[6, 73, 45, 14, 74, 46],
+	[11, 54, 24, 16, 55, 25],
+	[30, 46, 16, 2, 47, 17],
+	[8, 132, 106, 4, 133, 107],
+	[8, 75, 47, 13, 76, 48],
+	[7, 54, 24, 22, 55, 25],
+	[22, 45, 15, 13, 46, 16],
+	[10, 142, 114, 2, 143, 115],
+	[19, 74, 46, 4, 75, 47],
+	[28, 50, 22, 6, 51, 23],
+	[33, 46, 16, 4, 47, 17],
+	[8, 152, 122, 4, 153, 123],
+	[22, 73, 45, 3, 74, 46],
+	[8, 53, 23, 26, 54, 24],
+	[12, 45, 15, 28, 46, 16],
+	[3, 147, 117, 10, 148, 118],
+	[3, 73, 45, 23, 74, 46],
+	[4, 54, 24, 31, 55, 25],
+	[11, 45, 15, 31, 46, 16],
+	[7, 146, 116, 7, 147, 117],
+	[21, 73, 45, 7, 74, 46],
+	[1, 53, 23, 37, 54, 24],
+	[19, 45, 15, 26, 46, 16],
+	[5, 145, 115, 10, 146, 116],
+	[19, 75, 47, 10, 76, 48],
+	[15, 54, 24, 25, 55, 25],
+	[23, 45, 15, 25, 46, 16],
+	[13, 145, 115, 3, 146, 116],
+	[2, 74, 46, 29, 75, 47],
+	[42, 54, 24, 1, 55, 25],
+	[23, 45, 15, 28, 46, 16],
+	[17, 145, 115],
+	[10, 74, 46, 23, 75, 47],
+	[10, 54, 24, 35, 55, 25],
+	[19, 45, 15, 35, 46, 16],
+	[17, 145, 115, 1, 146, 116],
+	[14, 74, 46, 21, 75, 47],
+	[29, 54, 24, 19, 55, 25],
+	[11, 45, 15, 46, 46, 16],
+	[13, 145, 115, 6, 146, 116],
+	[14, 74, 46, 23, 75, 47],
+	[44, 54, 24, 7, 55, 25],
+	[59, 46, 16, 1, 47, 17],
+	[12, 151, 121, 7, 152, 122],
+	[12, 75, 47, 26, 76, 48],
+	[39, 54, 24, 14, 55, 25],
+	[22, 45, 15, 41, 46, 16],
+	[6, 151, 121, 14, 152, 122],
+	[6, 75, 47, 34, 76, 48],
+	[46, 54, 24, 10, 55, 25],
+	[2, 45, 15, 64, 46, 16],
+	[17, 152, 122, 4, 153, 123],
+	[29, 74, 46, 14, 75, 47],
+	[49, 54, 24, 10, 55, 25],
+	[24, 45, 15, 46, 46, 16],
+	[4, 152, 122, 18, 153, 123],
+	[13, 74, 46, 32, 75, 47],
+	[48, 54, 24, 14, 55, 25],
+	[42, 45, 15, 32, 46, 16],
+	[20, 147, 117, 4, 148, 118],
+	[40, 75, 47, 7, 76, 48],
+	[43, 54, 24, 22, 55, 25],
+	[10, 45, 15, 67, 46, 16],
+	[19, 148, 118, 6, 149, 119],
+	[18, 75, 47, 31, 76, 48],
+	[34, 54, 24, 34, 55, 25],
+	[20, 45, 15, 61, 46, 16]
+];
+QRRSBlock.getRSBlocks = function(typeNumber, errorCorrectLevel) {
+	var rsBlock = QRRSBlock.getRsBlockTable(typeNumber, errorCorrectLevel);
+	if (rsBlock === undefined) {
+		throw new Error("bad rs block @ typeNumber:" + typeNumber + "/errorCorrectLevel:" + errorCorrectLevel);
+	}
+	var length = rsBlock.length / 3;
+	var list = [];
+	for (var i = 0; i < length; i++) {
+		var count = rsBlock[i * 3 + 0];
+		var totalCount = rsBlock[i * 3 + 1];
+		var dataCount  = rsBlock[i * 3 + 2];
+		for (var j = 0; j < count; j++) {
+			list.push(new QRRSBlock(totalCount, dataCount) );
+		}
+	}
+	return list;
+};
+QRRSBlock.getRsBlockTable = function(typeNumber, errorCorrectLevel) {
+	switch(errorCorrectLevel) {
+	case QRErrorCorrectLevel.L :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+	case QRErrorCorrectLevel.M :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+	case QRErrorCorrectLevel.Q :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+	case QRErrorCorrectLevel.H :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+	default :
+		return undefined;
+	}
+};
+module.exports = QRRSBlock;
+return module.exports;})();
+M["QRUtil"]=(function(){var module={exports:{}};
+var QRMode = R('./QRMode');
+var QRPolynomial = R('./QRPolynomial');
+var QRMath = R('./QRMath');
+var QRMaskPattern = R('./QRMaskPattern');
+var QRUtil = {
+    PATTERN_POSITION_TABLE : [
+        [],
+        [6, 18],
+        [6, 22],
+        [6, 26],
+        [6, 30],
+        [6, 34],
+        [6, 22, 38],
+        [6, 24, 42],
+        [6, 26, 46],
+        [6, 28, 50],
+        [6, 30, 54],
+        [6, 32, 58],
+        [6, 34, 62],
+        [6, 26, 46, 66],
+        [6, 26, 48, 70],
+        [6, 26, 50, 74],
+        [6, 30, 54, 78],
+        [6, 30, 56, 82],
+        [6, 30, 58, 86],
+        [6, 34, 62, 90],
+        [6, 28, 50, 72, 94],
+        [6, 26, 50, 74, 98],
+        [6, 30, 54, 78, 102],
+        [6, 28, 54, 80, 106],
+        [6, 32, 58, 84, 110],
+        [6, 30, 58, 86, 114],
+        [6, 34, 62, 90, 118],
+        [6, 26, 50, 74, 98, 122],
+        [6, 30, 54, 78, 102, 126],
+        [6, 26, 52, 78, 104, 130],
+        [6, 30, 56, 82, 108, 134],
+        [6, 34, 60, 86, 112, 138],
+        [6, 30, 58, 86, 114, 142],
+        [6, 34, 62, 90, 118, 146],
+        [6, 30, 54, 78, 102, 126, 150],
+        [6, 24, 50, 76, 102, 128, 154],
+        [6, 28, 54, 80, 106, 132, 158],
+        [6, 32, 58, 84, 110, 136, 162],
+        [6, 26, 54, 82, 110, 138, 166],
+        [6, 30, 58, 86, 114, 142, 170]
+    ],
+    G15 : (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0),
+    G18 : (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0),
+    G15_MASK : (1 << 14) | (1 << 12) | (1 << 10)    | (1 << 4) | (1 << 1),
+    getBCHTypeInfo : function(data) {
+        var d = data << 10;
+        while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) >= 0) {
+            d ^= (QRUtil.G15 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) ) );
+        }
+        return ( (data << 10) | d) ^ QRUtil.G15_MASK;
+    },
+    getBCHTypeNumber : function(data) {
+        var d = data << 12;
+        while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) >= 0) {
+            d ^= (QRUtil.G18 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) ) );
+        }
+        return (data << 12) | d;
+    },
+    getBCHDigit : function(data) {
+        var digit = 0;
+        while (data !== 0) {
+            digit++;
+            data >>>= 1;
+        }
+        return digit;
+    },
+    getPatternPosition : function(typeNumber) {
+        return QRUtil.PATTERN_POSITION_TABLE[typeNumber - 1];
+    },
+    getMask : function(maskPattern, i, j) {
+        switch (maskPattern) {
+        case QRMaskPattern.PATTERN000 : return (i + j) % 2 === 0;
+        case QRMaskPattern.PATTERN001 : return i % 2 === 0;
+        case QRMaskPattern.PATTERN010 : return j % 3 === 0;
+        case QRMaskPattern.PATTERN011 : return (i + j) % 3 === 0;
+        case QRMaskPattern.PATTERN100 : return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 === 0;
+        case QRMaskPattern.PATTERN101 : return (i * j) % 2 + (i * j) % 3 === 0;
+        case QRMaskPattern.PATTERN110 : return ( (i * j) % 2 + (i * j) % 3) % 2 === 0;
+        case QRMaskPattern.PATTERN111 : return ( (i * j) % 3 + (i + j) % 2) % 2 === 0;
+        default :
+            throw new Error("bad maskPattern:" + maskPattern);
+        }
+    },
+    getErrorCorrectPolynomial : function(errorCorrectLength) {
+        var a = new QRPolynomial([1], 0);
+        for (var i = 0; i < errorCorrectLength; i++) {
+            a = a.multiply(new QRPolynomial([1, QRMath.gexp(i)], 0) );
+        }
+        return a;
+    },
+    getLengthInBits : function(mode, type) {
+        if (1 <= type && type < 10) {
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 10;
+            case QRMode.MODE_ALPHA_NUM  : return 9;
+            case QRMode.MODE_8BIT_BYTE  : return 8;
+            case QRMode.MODE_KANJI      : return 8;
+            default :
+                throw new Error("mode:" + mode);
+            }
+        } else if (type < 27) {
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 12;
+            case QRMode.MODE_ALPHA_NUM  : return 11;
+            case QRMode.MODE_8BIT_BYTE  : return 16;
+            case QRMode.MODE_KANJI      : return 10;
+            default :
+                throw new Error("mode:" + mode);
+            }
+        } else if (type < 41) {
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 14;
+            case QRMode.MODE_ALPHA_NUM  : return 13;
+            case QRMode.MODE_8BIT_BYTE  : return 16;
+            case QRMode.MODE_KANJI      : return 12;
+            default :
+                throw new Error("mode:" + mode);
+            }
+        } else {
+            throw new Error("type:" + type);
+        }
+    },
+    getLostPoint : function(qrCode) {
+        var moduleCount = qrCode.getModuleCount();
+        var lostPoint = 0;
+        var row = 0;
+        var col = 0;
+        for (row = 0; row < moduleCount; row++) {
+            for (col = 0; col < moduleCount; col++) {
+                var sameCount = 0;
+                var dark = qrCode.isDark(row, col);
+                for (var r = -1; r <= 1; r++) {
+                    if (row + r < 0 || moduleCount <= row + r) {
+                        continue;
+                    }
+                    for (var c = -1; c <= 1; c++) {
+                        if (col + c < 0 || moduleCount <= col + c) {
+                            continue;
+                        }
+                        if (r === 0 && c === 0) {
+                            continue;
+                        }
+                        if (dark === qrCode.isDark(row + r, col + c) ) {
+                            sameCount++;
+                        }
+                    }
+                }
+                if (sameCount > 5) {
+                    lostPoint += (3 + sameCount - 5);
+                }
+            }
+        }
+        for (row = 0; row < moduleCount - 1; row++) {
+            for (col = 0; col < moduleCount - 1; col++) {
+                var count = 0;
+                if (qrCode.isDark(row,     col    ) ) count++;
+                if (qrCode.isDark(row + 1, col    ) ) count++;
+                if (qrCode.isDark(row,     col + 1) ) count++;
+                if (qrCode.isDark(row + 1, col + 1) ) count++;
+                if (count === 0 || count === 4) {
+                    lostPoint += 3;
+                }
+            }
+        }
+        for (row = 0; row < moduleCount; row++) {
+            for (col = 0; col < moduleCount - 6; col++) {
+                if (qrCode.isDark(row, col) &&
+                        !qrCode.isDark(row, col + 1) &&
+                         qrCode.isDark(row, col + 2) &&
+                         qrCode.isDark(row, col + 3) &&
+                         qrCode.isDark(row, col + 4) &&
+                        !qrCode.isDark(row, col + 5) &&
+                         qrCode.isDark(row, col + 6) ) {
+                    lostPoint += 40;
+                }
+            }
+        }
+        for (col = 0; col < moduleCount; col++) {
+            for (row = 0; row < moduleCount - 6; row++) {
+                if (qrCode.isDark(row, col) &&
+                        !qrCode.isDark(row + 1, col) &&
+                         qrCode.isDark(row + 2, col) &&
+                         qrCode.isDark(row + 3, col) &&
+                         qrCode.isDark(row + 4, col) &&
+                        !qrCode.isDark(row + 5, col) &&
+                         qrCode.isDark(row + 6, col) ) {
+                    lostPoint += 40;
+                }
+            }
+        }
+        var darkCount = 0;
+        for (col = 0; col < moduleCount; col++) {
+            for (row = 0; row < moduleCount; row++) {
+                if (qrCode.isDark(row, col) ) {
+                    darkCount++;
+                }
+            }
+        }
+        var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+        lostPoint += ratio * 10;
+        return lostPoint;
+    }
+};
+module.exports = QRUtil;
+return module.exports;})();
+M["index"]=(function(){var module={exports:{}};
+var QR8bitByte = R('./QR8bitByte');
+var QRUtil = R('./QRUtil');
+var QRPolynomial = R('./QRPolynomial');
+var QRRSBlock = R('./QRRSBlock');
+var QRBitBuffer = R('./QRBitBuffer');
+function QRCode(typeNumber, errorCorrectLevel) {
+	this.typeNumber = typeNumber;
+	this.errorCorrectLevel = errorCorrectLevel;
+	this.modules = null;
+	this.moduleCount = 0;
+	this.dataCache = null;
+	this.dataList = [];
+}
+QRCode.prototype = {
+	addData : function(data) {
+		var newData = new QR8bitByte(data);
+		this.dataList.push(newData);
+		this.dataCache = null;
+	},
+	isDark : function(row, col) {
+		if (row < 0 || this.moduleCount <= row || col < 0 || this.moduleCount <= col) {
+			throw new Error(row + "," + col);
+		}
+		return this.modules[row][col];
+	},
+	getModuleCount : function() {
+		return this.moduleCount;
+	},
+	make : function() {
+		if (this.typeNumber < 1 ){
+			var typeNumber = 1;
+			for (typeNumber = 1; typeNumber < 40; typeNumber++) {
+				var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, this.errorCorrectLevel);
+				var buffer = new QRBitBuffer();
+				var totalDataCount = 0;
+				for (var i = 0; i < rsBlocks.length; i++) {
+					totalDataCount += rsBlocks[i].dataCount;
+				}
+				for (var x = 0; x < this.dataList.length; x++) {
+					var data = this.dataList[x];
+					buffer.put(data.mode, 4);
+					buffer.put(data.getLength(), QRUtil.getLengthInBits(data.mode, typeNumber) );
+					data.write(buffer);
+				}
+				if (buffer.getLengthInBits() <= totalDataCount * 8)
+					break;
+			}
+			this.typeNumber = typeNumber;
+		}
+		this.makeImpl(false, this.getBestMaskPattern() );
+	},
+	makeImpl : function(test, maskPattern) {
+		this.moduleCount = this.typeNumber * 4 + 17;
+		this.modules = new Array(this.moduleCount);
+		for (var row = 0; row < this.moduleCount; row++) {
+			this.modules[row] = new Array(this.moduleCount);
+			for (var col = 0; col < this.moduleCount; col++) {
+				this.modules[row][col] = null;
+			}
+		}
+		this.setupPositionProbePattern(0, 0);
+		this.setupPositionProbePattern(this.moduleCount - 7, 0);
+		this.setupPositionProbePattern(0, this.moduleCount - 7);
+		this.setupPositionAdjustPattern();
+		this.setupTimingPattern();
+		this.setupTypeInfo(test, maskPattern);
+		if (this.typeNumber >= 7) {
+			this.setupTypeNumber(test);
+		}
+		if (this.dataCache === null) {
+			this.dataCache = QRCode.createData(this.typeNumber, this.errorCorrectLevel, this.dataList);
+		}
+		this.mapData(this.dataCache, maskPattern);
+	},
+	setupPositionProbePattern : function(row, col)  {
+		for (var r = -1; r <= 7; r++) {
+			if (row + r <= -1 || this.moduleCount <= row + r) continue;
+			for (var c = -1; c <= 7; c++) {
+				if (col + c <= -1 || this.moduleCount <= col + c) continue;
+				if ( (0 <= r && r <= 6 && (c === 0 || c === 6) ) ||
+                     (0 <= c && c <= 6 && (r === 0 || r === 6) ) ||
+                     (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+					this.modules[row + r][col + c] = true;
+				} else {
+					this.modules[row + r][col + c] = false;
+				}
+			}
+		}
+	},
+	getBestMaskPattern : function() {
+		var minLostPoint = 0;
+		var pattern = 0;
+		for (var i = 0; i < 8; i++) {
+			this.makeImpl(true, i);
+			var lostPoint = QRUtil.getLostPoint(this);
+			if (i === 0 || minLostPoint >  lostPoint) {
+				minLostPoint = lostPoint;
+				pattern = i;
+			}
+		}
+		return pattern;
+	},
+	createMovieClip : function(target_mc, instance_name, depth) {
+		var qr_mc = target_mc.createEmptyMovieClip(instance_name, depth);
+		var cs = 1;
+		this.make();
+		for (var row = 0; row < this.modules.length; row++) {
+			var y = row * cs;
+			for (var col = 0; col < this.modules[row].length; col++) {
+				var x = col * cs;
+				var dark = this.modules[row][col];
+				if (dark) {
+					qr_mc.beginFill(0, 100);
+					qr_mc.moveTo(x, y);
+					qr_mc.lineTo(x + cs, y);
+					qr_mc.lineTo(x + cs, y + cs);
+					qr_mc.lineTo(x, y + cs);
+					qr_mc.endFill();
+				}
+			}
+		}
+		return qr_mc;
+	},
+	setupTimingPattern : function() {
+		for (var r = 8; r < this.moduleCount - 8; r++) {
+			if (this.modules[r][6] !== null) {
+				continue;
+			}
+			this.modules[r][6] = (r % 2 === 0);
+		}
+		for (var c = 8; c < this.moduleCount - 8; c++) {
+			if (this.modules[6][c] !== null) {
+				continue;
+			}
+			this.modules[6][c] = (c % 2 === 0);
+		}
+	},
+	setupPositionAdjustPattern : function() {
+		var pos = QRUtil.getPatternPosition(this.typeNumber);
+		for (var i = 0; i < pos.length; i++) {
+			for (var j = 0; j < pos.length; j++) {
+				var row = pos[i];
+				var col = pos[j];
+				if (this.modules[row][col] !== null) {
+					continue;
+				}
+				for (var r = -2; r <= 2; r++) {
+					for (var c = -2; c <= 2; c++) {
+						if (Math.abs(r) === 2 ||
+                            Math.abs(c) === 2 ||
+                            (r === 0 && c === 0) ) {
+							this.modules[row + r][col + c] = true;
+						} else {
+							this.modules[row + r][col + c] = false;
+						}
+					}
+				}
+			}
+		}
+	},
+	setupTypeNumber : function(test) {
+		var bits = QRUtil.getBCHTypeNumber(this.typeNumber);
+        var mod;
+		for (var i = 0; i < 18; i++) {
+			mod = (!test && ( (bits >> i) & 1) === 1);
+			this.modules[Math.floor(i / 3)][i % 3 + this.moduleCount - 8 - 3] = mod;
+		}
+		for (var x = 0; x < 18; x++) {
+			mod = (!test && ( (bits >> x) & 1) === 1);
+			this.modules[x % 3 + this.moduleCount - 8 - 3][Math.floor(x / 3)] = mod;
+		}
+	},
+	setupTypeInfo : function(test, maskPattern) {
+		var data = (this.errorCorrectLevel << 3) | maskPattern;
+		var bits = QRUtil.getBCHTypeInfo(data);
+        var mod;
+		for (var v = 0; v < 15; v++) {
+			mod = (!test && ( (bits >> v) & 1) === 1);
+			if (v < 6) {
+				this.modules[v][8] = mod;
+			} else if (v < 8) {
+				this.modules[v + 1][8] = mod;
+			} else {
+				this.modules[this.moduleCount - 15 + v][8] = mod;
+			}
+		}
+		for (var h = 0; h < 15; h++) {
+			mod = (!test && ( (bits >> h) & 1) === 1);
+			if (h < 8) {
+				this.modules[8][this.moduleCount - h - 1] = mod;
+			} else if (h < 9) {
+				this.modules[8][15 - h - 1 + 1] = mod;
+			} else {
+				this.modules[8][15 - h - 1] = mod;
+			}
+		}
+		this.modules[this.moduleCount - 8][8] = (!test);
+	},
+	mapData : function(data, maskPattern) {
+		var inc = -1;
+		var row = this.moduleCount - 1;
+		var bitIndex = 7;
+		var byteIndex = 0;
+		for (var col = this.moduleCount - 1; col > 0; col -= 2) {
+			if (col === 6) col--;
+			while (true) {
+				for (var c = 0; c < 2; c++) {
+					if (this.modules[row][col - c] === null) {
+						var dark = false;
+						if (byteIndex < data.length) {
+							dark = ( ( (data[byteIndex] >>> bitIndex) & 1) === 1);
+						}
+						var mask = QRUtil.getMask(maskPattern, row, col - c);
+						if (mask) {
+							dark = !dark;
+						}
+						this.modules[row][col - c] = dark;
+						bitIndex--;
+						if (bitIndex === -1) {
+							byteIndex++;
+							bitIndex = 7;
+						}
+					}
+				}
+				row += inc;
+				if (row < 0 || this.moduleCount <= row) {
+					row -= inc;
+					inc = -inc;
+					break;
+				}
+			}
+		}
+	}
+};
+QRCode.PAD0 = 0xEC;
+QRCode.PAD1 = 0x11;
+QRCode.createData = function(typeNumber, errorCorrectLevel, dataList) {
+	var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectLevel);
+	var buffer = new QRBitBuffer();
+	for (var i = 0; i < dataList.length; i++) {
+		var data = dataList[i];
+		buffer.put(data.mode, 4);
+		buffer.put(data.getLength(), QRUtil.getLengthInBits(data.mode, typeNumber) );
+		data.write(buffer);
+	}
+	var totalDataCount = 0;
+	for (var x = 0; x < rsBlocks.length; x++) {
+		totalDataCount += rsBlocks[x].dataCount;
+	}
+	if (buffer.getLengthInBits() > totalDataCount * 8) {
+		throw new Error("code length overflow. (" +
+            buffer.getLengthInBits() +
+            ">" +
+            totalDataCount * 8 +
+            ")");
+	}
+	if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+		buffer.put(0, 4);
+	}
+	while (buffer.getLengthInBits() % 8 !== 0) {
+		buffer.putBit(false);
+	}
+	while (true) {
+		if (buffer.getLengthInBits() >= totalDataCount * 8) {
+			break;
+		}
+		buffer.put(QRCode.PAD0, 8);
+		if (buffer.getLengthInBits() >= totalDataCount * 8) {
+			break;
+		}
+		buffer.put(QRCode.PAD1, 8);
+	}
+	return QRCode.createBytes(buffer, rsBlocks);
+};
+QRCode.createBytes = function(buffer, rsBlocks) {
+	var offset = 0;
+	var maxDcCount = 0;
+	var maxEcCount = 0;
+	var dcdata = new Array(rsBlocks.length);
+	var ecdata = new Array(rsBlocks.length);
+	for (var r = 0; r < rsBlocks.length; r++) {
+		var dcCount = rsBlocks[r].dataCount;
+		var ecCount = rsBlocks[r].totalCount - dcCount;
+		maxDcCount = Math.max(maxDcCount, dcCount);
+		maxEcCount = Math.max(maxEcCount, ecCount);
+		dcdata[r] = new Array(dcCount);
+		for (var i = 0; i < dcdata[r].length; i++) {
+			dcdata[r][i] = 0xff & buffer.buffer[i + offset];
+		}
+		offset += dcCount;
+		var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+		var rawPoly = new QRPolynomial(dcdata[r], rsPoly.getLength() - 1);
+		var modPoly = rawPoly.mod(rsPoly);
+		ecdata[r] = new Array(rsPoly.getLength() - 1);
+		for (var x = 0; x < ecdata[r].length; x++) {
+            var modIndex = x + modPoly.getLength() - ecdata[r].length;
+			ecdata[r][x] = (modIndex >= 0)? modPoly.get(modIndex) : 0;
+		}
+	}
+	var totalCodeCount = 0;
+	for (var y = 0; y < rsBlocks.length; y++) {
+		totalCodeCount += rsBlocks[y].totalCount;
+	}
+	var data = new Array(totalCodeCount);
+	var index = 0;
+	for (var z = 0; z < maxDcCount; z++) {
+		for (var s = 0; s < rsBlocks.length; s++) {
+			if (z < dcdata[s].length) {
+				data[index++] = dcdata[s][z];
+			}
+		}
+	}
+	for (var xx = 0; xx < maxEcCount; xx++) {
+		for (var t = 0; t < rsBlocks.length; t++) {
+			if (xx < ecdata[t].length) {
+				data[index++] = ecdata[t][xx];
+			}
+		}
+	}
+	return data;
+};
+module.exports = QRCode;
+return module.exports;})();
+return {QRCode:M["index"],L:M["QRErrorCorrectLevel"]};})();
+
+const CATS = [
+  { key:'6S', name:'6ส (6S)', th:'6ส', en:'6S', w:23, color:'#2E7D4E', topics:[
+    [1,'โต๊ะโหลด / จุดโหลด','6S วัตถุดิบ',['โต๊ะโหลดสะอาด มีเฉพาะงาน S/O–Style ปัจจุบัน ชิ้นงานตัด/อุปกรณ์พอดีโหลดชั่วโมงถัดไป','จุดโหลดมีป้ายระบุชัดเจน และชิ้นงานตรงตาม Visual']],
+    [2,'จักร / โต๊ะ QC','6S สถานี',['โต๊ะจักรและโต๊ะ QC สะอาด','ไม่มีของเกินจำเป็น ด้ายหรือเอกสารต่างสไตล์','จักรพร้อมใช้ ไม่มีฝุ่น/สนิม และไม่มีจักรนอกแผนอยู่ในไลน์']],
+    [3,'ท้ายไลน์ / ลงกล่อง','6S งานท้ายไลน์',['แยกสไตล์ และมีจุดเก็บชัดเจน','งานอยู่ในกล่องบนพาเลท ไม่วางพื้น','งานรอลงกล่องไม่เกินยอดตัวต่อชั่วโมง','ไม่มีฝุ่นและขยะ']],
+    [4,'พื้น / จุดเก็บ','6S ทางเดิน',['ทางเดิน (Gangway) ไม่มีสิ่งกีดขวาง','พื้นสะอาด ไม่มีด้าย กาว เทป สติ๊กเกอร์','สายไฟ/ลม/ท่อ, WIP, ขวดน้ำ, ถังขยะ จัดเป็นระเบียบ']],
+    [5,'ทุกพื้นที่ / จักร','ทำสะอาด / PM',['ใช้ป้ายทำความสะอาดรายชั่วโมง ระบุผู้รับผิดชอบทุกชั่วโมง','ทำความสะอาดจักร 2 รอบ/วัน','มีแผนและบันทึก PM ในสมุดเป็นปัจจุบัน (สุ่มอย่างน้อย 3 ขั้นตอน)']],
+    [6,'ตู้เก็บอุปกรณ์ / ทะเบียน','อุปกรณ์โลหะ / งานตัวอย่าง',['กรรไกร คีม โลหะ ขึ้นทะเบียน กล่องเบิก-จ่ายเข็มถูกต้องตามมาตรฐาน','แยกประเภท มีป้าย หยิบง่าย','ยืม–คืน/โละครบ ไม่พบของนอกทะเบียน']],
+    [7,'ผู้ปฏิบัติงาน','Safety',['ใช้การ์ดกันเข็มครบทุกสถานี','กรรไกร/ไม้เลาะผูกกับจักร เชือกที่ผูกยาวไม่เกิน 45 cm','ใส่บัตร ถุงมือสะอาด ไม่ชำรุด','เก็บสารเคมีถูกต้องตามมาตรฐาน']]]},
+  { key:'SW', name:'มาตรฐานการทำงาน (SW)', th:'มาตรฐานการทำงาน', en:'Standard Work', w:13, color:'#1F4E78', topics:[
+    [8,'จุด CTQ / QA','CTQ / FMEA',['จุด CTQ ตรงกับ FMEA–BL2–NiSE ก่อนขึ้นงาน','มีตัวอย่าง/Mock-up ที่ QA approve ก่อนขึ้นงาน และหัวหน้าอธิบายที่มาได้']],
+    [9,'ทุกสถานี / NiSE','มาตรฐานงาน',['SWS, OPL, Quality diagram ที่ QC approve เป็นปัจจุบันครบ','วิดีโอสอนงานครบทุกสถานี ตรงกับ GSD V5']],
+    [10,'NiSE / Layout','BL2 / TT มาตรฐาน',['ทำ BL2 ล่วงหน้า 25 วัน','จำนวนคน เครื่องจักร และ Flow ตรงตาม TT มาตรฐาน','LBR/TT ใช้เกณฑ์อนุมัติตาม BL standard WI และ LBR ≥ 95%']],
+    [11,'NiSE / หน้างาน','BL3 / กำลังคน',['ทำ BL3 ล่วงหน้า 16 วัน','คน ชื่อ งาน จักร Layout จริงตรงกับ BL2/BL3 และ LBR ≥ 90%']]]},
+  { key:'LM', name:'การจัดการไลน์ (LM)', th:'การจัดการไลน์', en:'Line Management', w:16, color:'#5A3EA0', topics:[
+    [12,'สถานีที่แบ่งงาน','การบาลานซ์งาน',['ทำงานตาม BL3 ไม่ข้ามขั้นตอน ไม่เหวี่ยงงานนอกแผน','มีบันทึกการฝึก Multi skill และการมอบหมายให้วิ่งงานจริงตามเป้าหมาย']],
+    [13,'ทุกสถานี / NiSE','จับเวลา / AMV',['ข้อมูลจับเวลาเป็นปัจจุบัน (สุ่ม 3 ขั้นตอน)','ทุกสถานีเป็น AMV ไม่มี HT','TT actual รายวันตรงกับ BL3 Forecast และเป้าหมายตรงกัน']],
+    [14,'Re-balance BL 3','ปรับสมดุลไลน์',['อัปเดต Performance และ Re-balance ≥ 1 ครั้ง/สัปดาห์','ทวน Layout หน้างานให้สอดคล้องกับ Bullet 3 ประจำวัน']],
+    [15,'ทุกสถานี / Scan','โหลด / WIP',['ควบคุม Front line WIP ไม่ต่ำกว่า 1 ชั่วโมง ทุกชั่วโมง','ควบคุมโหลดรายชั่วโมงตามยอด Target Load','วัด WIP ทุกสถานี ไหลสม่ำเสมอ 3–5 ตัว','ยอดสแกนลงกล่องทุกชั่วโมงตรงกับยอด QC Pass']],
+    [16,'หัวหน้า / แผน','ส่งมอบ / OTD',['หัวหน้าคำนวณ TT/Eff ส่งมอบให้ดูได้ และเทียบสถานะสไตล์กับแผนส่งมอบได้ถูกต้อง']]]},
+  { key:'VM', name:'การจัดการที่มองเห็นได้ (VM)', th:'การจัดการที่มองเห็นได้', en:'Visual Management', w:13, color:'#9A6A00', topics:[
+    [17,'ไลน์ / โต๊ะ QC','Visual / ป้าย',['SS/TN/MC/Jumper/CE/QA ใส่เสื้อตามสีมาตรฐาน','มีป้ายจุดโหลด จุด CTQ และจุดคุณภาพ QC']],
+    [18,'ไลน์ / Dashboard','คอขวด',['ป้ายจุดคอขวดชัดเจน ตรงกับ TV Dashboard และปรับรายชั่วโมงตาม Current WIP','ป้ายจุด CTQ ชัดเจน ตรงกับ Top 3 Defects ใน Dashboard และปรับรายชั่วโมง','หัวหน้าชี้สถานีคอขวดและอธิบายแผนจัดการได้']],
+    [19,'ไลน์ / หัวหน้า','Andon',['ใช้ Andon ตามระบบ (เสียง/ไฟ/Mobile) อธิบายการเรียกช่วยและการตอบสนองได้ถูกต้อง อ้างอิง ANDON report']],
+    [20,'ไลน์ / ≥5 สถานี','เป้า / Output',['Visual เป้าหมายรายชั่วโมงตรงกับ TV Dashboard และ TT (สุ่ม ≥ 5 สถานี พนักงานตอบเป้าหมายได้ถูกต้อง)']]]},
+  { key:'MM', name:'การจัดการกำลังคน (MM)', th:'การจัดการกำลังคน', en:'Manpower Management', w:10, color:'#127A86', topics:[
+    [21,'TN / SS / พนักงาน','ฝึก CTQ / Main Skill',['มีแผน/บันทึกฝึก CTQ และทักษะทุกขั้นตอน (≥ 60% Eff) ก่อน QCO','มีบันทึกผลตัวแรกและผลติดตาม 3 วันหลัง QCO']],
+    [22,'CSA / SS / NiSE','Multi-skill',['มีแผนและบันทึกฝึก CSA ของจุด CTQ และคอขวด','ติดตามผล Multi-skill เทียบเป้า NiSE 35% Filled rate','หัวหน้าอธิบายผลได้']],
+    [23,'Inline / Center','Jumper',['Jumper inline/center มีทักษะตรงกับ Product type A, B ของไลน์','ทำงานตามทักษะที่มี ไม่ฝังอยู่ขั้นตอนใดขั้นตอนหนึ่ง']]]},
+  { key:'QM', name:'การจัดการคุณภาพ (QM)', th:'การจัดการคุณภาพ', en:'Quality Management', w:16, color:'#B5531C', topics:[
+    [24,'พนักงาน','Self',['พนักงานเย็บตรวจงาน ISQ ก่อนส่งต่อขั้นตอนถัดไป']],
+    [25,'QC ท้ายไลน์','Endline QC',['ตรวจตามขั้นตอน GICA standard inspection','ลง Defect ถูกต้องในแท็บเล็ต ใช้ QR tag รหัสบัตรตรงอุปกรณ์ ข้อมูล QC-reject เป็นปัจจุบัน','กดยอดงาน QC pass ต่อเนื่องทุกชั่วโมง']],
+    [26,'SS / TN / QA','ติดตามคุณภาพ',['Inline QA เข้าทุก 2 ชั่วโมงตาม NiSE โฟกัส Top 3 defects จาก QC End line และ CTQ','Inline Audit บันทึกปัญหาตรงข้อเท็จจริง','ติดตามงานเสียจนแก้ไขและตรวจซ้ำ ปัญหาไม่ไหลไปชั่วโมงถัดไป']],
+    [27,'QC / งานรอซ่อม','งานซ่อม / Aging',['หัวหน้าจัดการงานซ่อมทุกชั่วโมง ไม่เกิน 60 นาที และจำนวนค้างอยู่ในเกณฑ์อนุมัติ']],
+    [28,'ท้ายไลน์','Pre-final QA',['ตรวจตามมาตรฐาน Pre-final ที่อนุมัติ','มีผลตรวจ และจัดการงานไม่ผ่านพร้อมสื่อสารชัดเจน']]]},
+  { key:'PR', name:'ผลการดำเนินงาน (PR)', th:'ผลการดำเนินงาน', en:'Performance Results', w:3, color:'#7A4A26', topics:[
+    [29,'TV / BL3','Efficiency',['ผลจริงบน TV ≥ BL3 และดีกว่า ≥ 1% ตามฐานเวลาปัจจุบัน']]]},
+  { key:'KN', name:'ความรู้ (KN)', th:'ความรู้', en:'Knowledge', w:6, color:'#5B6B82', topics:[
+    [30,'สัมภาษณ์หน้างาน','ความเข้าใจ SS/TN',['อธิบาย BL1/2/3, TV และ CTQ ได้','ระบุงาน Bal ชื่อคน และชิ้น/ชม. ตรงกับ NiSE','ชี้ Gap และผู้รับผิดชอบแก้ไขได้']],
+    [31,'TN / PE / GSD','เตรียมสไตล์ BL1',['แผน BL1/GSD ล่วงหน้า 30 วัน','QCO Style file (SWS/OPL/GSD VDO), Techpack, Customer comments ครบและพร้อมใช้']]]}
+];
+const TOPIC_PTS = 2;
+
+ 
+ 
+let LANG = (() => { try { const v = localStorage.getItem('nise-lang'); return ['th','en','vi','lo'].includes(v) ? v : 'th'; } catch(e) { return 'th'; } })();
+let THEME = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+const T = (k, o) => { let t = (UI[LANG] && UI[LANG][k]) || UI.th[k] || k; if (o) Object.keys(o).forEach(x => t = t.split('{'+x+'}').join(o[x])); return t; };
+ 
+const tTopic = (no, t, sub, subs) => { const x = TR[LANG] && TR[LANG].tp[no]; return x && x[2].length === subs.length ? x : [t, sub, subs]; };
+ 
+const gLab = g => g === 'ผ่าน' ? T('pass') : g === 'ไม่ผ่าน' ? T('fail') : (g || '');
+const tCat = c => { const r = LANG === 'th' ? [c.th, c.en] : [TR[LANG].cat[c.key] || c.en, LANG === 'en' ? c.key : c.en]; return r[0] === r[1] ? [r[0], ''] : r; };
+ 
+const TOPIC_RULE = 'ratio';
+const W_EFF = 15, W_Q = 15, W_PTP = 20, W_PROC = 50;
+const TARGET = 90, MIDLINE = 75;      
+const TOPICS = [], ITEMS = [];
+CATS.forEach(c => { c.max = c.topics.length * TOPIC_PTS; c.topics.forEach(([no,t,sub,subs],j) => { const tp = {no,t,sub,cat:c.key,local:j+1,code:`${c.key}-${j+1}`,first:ITEMS.length,n:subs.length}; TOPICS.push(tp); subs.forEach((s,k)=>ITEMS.push({i:ITEMS.length, no:`${c.key}-${j+1}.${k+1}`, topic:no, t:s, tt:t, cat:c.key, m:1})); }); });
+const PROC_MAX = TOPICS.length * TOPIC_PTS;            
+const TOPIC = Object.fromEntries(TOPICS.map(t=>[t.no,t]));
+const CAT = Object.fromEntries(CATS.map(c=>[c.key,c]));
+const SHORT = Object.fromEntries(CATS.map(c=>[c.key,c.key]));
+const PASS_MIN = 90;    
+const LEVELS = [['ผ่าน',PASS_MIN,'#1f8a5b'],['ไม่ผ่าน',0,'#c23a3a']];
+const level = p => p == null ? null : LEVELS.find(l => p >= l[1])[0];
+function topicScore(tp, scores){
+  let pass = 0, ans = 0; for (let k=0;k<tp.n;k++){ const v = scores[tp.first+k]; if (v != null) { ans++; if (+v === 1) pass++; } }
+  if (!ans) return null;
+  return TOPIC_RULE === 'all' ? (pass === tp.n ? TOPIC_PTS : 0) : TOPIC_PTS * pass / tp.n;
+}
+const hitOf = (t, a) => { t = parseFloat(t); a = parseFloat(a); return t > 0 && a >= 0 ? Math.min(100, a/t*100) : null; };
+ 
+const ACTUAL_DEADLINE_HOUR = 10;
+const kpiMissing = k => !k || ['effT','effA','qT','qA','ptpT','ptpA'].some(f => k[f] === '' || k[f] == null || isNaN(parseFloat(k[f])));
+function deadlineOf(dateStr){ const [y,m,d] = dateStr.split('-').map(Number); return new Date(y, m-1, d+1, ACTUAL_DEADLINE_HOUR, 0, 0); }
+const canEditKPI = () => false;
+function totalOf(k, proc, zeroMissing){
+  const parts = [[hitOf(k.effT,k.effA),W_EFF],[hitOf(k.qT,k.qA),W_Q],[hitOf(k.ptpT,k.ptpA),W_PTP],[proc,W_PROC]].map(x => zeroMissing && x[0]==null ? [0,x[1]] : x).filter(x=>x[0]!=null);
+  const w = parts.reduce((s,x)=>s+x[1],0); return w ? parts.reduce((s,x)=>s+x[0]*x[1],0)/w : null;
+}
+
+ 
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); };
+const addD = (s,n) => { const d = pd(s); d.setDate(d.getDate()+n); return ymd(d); };
+const TH_M = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const TH_D = ['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
+const dTH = s => { const d = pd(s); return `${TH_D[d.getDay()]} ${d.getDate()} ${TH_M[d.getMonth()]} ${d.getFullYear()+543}`; };
+const dShort = s => { const d = pd(s); return `${d.getDate()}/${d.getMonth()+1}`; };
+const cls = p => p == null ? 'c-none' : p >= TARGET ? 'c-good' : p >= MIDLINE ? 'c-mid' : 'c-bad';
+const col = p => p >= TARGET ? 'var(--good)' : p >= MIDLINE ? '#d49a2a' : 'var(--bad)';
+const f1 = n => (Math.round(n*10)/10).toFixed(1);
+const avg = a => a.length ? a.reduce((s,x)=>s+x,0)/a.length : null;
+const store = { get(k,d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
+function toast(t, { assertive = false } = {}){ const el = document.createElement('div'); el.className='toast'; el.setAttribute('role', assertive ? 'alert' : 'status'); el.setAttribute('aria-live', assertive ? 'assertive' : 'polite'); el.setAttribute('aria-atomic', 'true'); el.textContent=t; document.body.appendChild(el); setTimeout(()=>el.remove(),2600); }
+function isoWeek(s){ const d = pd(s); d.setDate(d.getDate()+3-((d.getDay()+6)%7)); const w1 = new Date(d.getFullYear(),0,4); return 1+Math.round(((d-w1)/864e5-3+((w1.getDay()+6)%7))/7); }
+function monday(s){ const d = pd(s); d.setDate(d.getDate()-((d.getDay()+6)%7)); return ymd(d); }
+
+ 
+function summarize(a){
+  if (!a.scores || a.scores.length !== ITEMS.length) return null;            
+  const cats = {}; CATS.forEach(c=>cats[c.key]=0);
+  let proc = 0;
+  TOPICS.forEach(tp => { const s = topicScore(tp, a.scores) || 0; cats[tp.cat] += s; proc += s; });
+  const hit = {}; CATS.forEach(c=>hit[c.key]=cats[c.key]/c.max*100);
+  const k = a.k || {};
+  const missing = kpiMissing(k), open = a.date ? canEditKPI(a.date) : false;
+  const procPct = proc/PROC_MAX*100, total = totalOf(k, procPct, missing && !open);
+  return {...a, k, cats, hit, proc, procPct, effHit:hitOf(k.effT,k.effA), qHit:hitOf(k.qT,k.qA), ptpHit:hitOf(k.ptpT,k.ptpA), pct: total, grade: level(total), pendingKPI: missing && open, missingKPI: missing};
+}
+
+ 
+const staticDataReader = window.NiseDataReader.createDataReader();
+const READ_OPERATIONS = {
+  getConfig: () => staticDataReader.getConfig(),
+  getAudits: (from, to) => staticDataReader.getAudits(from, to),
+  getKPI: (from, to) => staticDataReader.getKPI(from, to),
+  getActions: date => staticDataReader.getActions(date)
+};
+function call(fn, ...args){
+  const operation = READ_OPERATIONS[fn];
+  if (!operation) return Promise.reject(new Error('Read-only mode does not allow "' + fn + '".'));
+  return operation(...args);
+}
+const cache = {};
+ 
+const CACHE_MS = 30000, cacheAt = {};
+async function audits(from, to){
+  const k = from+'|'+to;
+  if (cache[k] && Date.now() - (cacheAt[k] || 0) > CACHE_MS) delete cache[k];
+  if (!cache[k]) { cacheAt[k] = Date.now(); cache[k] = call('getAudits', from, to).then(r => r.map(summarize).filter(Boolean).map(a => (a.line = canonLine(a.line), a))); cache[k].catch(() => delete cache[k]); }
+  return cache[k];
+}
+ 
+function autoRefresh(){
+  if (document.hidden || document.querySelector('.scrim') || ['INPUT','TEXTAREA','SELECT'].includes((document.activeElement || {}).tagName)) return;
+  if (PAGE === 'daily') renderDaily();
+  else if (PAGE === 'line') renderLR();
+  else if (PAGE === 'home') { if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); else renderHome(); }
+  else if (PAGE === 'assess') showLineKPI();
+}
+function clearCache(){ for (const k in cache) delete cache[k]; for (const k in kpiCache) delete kpiCache[k]; }
+
+ 
+let LINES = [], LINFO = {}, APP_URL = '', AUDS = [], BUS = [], BASE_AUDS = [];
+let LINE_MODELS = [], AUDITOR_MODELS = [];
+const AUDITOR_REGISTRY_KEY = 'nise-auditors';
+const LEGACY_ADMIN_REGISTRY_KEY = 'nise-admin-registry';
+let DATA_LATEST_DATE = '';
+const reportToday = () => DATA_LATEST_DATE || ymd(new Date());
+ 
+let CUR_BU = '';
+const buOf = l => (LINFO[l] && LINFO[l].bu) || '';
+ 
+const VERIFY_BU = ['CENTER'];
+const isVer = b => VERIFY_BU.includes(String(b || '').toUpperCase());
+const BL = () => CUR_BU ? LINES.filter(l => buOf(l) === CUR_BU) : LINES.filter(l => buOf(l) && !isVer(buOf(l)));    
+const inBU = l => CUR_BU ? buOf(l) === CUR_BU : !!buOf(l) && !isVer(buOf(l));
+let EXT_BU = [];    
+const BU_ORDER = ['NYG1','NYG2','NYG3','NYG4','TRM','EA','CENTER'];
+const buRank = b => { const i = BU_ORDER.indexOf(b); return i < 0 ? 99 : i; };
+const buList = () => [...new Set([...BU_ORDER.slice(0, 6), ...BUS, ...LINES.map(buOf).filter(Boolean)])]
+  .filter(b => !isVer(b) || (typeof ADMIN !== 'undefined' && ADMIN))
+  .sort((a,b) => buRank(a) - buRank(b) || a.localeCompare(b));
+const buName = b => b || T('buOther');
+const lineModelName = model => `${model.bu} ${model.line}`;
+const lineModelsForBU = (bu, activeOnly) => LINE_MODELS.filter(model => model.bu === bu && (!activeOnly || model.active));
+const activeLineModels = bu => LINE_MODELS.filter(model => model.active && (!bu || model.bu === bu));
+const isLineActive = line => LINE_MODELS.some(model => model.active && sameLine(lineModelName(model), line));
+function setBU(b){ CUR_BU = b; document.querySelectorAll('.bu-bar button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.bu === (b || '*')))); document.querySelectorAll('.bcard').forEach(x => x.setAttribute('aria-pressed', String(!!b && x.dataset.bu === b))); }
+const lineNo = l => { const m = String(l).match(/\d+/); return m ? +m[0] : null; };
+const normL = x => String(x || '').trim().replace(/\s+/g, ' ').toUpperCase();
+const sameLine = (a, b) => normL(a) === normL(b);
+ 
+const rawLine = l => (LINFO[l] && LINFO[l].line) || l;
+const lineLab = l => { const r = rawLine(l), b = buOf(l); return r === l && b && l.toUpperCase().indexOf(b + ' ') === 0 ? l.slice(b.length + 1) : r; };    
+function canonLine(x){ if (!x || LINES.includes(x)) return x; const m = LINES.filter(l => sameLine(rawLine(l), x) || sameLine(l, x)); return m.length === 1 ? m[0] : x; }
+const audsOf = l => AUDS.filter(a => {
+  if (a.line) return sameLine(a.line, l) || (sameLine(a.line, rawLine(l)) && LINES.filter(x => sameLine(rawLine(x), a.line)).length === 1);
+  return !!a.bu && a.bu === buOf(l);
+});
+const audInfo = (l, name) => audsOf(l).find(a => a.name === name) || AUDS.find(a => a.name === name) || null;
+const lineMeta = l => { const i = LINFO[l] || {}; return { so: i.so || '', product: i.product || '', style: i.style || '', facil: i.facil || '' }; };
+
+ 
+const AUDIT_TYPE = 'Self';    
+const OK_TYPE = t => t === 'Self' || t === 'Master';
+const S = { touched: new Set(), scores: Array(ITEMS.length).fill(0), notes: {}, photos: {}, type: AUDIT_TYPE };
+const CAM_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>';
+const KF = ['effT','effA','qT','qA','ptpT','ptpA','h1','ms','hc'];
+const kVals = () => Object.fromEntries(KF.map(f=>[f, $('#k-'+f).value.trim()]));
+const f2 = n => (Math.round(n*100)/100).toFixed(2);
+
+function renderChecklist(){
+  let h = `<table class="ck"><colgroup><col class="cw"><col class="cc"><col class="cn"><col class="ct"><col><col class="cr"><col class="cg"><col class="cf"></colgroup><thead><tr><th class="big" colspan="5">NiSE Process Checklist</th><th class="big">Findings</th><th>Score</th><th>Full<br>Marks</th></tr></thead>`;
+  CATS.forEach(c => {
+    const nt = c.topics.length;
+    h += `<tbody id="cg-${c.key}" style="--sc:${c.color}">` + c.topics.map(([no,t0,sub0,subs0], j) => {
+      const tp = TOPIC[no], [t,sub,subs] = tTopic(no,t0,sub0,subs0);
+      return `<tr id="tp-${no}">${j===0?`<td class="w" rowspan="${nt}">${c.w}%</td><td class="cat" rowspan="${nt}" id="cat-${c.key}"><span class="wm">${c.w}%</span><b>${esc(tCat(c)[0])}</b><span class="en">${esc(tCat(c)[1])}</span><span class="pts" id="pts-${c.key}">0 / ${c.max}</span><button type="button" data-all="${c.key}">${esc(T('passAll'))}</button></td>`:''}<td class="tno">${j+1}</td><td class="tt"><b>${esc(t)}</b><small>${esc(sub)}</small><span class="tsc" id="tsc-${no}">0/${TOPIC_PTS}</span></td><td class="subs">${
+        subs.map((s,k)=>`<button type="button" class="ci" id="it-${tp.first+k}" data-i="${tp.first+k}" aria-pressed="false"><span class="box">✓</span><span>${esc(s)}</span></button>`).join('')
+      }</td><td class="rm"><textarea data-note="${no}" aria-label="หมายเหตุ ${tp.code}"></textarea><div class="cam"><button type="button" data-cam="${no}" aria-label="ถ่ายรูป ${tp.code}">${CAM_SVG}</button></div></td><td class="got" id="got-${no}"></td><td class="full2">${TOPIC_PTS}</td></tr>`;
+    }).join('') + `</tbody>`;
+  });
+  h += `</table><input type="file" id="cam-in" accept="${IMG_ACCEPT}" capture="environment" hidden><input type="file" id="lib-in" accept="${IMG_ACCEPT}" multiple hidden>`;
+  $('#checklist').innerHTML = h;
+  $('#catnav').innerHTML = CATS.map(c=>`<a href="#assess" data-jump="${c.key}" id="nav-${c.key}" data-n="${c.topics.length}" style="--sc:${c.color}">${esc(c.key)}<span>0/${c.topics.length}</span></a>`).join('');
+}
+
+function setScore(i, v){
+  S.scores[i] = v ? 1 : 0;
+  $('#it-'+i).setAttribute('aria-pressed', String(!!v));
+}
+ 
+const MAX_PHOTOS = 5;
+ 
+const IMG_ACCEPT = 'image/' + '*';
+const phList = v => Array.isArray(v) ? v.filter(Boolean) : (v ? [v] : []);
+function setPhoto(no, data){
+  const list = phList(data);
+  if (list.length) S.photos[no] = list; else delete S.photos[no];
+  PH_REV++;
+  const b = document.querySelector(`[data-cam="${no}"]`); if (!b) return;
+  b.classList.toggle('has', !!list.length);
+  b.style.backgroundImage = list.length ? `url('${photoSrc(list[list.length-1], 200)}')` : '';
+  if (list.length > 1) b.dataset.n = list.length; else b.removeAttribute('data-n');
+  b.setAttribute('aria-label', (list.length ? `ดูรูป ${list.length} รูป ` : 'ถ่ายรูป ') + TOPIC[no].code);
+}
+const addPhoto = (no, d) => setPhoto(no, [...phList(S.photos[no]), d].slice(0, MAX_PHOTOS));
+function shrink(file){
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 1280/Math.max(img.width, img.height)); const cv = document.createElement('canvas'); cv.width = Math.round(img.width*k); cv.height = Math.round(img.height*k); cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height); URL.revokeObjectURL(url); res(cv.toDataURL('image/jpeg', .72)); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej('เปิดรูปไม่ได้'); };
+    img.src = url;
+  });
+}
+ 
+function photoModal(no){
+  document.querySelectorAll('.scrim.pgw').forEach(x => x.remove());
+  const list = phList(S.photos[no]);
+  const el = document.createElement('div'); el.className = 'scrim pgw';
+  el.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="รูป ${TOPIC[no].code}" style="width:min(100%,640px)"><h3>รูปประกอบ ${TOPIC[no].code} · ${list.length}/${MAX_PHOTOS}</h3><div class="sub" style="margin:0">${esc(TOPIC[no].t)} · ${esc(TOPIC[no].sub)}</div>
+    <div class="pgal">${list.map((d, k) => `<figure><img src="${esc(photoSrc(d, 600))}" alt="รูป ${k+1}" data-z="${k}"><button type="button" data-del="${k}" aria-label="ลบรูป ${k+1}">×</button></figure>`).join('')}${list.length < MAX_PHOTOS ? '<button type="button" class="add" data-a="new"><span><b>+</b>ถ่ายเพิ่ม</span></button>' : ''}</div>
+    <div id="pg-z"></div>
+    <div class="ctl" style="justify-content:flex-end"><button class="btn pri" data-a="close">เสร็จ</button></div></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => {
+    const z = e.target.closest('[data-z]'); if (z) { el.querySelector('#pg-z').innerHTML = `<img class="pzoom" src="${esc(photoSrc(list[+z.dataset.z], 1200))}" alt="">`; return; }
+    const d = e.target.closest('[data-del]'); if (d) { const k = +d.dataset.del; if (!window.confirm(`ลบรูปที่ ${k+1}?`)) return; const nl = list.filter((_, i) => i !== k); setPhoto(no, nl); updateTotals(); el.remove(); if (nl.length) photoModal(no); return; }
+    const a = e.target.closest('[data-a]')?.dataset.a; if (!a && e.target !== el) return; el.remove(); if (a === 'new') pickPhoto(no);
+  });
+}
+let camFor = null;
+/* Android: input ที่มี multiple จะเปิดคลังรูปเสมอ → แยกปุ่ม "ถ่ายรูป" (เปิดกล้องตรง) กับ "เลือกจากคลังภาพ" */
+function pickPhoto(no){
+  camFor = no; document.querySelectorAll('.scrim.pk').forEach(x => x.remove());
+  const el = document.createElement('div'); el.className = 'scrim pk';
+  el.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="เพิ่มรูป" style="width:min(100%,380px)"><h3>เพิ่มรูป ${esc(TOPIC[no].code)}</h3>
+    <div class="pk-b"><button type="button" class="btn pri" data-k="cam">📷 ถ่ายรูป</button><button type="button" class="btn" data-k="lib">🖼️ เลือกจากคลังภาพ</button><button type="button" class="btn" data-k="x">ยกเลิก</button></div></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k && e.target !== el) return; el.remove();
+    if (k === 'cam' || k === 'lib') { const inp = $(k === 'cam' ? '#cam-in' : '#lib-in'); inp.value = ''; inp.click(); } });
+}
+
+function calc(){
+  const cats = {}; CATS.forEach(c=>cats[c.key]=0); let proc = 0;
+  TOPICS.forEach(tp => { const s = topicScore(tp, S.scores); if (s != null) { cats[tp.cat] += s; proc += s; } });
+  const procPct = proc/PROC_MAX*100, k = kVals(), total = totalOf(k, procPct);
+  return {cats, proc, procPct, k, total, grade: level(total)};
+}
+function hitCell(id, v){ const el = $(id); el.textContent = v == null ? '' : f1(v)+'%'; el.style.color = v == null ? '' : col(v); }
+const touched = tp => S.touched.has(tp.no) || S.scores.slice(tp.first, tp.first+tp.n).some(v=>v===1) || !!(S.notes[tp.no] && S.notes[tp.no].trim());
+function updateTotals(){
+  { const m = parseFloat($('#k-ms').value), h = parseFloat($('#k-hc').value); $('#k-mspct').textContent = h > 0 && !isNaN(m) ? `= ${f1(m / h * 100)}%` : '–'; }
+  const r = calc(); let ans = 0;
+  TOPICS.forEach(tp => { const tch = touched(tp); for (let k=0;k<tp.n;k++){ const i = tp.first+k, b = $('#it-'+i), x = tch && S.scores[i] !== 1; b.classList.toggle('x', x); b.querySelector('.box').textContent = x ? '✗' : '✓'; }
+    const s = topicScore(tp, S.scores) || 0, txt = (Number.isInteger(s) ? s : f2(s)), cl = s === TOPIC_PTS ? ' full' : s === 0 ? ' zero' : ' part';
+    const el = $('#tsc-'+tp.no); el.textContent = txt + '/' + TOPIC_PTS; el.className = 'tsc' + cl;
+    const g = $('#got-'+tp.no); g.textContent = touched(tp) ? txt : ''; g.className = 'got' + (touched(tp) ? cl : ''); });
+  CATS.forEach(c => {
+    const a = c.topics.filter(([no]) => touched(TOPIC[no])).length; ans += a;
+    $('#pts-'+c.key).textContent = `${f2(r.cats[c.key])} / ${c.max}`;
+    const n = $('#nav-'+c.key); n.querySelector('span').textContent = `${a}/${n.dataset.n}`; n.classList.toggle('done', a === +n.dataset.n);
+  });
+  const hs = [['eff',hitOf(r.k.effT, r.k.effA),W_EFF],['q',hitOf(r.k.qT, r.k.qA),W_Q],['ptp',hitOf(r.k.ptpT, r.k.ptpA),W_PTP],['proc',r.procPct,W_PROC]];
+  hs.forEach(([id,v,w]) => { hitCell('#h-'+id, v); $('#w-'+id).textContent = v == null ? '' : f1(v*w/100); });
+  $('#k-proc').textContent = f2(r.proc);
+  $('#k-total').textContent = f1(r.total)+'%'; $('#k-total').style.color = col(r.total);
+  $('#k-grade').innerHTML = `<span class="lvl lvl-${r.grade}">${gLab(r.grade)}</span>`;
+  $('#b-pct').textContent = f1(r.total)+'%'; $('#b-pct').style.color = col(r.total);
+  $('#b-grade').innerHTML = `<span class="lvl lvl-${r.grade}">${gLab(r.grade)}</span>`;
+  $('#b-ans').textContent = `${T('ans',{a:ans,n:TOPICS.length})} · Process Audit ${f1(r.procPct)}/100 · ${f2(r.proc)}/${PROC_MAX}`;
+  $('#b-prog').style.width = (ans/TOPICS.length*100)+'%';
+  $('#as-line').textContent = $('#f-line').value ? lineLab($('#f-line').value) + ($('#f-leader').value ? ' · ' + $('#f-leader').value : '') : '';
+  $('#s-proc').textContent = `${f2(r.proc)} / ${PROC_MAX}`; $('#s-total').textContent = f1(r.total)+'%'; $('#s-grade').textContent = gLab(r.grade);
+  draftSave();
+}
+/* =================== แบบร่างแยกตามคน (ไลน์ + วันที่ + ชื่อ auditor) ===================
+   หลายคนใช้มือถือเครื่องเดียวกันได้: สลับชื่อ = สลับไปแบบร่างของคนนั้น ไม่ทับ / ไม่ล้างของคนอื่น */
+const DRAFTS_KEY = 'nise-v2-drafts', PH_MEM = {};
+let CUR_DK = '', PH_REV = 0, PH_SAVED = {};
+/* รูปของแบบร่างเก็บใน IndexedDB ของเบราว์เซอร์ (จุได้มาก) → รีเฟรช / ปิดแอปแล้วรูปไม่หาย */
+const PHDB = (() => {
+  let dbp = null;
+  const db = () => dbp || (dbp = new Promise((res, rej) => {
+    try { const r = indexedDB.open('nise-draft-photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }
+    catch(e) { rej(e); }
+  }));
+  const tx = (mode, fn) => db().then(d => new Promise((res, rej) => { const t = d.transaction('p', mode), st = t.objectStore('p'), q = fn(st); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
+  return {
+    get: k => tx('readonly', st => st.get(k)).catch(() => null),
+    put: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => null),
+    del: k => tx('readwrite', st => st.delete(k)).catch(() => null),
+    keys: () => tx('readonly', st => st.getAllKeys()).catch(() => [])
+  };
+})();
+const dkey = () => { const l = $('#f-line').value, d = $('#f-date').value, a = $('#f-auditor').value.trim(); return l && d && a ? [d, l, a.toLowerCase()].join('|') : ''; };
+const formHas = () => S.scores.some(v => v === 1) || S.touched.size > 0 || Object.values(S.notes).some(v => v && v.trim()) || Object.keys(S.photos).length > 0;
+function draftSave(){
+  const k = dkey(); if (!k || k !== CUR_DK) return;
+  const all = store.get(DRAFTS_KEY, {}), now = Date.now();
+  Object.keys(all).forEach(x => { if (now - (all[x].ts || 0) > 3*864e5) delete all[x]; });   /* เก็บไว้ 3 วัน */
+  if (formHas()) all[k] = { touched:[...S.touched], scores:S.scores, notes:S.notes, style:$('#f-style').value, line:$('#f-line').value, date:$('#f-date').value, auditor:$('#f-auditor').value.trim(), ts:now };
+  else delete all[k];
+  store.set(DRAFTS_KEY, all); store.set('nise-v2-last', k);
+  PH_MEM[k] = {...S.photos};
+  if (PH_SAVED[k] !== PH_REV) {   /* บันทึกรูปลงเครื่องเฉพาะเมื่อรูปเปลี่ยน */
+    PH_SAVED[k] = PH_REV;
+    if (Object.keys(S.photos).length && all[k]) PHDB.put(k, {...S.photos}); else PHDB.del(k);
+  }
+}
+function draftDrop(k){ if (!k) return; const all = store.get(DRAFTS_KEY, {}); delete all[k]; store.set(DRAFTS_KEY, all); delete PH_MEM[k]; PHDB.del(k); }
+/* ลบรูปของแบบร่างที่ไม่มีแล้ว (บันทึกไปแล้ว / เกิน 3 วัน) */
+async function phPrune(){ const all = store.get(DRAFTS_KEY, {}); (await PHDB.keys() || []).forEach(k => { if (!all[k]) PHDB.del(k); }); }
+function clearForm(){
+  ITEMS.forEach((_,i)=>setScore(i,0)); S.notes = {}; S.confirm = false; S.touched = new Set();
+  Object.keys(S.photos).forEach(no=>setPhoto(no,null));
+  document.querySelectorAll('[data-note]').forEach(x=>x.value='');
+  $('#b-msg').textContent = '';
+}
+function draftLoad(k){
+  clearForm();
+  const d = store.get(DRAFTS_KEY, {})[k];
+  if (d && d.scores && d.scores.length === ITEMS.length) {
+    d.scores.forEach((v,i)=>setScore(i, v===1 ? 1 : 0)); S.touched = new Set(d.touched || []);
+    S.notes = {...(d.notes || {})}; Object.entries(S.notes).forEach(([n,v])=>{ const inp = document.querySelector(`[data-note="${n}"]`); if (inp) inp.value = v; });
+  }
+  CUR_DK = k; PH_SAVED[k] = PH_REV;   /* กันไม่ให้ลบรูปในเครื่องก่อนดึงขึ้นมาเสร็จ */
+  if (PH_MEM[k]) { Object.entries(PH_MEM[k]).forEach(([no,v]) => setPhoto(+no, v)); PH_SAVED[k] = PH_REV; }
+  else if (d) PHDB.get(k).then(ph => {   /* หลังรีเฟรช: ดึงรูปจากเครื่อง */
+    if (!ph || CUR_DK !== k) return;
+    Object.entries(ph).forEach(([no,v]) => setPhoto(+no, v)); PH_MEM[k] = {...S.photos}; PH_SAVED[k] = PH_REV; updateTotals();
+  });
+  return !!d;
+}
+/* เรียกทุกครั้งที่ไลน์ / วันที่ / ชื่อ เปลี่ยน */
+function draftSwitch(){
+  const k = dkey();
+  if (k === CUR_DK) { updateTotals(); return; }
+  if (!k) { if (CUR_DK) clearForm(); CUR_DK = ''; updateTotals(); return; }
+  const saved = store.get(DRAFTS_KEY, {})[k];
+  if (!CUR_DK && !saved && formHas()) { CUR_DK = k; updateTotals(); return; }   /* ติ๊กไว้ก่อนเลือกชื่อ → ใช้เป็นของคนนี้ */
+  if (draftLoad(k)) toast(`แบบร่างของ ${$('#f-auditor').value.trim()} · ${$('#f-line').value}`);
+  updateTotals();
+}
+function resetScores(){
+  clearForm();
+  ['effA','qA','ptpA'].forEach(f=>$('#k-'+f).value='');
+  $('#b-msg').textContent = ''; updateTotals(); window.scrollTo({top:0,behavior:'smooth'});
+}
+/* =================== ตรวจร่วมกัน (หลายมือถือ · ไลน์เดียวกัน) ===================
+   ทุกเครื่องที่เปิดไลน์ + วันที่เดียวกัน ใช้แบบร่างกลางชุดเดียว (ชีต Drafts)
+   ติ๊ก / หมายเหตุ / รูป / Actual ส่งขึ้นทันที และดึงของเพื่อนทุก 4 วินาที · คนไหนกดบันทึกก็ได้ (บันทึกครั้งเดียวต่อรอบ) */
+const SYNC = { key:'', rev:0, d:null, timer:null, sendT:null, busy:false, err:'', seenSaved:'', at:0, pend:{s:{}, t:new Set(), n:{}, p:{}, k:{}, clear:false, touch:false} };
+const MCOL = ['#1A4593','#B5531C','#2E7D4E','#5A3EA0','#127A86','#9A6A00','#7A4A26','#C62828'];
+const mColor = name => { let h = 0; for (const ch of String(name)) h = (h*31 + ch.charCodeAt(0)) >>> 0; return MCOL[h % MCOL.length]; };
+const meName = () => $('#f-auditor').value.trim();
+const COLLAB = false;   /* workshop: ต่างคนต่างตรวจ (ปิดโหมดตรวจร่วมกัน) */
+const syncKeyNow = () => { if (!COLLAB) return ''; const l = $('#f-line').value, d = $('#f-date').value; return l && d ? d + '|' + l : ''; };
+const pendEmpty = () => { const p = SYNC.pend; return !p.clear && !p.touch && !p.t.size && ![p.s,p.n,p.p,p.k].some(o => Object.keys(o).length); };
+function syncCanEdit(){
+  if (!SYNC.key || meName()) return true;
+  toast('กรอกชื่อผู้ประเมินก่อน เพื่อให้ทีมเห็นว่าใครตรวจข้อไหน', { assertive: true });
+  const f = $('#f-auditor'); f.focus(); f.scrollIntoView({block:'center', behavior:'smooth'});
+  return false;
+}
+function syncQueue(pt, delay = 350){
+  if (!SYNC.key) return;
+  const p = SYNC.pend;
+  if (pt.clear) { p.clear = true; p.s = {}; p.t = new Set(); p.n = {}; p.p = {}; p.k = {}; }
+  Object.assign(p.s, pt.s || {}); (pt.t || []).forEach(x => p.t.add(+x)); Object.assign(p.n, pt.n || {}); Object.assign(p.p, pt.p || {}); Object.assign(p.k, pt.k || {});
+  p.touch = true;
+  clearTimeout(SYNC.sendT); SYNC.sendT = setTimeout(syncSend, delay);
+}
+async function syncSend(){
+  if (!SYNC.key || pendEmpty()) return;
+  if (SYNC.busy) { clearTimeout(SYNC.sendT); SYNC.sendT = setTimeout(syncSend, 300); return; }
+  const p = SYNC.pend, key = SYNC.key;
+  const pt = { s:p.s, t:[...p.t], n:p.n, p:p.p, k:p.k }; if (p.clear) pt.clear = true;
+  SYNC.pend = { s:{}, t:new Set(), n:{}, p:{}, k:{}, clear:false, touch:false };
+  SYNC.inflight = pt; SYNC.busy = true;
+  try { const r = await call('draftPatch', key, pt, meName()); SYNC.err = ''; SYNC.inflight = null; syncApply(r); }
+  catch(e) {   /* ส่งไม่สำเร็จ → คืนเข้าคิว แล้วลองใหม่ */
+    SYNC.inflight = null; const q = SYNC.pend;
+    if (pt.clear) q.clear = true; q.s = {...pt.s, ...q.s}; pt.t.forEach(x=>q.t.add(x)); q.n = {...pt.n, ...q.n}; q.p = {...pt.p, ...q.p}; q.k = {...pt.k, ...q.k}; q.touch = true;
+    SYNC.err = 'ส่งไม่สำเร็จ · กำลังลองใหม่'; renderTeam(); clearTimeout(SYNC.sendT); SYNC.sendT = setTimeout(syncSend, 4000);
+  }
+  finally { SYNC.busy = false; }
+}
+async function syncFlush(){ clearTimeout(SYNC.sendT); for (let n = 0; n < 40 && (SYNC.busy || !pendEmpty()); n++) { if (!SYNC.busy) await syncSend(); else await new Promise(r=>setTimeout(r,150)); } }
+async function syncPoll(){
+  if (!SYNC.key || SYNC.busy || !pendEmpty() || document.hidden || PAGE !== 'assess') return;
+  const key = SYNC.key; SYNC.busy = true;
+  try { const r = await call('draftGet', key, SYNC.rev); SYNC.err = ''; if (!r.same) syncApply(r); else { SYNC.at = Date.now(); renderTeam(); } }
+  catch(e) { SYNC.err = 'ออฟไลน์ · จะซิงก์เมื่อเชื่อมต่อได้'; renderTeam(); }
+  finally { SYNC.busy = false; }
+}
+function syncStart(){
+  const k = syncKeyNow();
+  if (k !== SYNC.key) {
+    SYNC.key = k; SYNC.rev = 0; SYNC.d = null; SYNC.first = true;
+    SYNC.pend = { s:{}, t:new Set(), n:{}, p:{}, k:{}, clear:false, touch:false };
+    document.querySelectorAll('.ci[data-by]').forEach(b => b.removeAttribute('data-by'));
+  }
+  if (!SYNC.timer) SYNC.timer = setInterval(syncPoll, 4000);
+  renderTeam(); syncPoll();
+}
+function syncStop(){ clearInterval(SYNC.timer); SYNC.timer = null; }
+/* ใช้แบบร่างจากเซิร์ฟเวอร์ (ยกเว้นช่องที่เครื่องนี้แก้แล้วยังไม่ได้ส่ง) */
+function syncApply(r){
+  if (!r || r.key !== SYNC.key || !r.d) return;
+  const d = r.d, p = SYNC.pend, inf = SYNC.inflight || {s:{}, t:[], n:{}, p:{}, k:{}};
+  SYNC.rev = r.rev; SYNC.d = d; SYNC.at = Date.now();
+  if (d.status === 'saved') {
+    if (d.savedAt && d.savedAt !== SYNC.seenSaved) {
+      SYNC.seenSaved = d.savedAt;
+      if (SYNC.first) { /* เปิดเข้ามาหลังทีมบันทึกไปแล้ว */ toast(`${$('#f-line').value} บันทึกผลไปแล้วโดย ${d.savedBy} (${String(d.savedAt).slice(11,16)}) · ติ๊กใหม่ = เริ่มรอบตรวจใหม่`); }
+      else if (d.savedBy !== meName()) { resetScores(); savedByOther(d); }
+    }
+    SYNC.first = false; renderTeam(); return;
+  }
+  /* ครั้งแรกที่เข้าแบบร่างนี้: ถ้าในเครื่องมีของที่ทำไว้แต่บนเซิร์ฟเวอร์ยังว่าง → ส่งขึ้นให้ทีม */
+  if (SYNC.first) {
+    SYNC.first = false;
+    const empty = !Object.keys(d.s).length && !Object.keys(d.n).length;
+    const mine = S.scores.some(v=>v===1) || S.touched.size || Object.values(S.notes).some(v=>v && v.trim());
+    if (empty && mine && meName()) {
+      const pt = {s:{}, t:[...S.touched], n:{...S.notes}, p:{}, k:kVals()};
+      S.scores.forEach((v,i) => { if (v === 1 || S.touched.has(ITEMS[i].topic)) pt.s[i] = v; });
+      Object.entries(S.photos).forEach(([no,v]) => pt.p[no] = v);
+      syncQueue(pt, 50); renderTeam(); return;
+    }
+  }
+  const me = meName();
+  ITEMS.forEach((it, i) => {
+    if (i in p.s || i in inf.s) return;
+    const x = d.s[i], v = x ? x[0] : 0;
+    if (S.scores[i] !== v) setScore(i, v);
+    const btn = $('#it-'+i);
+    if (x && x[1] !== me && v === 1) { btn.dataset.by = x[1]; btn.style.setProperty('--mc', mColor(x[1])); } else btn.removeAttribute('data-by');
+  });
+  const tset = new Set(Object.keys(d.t).map(Number)); p.t.forEach(x=>tset.add(x)); (inf.t||[]).forEach(x=>tset.add(+x));
+  Object.keys(d.s).forEach(i => tset.add(ITEMS[i].topic));
+  S.touched = tset;
+  const ae = document.activeElement;
+  TOPICS.forEach(tp => {
+    const no = tp.no;
+    if (!(no in p.n) && !(no in inf.n)) {
+      const v = d.n[no] ? d.n[no][0] : '', inp = document.querySelector(`[data-note="${no}"]`);
+      if (inp && inp !== ae && inp.value !== v) { inp.value = v; S.notes[no] = v; }
+    }
+    if (!(no in p.p) && !(no in inf.p)) {
+      const u = d.p[no] ? d.p[no][0] : null;
+      if ((S.photos[no] || null) !== u) setPhoto(no, u);
+    }
+  });
+  KF.forEach(f => { if (f in p.k || f in inf.k || !d.k[f]) return; const inp = $('#k-'+f); if (inp !== ae && inp.value !== d.k[f][0]) inp.value = d.k[f][0]; });
+  updateTotals(); renderTeam();
+}
+/* คนในทีม: ชื่อ + จำนวนเกณฑ์ที่ติ๊กผ่าน + สถานะออนไลน์ (เห็นภายใน 2 นาที) */
+function syncTeam(){
+  const d = SYNC.d; if (!d || !d.who) return [];
+  const cnt = {}; Object.values(d.s || {}).forEach(x => { cnt[x[1]] = (cnt[x[1]]||0) + 1; });
+  return Object.entries(d.who).map(([name, ts]) => ({ name, n: cnt[name] || 0, live: Date.now() - ts < 120000 })).sort((a,b)=>b.n-a.n);
+}
+function renderTeam(){
+  const el = $('#team'); if (!el) return;
+  if (!SYNC.key) { el.hidden = true; return; }
+  const team = syncTeam(), me = meName();
+  el.hidden = false;
+  el.innerHTML = (team.length ? team.map(m => `<span class="mem ${m.live?'':'idle'}" style="--mc:${mColor(m.name)}" title="${esc(m.name)} · ติ๊ก ${m.n} ข้อ"><i>${esc(m.name.slice(0,1))}</i>${esc(m.name)}${m.name===me?' <small>(ฉัน)</small>':''} <small>${m.n}</small></span>`).join('') : '<span class="sy">ตรวจร่วมกันได้: เปิดไลน์ + วันที่เดียวกันบนมือถืออีกเครื่อง</span>')
+    + `<span class="sy ${SYNC.err?'err':''}">${SYNC.err ? esc(SYNC.err) : SYNC.inflight || !pendEmpty() ? 'กำลังซิงก์…' : SYNC.at ? '✓ ซิงก์แล้ว' : ''}</span>`;
+}
+function savedByOther(d){
+  const el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><h3>บันทึกผลแล้ว · ${esc($('#f-line').value)}</h3><div class="sub">${esc(d.savedBy)} กดบันทึกผลการตรวจของทีมเมื่อ ${esc(String(d.savedAt).slice(11,16))} น.</div><div class="ctl" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-a="daily">ดูรายงานวันนี้</button><button class="btn pri" data-a="home">กลับหน้าเลือกไลน์</button></div></div>`;
+  document.body.appendChild(el);
+  clearCache();
+  el.addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a && e.target !== el) return; el.remove(); if (a === 'daily') { $('#d-date').value = $('#f-date').value; go('daily'); } else if (a) go('home'); });
+}
+
+/* Target ค่าเริ่มต้น (workshop): Eff 70% ทุกไลน์ · Quality 98% · ถ้าชีต Lines มี Target_Eff ของไลน์นั้นจะใช้ค่าในชีตแทน */
+const DEF_TARGET = { eff: 70, q: 98 };
+function fillLeader(){
+  const l = $('#f-line').value;
+  $('#f-leader').value = (l && LINFO[l]?.leader) || '';
+  if (!l) return;
+  if ($('#k-h1').dataset.l !== l) { ['h1','ms','hc'].forEach(f => $('#k-'+f).value = ''); $('#k-h1').dataset.l = l; }
+  if (!$('#k-qT').value) $('#k-qT').value = DEF_TARGET.q;
+  fillAuditors(); showLineKPI(); fillLineHM();
+}
+/* ช่อง Auditor: เลือกจากรายชื่อที่มอบหมายให้ไลน์นี้ · หรือ "อื่น ๆ" แล้วพิมพ์ชื่อ */
+function fillAuditors(){
+  const l = $('#f-line').value, sel = $('#f-aud-sel'), inp = $('#f-auditor'), list = l && isLineActive(l) ? audsOf(l) : [];
+  const cur = inp.value.trim() || (store.get('nise-trm-people', {}).auditor || '');
+  sel.innerHTML = `<option value="">${esc(T('pickName'))}</option>` + list.map(a => `<option value="${esc(a.name)}">${esc(a.name)} · ${esc(a.bu)} · ${esc(a.pos)}</option>`).join('');
+  if (cur && list.some(a => a.name === cur)) { sel.value = cur; inp.value = cur; inp.hidden = true; }
+  else { sel.value = ''; inp.value = ''; inp.hidden = true; }
+}
+
+function bindAssess(){
+  $('#checklist').addEventListener('click', e => {
+    const b = e.target.closest('button[data-i]');
+    if (b) { if (!syncCanEdit()) return; const i = +b.dataset.i; S.touched.add(ITEMS[i].topic); setScore(i, S.scores[i] ? 0 : 1); S.confirm = false; syncQueue({s:{[i]:S.scores[i]}, t:[ITEMS[i].topic]}); updateTotals(); return; }
+    const cam = e.target.closest('button[data-cam]');
+    if (cam) { const no = +cam.dataset.cam; if (!S.photos[no] && !syncCanEdit()) return; S.photos[no] ? photoModal(no) : pickPhoto(no); return; }
+    const all = e.target.closest('button[data-all]');
+    if (all) { if (!syncCanEdit()) return; const pt = {s:{}, t:[]}; CAT[all.dataset.all].topics.forEach(([no]) => { const tp = TOPIC[no]; S.touched.add(no); pt.t.push(no); for (let k=0;k<tp.n;k++) { setScore(tp.first+k, 1); pt.s[tp.first+k] = 1; } }); syncQueue(pt); updateTotals(); }
+  });
+  $('#checklist').addEventListener('change', async e => {
+    if ((e.target.id === 'cam-in' || e.target.id === 'lib-in') && e.target.files.length && camFor) {
+      const no = camFor, files = [...e.target.files], room = MAX_PHOTOS - phList(S.photos[no]).length;
+      if (files.length > room) toast(`1 หัวข้อเก็บได้สูงสุด ${MAX_PHOTOS} รูป`);
+      try { for (const f of files.slice(0, Math.max(0, room))) addPhoto(no, await shrink(f)); } catch(err) { toast(err, { assertive: true }); }
+      updateTotals();   /* เก็บรูปลงแบบร่างทันที */
+      if (phList(S.photos[no]).length > 1) photoModal(no);
+    }
+  });
+  $('#checklist').addEventListener('input', e => { const n = e.target.dataset.note; if (n) { if (e.target.value.trim()) e.target.classList.remove('need'); S.notes[n] = e.target.value; const pt = {n:{[n]:e.target.value}}; if (e.target.value.trim()) { S.touched.add(+n); pt.t = [+n]; } S.confirm = false; syncQueue(pt, 900); updateTotals(); } });
+  $('#catnav').addEventListener('click', e => { const a = e.target.closest('[data-jump]'); if (a) { e.preventDefault(); $('#tp-'+CAT[a.dataset.jump].topics[0][0]).scrollIntoView({behavior:'smooth',block:'start'}); } });
+  $('#f-line').addEventListener('change', () => { fillLeader(); draftSwitch(); syncStart(); });
+  ['f-date','f-style','f-auditor','f-leader'].forEach(id => $('#'+id).addEventListener('input', updateTotals));
+  $('#f-date').addEventListener('change', () => { draftSwitch(); syncStart(); });
+  $('#f-auditor').addEventListener('change', () => { draftSwitch(); if (SYNC.key) syncQueue({}); });
+  $('#f-aud-sel').addEventListener('change', () => { const v = $('#f-aud-sel').value, inp = $('#f-auditor');
+    if (v === '__other') { inp.hidden = false; inp.value = ''; inp.focus(); } else { inp.hidden = true; inp.value = v; }
+    draftSwitch(); });
+  KF.forEach(f => $('#k-'+f).addEventListener('input', () => { syncQueue({k:{[f]:$('#k-'+f).value.trim()}}, 900); updateTotals(); }));
+  $('#b-reset').addEventListener('click', () => {
+    if (SYNC.key && SYNC.d && Object.keys(SYNC.d.s || {}).length) { if (!window.confirm('ล้างคะแนนของทุกคนที่กำลังตรวจ ' + $('#f-line').value + ' ร่วมกันหรือไม่?')) return; resetScores(); syncQueue({clear:true}); return; }
+    resetScores();
+  });
+  $('#b-save').addEventListener('click', submit);
+}
+
+async function submit(){
+  const msg = $('#b-msg'); msg.textContent = '';
+  const line = $('#f-line').value, date = $('#f-date').value, auditor = $('#f-auditor').value.trim();
+  if (!date || !line || !auditor) { msg.textContent = !auditor ? T('needName') : 'กรอก ไลน์ / วันที่ตรวจ / ผู้ตรวจ ให้ครบก่อนบันทึก'; window.scrollTo({top:0,behavior:'smooth'}); return; }
+  const empty = TOPICS.filter(tp => !touched(tp));
+  if (empty.length && !S.confirm) { S.confirm = true; msg.textContent = `มี ${empty.length} ข้อที่ยังไม่ได้ติ๊กเลย (${empty.slice(0,6).map(t=>t.code).join(', ')}${empty.length>6?' …':''}) จะได้ 0 คะแนน · ถ้าถูกต้องแล้วกด "บันทึก" อีกครั้ง`; $('#tp-'+empty[0].no).scrollIntoView({behavior:'smooth',block:'center'}); return; }
+  /* ข้อที่ไม่ผ่าน (Finding) ต้องมีเหตุผลหรือรูปอย่างใดอย่างหนึ่ง */
+  document.querySelectorAll('textarea.need').forEach(x => x.classList.remove('need'));
+  const noEv = TOPICS.filter(tp => touched(tp) && S.scores.slice(tp.first, tp.first + tp.n).some(v => v !== 1) && !(S.notes[tp.no] && S.notes[tp.no].trim()) && !phList(S.photos[tp.no]).length);
+  if (noEv.length) {
+    noEv.forEach(tp => { const t = document.querySelector(`[data-note="${tp.no}"]`); if (t) t.classList.add('need'); });
+    msg.textContent = `ข้อที่ไม่ผ่าน ${noEv.length} ข้อ (${noEv.slice(0,6).map(t=>t.code).join(', ')}${noEv.length>6?' …':''}) ต้องใส่เหตุผล หรือถ่ายรูป อย่างใดอย่างหนึ่งก่อนบันทึก`;
+    const f = document.querySelector(`[data-note="${noEv[0].no}"]`); if (f) { f.scrollIntoView({behavior:'smooth', block:'center'}); setTimeout(() => f.focus({preventScroll:true}), 400); }
+    return;
+  }
+  const r = calc();
+  if (false && kpiMissing(r.k) && !canEditKPI(date)) { msg.textContent = `วันที่ ${dTH(date)} เลยเวลากรอก Actual แล้ว (ถึง 10:00 วันถัดไป) กรอก Target / Actual ให้ครบก่อนบันทึก`; return; }
+  const notes = {}; Object.entries(S.notes).forEach(([k,v])=>{ if (v && v.trim()) notes[k]=v.trim(); });
+  const photos = {}; Object.entries(S.photos).forEach(([no, v]) => { const l = phList(v); if (l.length) photos[no] = l; });
+  const findings = ITEMS.filter(it => S.scores[it.i] === 0).map(it => ({topic:it.topic, item:it.no, cat:it.cat, text:it.t, note:notes[it.topic]||''}));
+  const team = syncTeam(), auditors = team.length ? [...new Set([auditor, ...team.map(x=>x.name)])].join(', ') : auditor;
+  await syncFlush();
+  const payload = { token: ADMIN, draftKey: SYNC.key || '', by: auditor, date, line, type:S.type, auditor: auditors, leader:$('#f-leader').value.trim(), style:$('#f-style').value.trim(), mgr:$('#f-mgr').value.trim(), k:r.k, scores:S.scores.slice(), notes, photos, cats:r.cats, proc:Math.round(r.proc*100)/100, procPct:Math.round(r.procPct*10)/10, total:Math.round(r.total*10)/10, grade:r.grade, findings };
+  const btn = $('#b-save'); btn.disabled = true; const nPh = Object.values(photos).reduce((s, l) => s + l.length, 0); btn.textContent = nPh ? `${T('saving')} 📷 ${nPh}` : T('saving');
+  try {
+    const res = await call('saveAudit', payload);
+    SYNC.seenSaved = res && res.ts || 'x';
+    draftDrop(CUR_DK);   /* บันทึกแล้ว → ลบแบบร่าง + รูปในเครื่องของคนนี้ */
+    clearCache();
+    store.set('nise-trm-people', {auditor, mgr:payload.mgr});
+    showResult(payload); loadPending();
+  } catch (e) { msg.textContent = 'บันทึกไม่สำเร็จ: ' + e; }
+  finally { btn.disabled = false; btn.textContent = T('save'); }
+}
+
+function showResult(p){
+  const rows = CATS.map(c => { const h = p.cats[c.key]/c.max*100; return `<tr><td>${esc(c.name)}</td><td class="n">${c.max}</td><td class="n">${f2(p.cats[c.key])}</td><td class="n"><span class="cell ${cls(h)}">${Math.round(h)}%</span></td></tr>`; }).join('');
+  const kh = [['Efficiency',hitOf(p.k.effT,p.k.effA)],['Quality',hitOf(p.k.qT,p.k.qA)],['PTP',hitOf(p.k.ptpT,p.k.ptpA)],['Process',p.procPct]];
+  const el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="ผลการตรวจ">
+    <h3>บันทึกแล้ว · ${esc(p.line)}</h3><div class="sub" style="margin:0">${dTH(p.date)} · ${esc(p.type)} · ${esc(p.auditor)}</div>
+    <div class="res-big" style="color:${col(p.total)}">${f1(p.total)}% <span class="lvl lvl-${p.grade}" style="font-size:15px;vertical-align:middle">${gLab(p.grade)}</span></div>
+    <div class="sub">${kh.map(([n,v])=>`${n} ${v==null?'–':f1(v)+'%'}`).join(' · ')} · Process ${f2(p.proc)}/${PROC_MAX} · ไม่ผ่าน ${p.findings.length} เกณฑ์</div>${kpiMissing(p.k)?`<div class="warn" style="margin-bottom:10px">ยังไม่มี Actual ครบ · Total นี้คิดจากช่องที่กรอกแล้ว · กรอก Actual เพิ่มได้ทุกเวลาที่หน้ารายงานรายวัน แท็บรายไลน์</div>`:''}
+    <table><thead><tr><th>หมวด</th><th class="n">เต็ม</th><th class="n">ได้</th><th class="n">Hit</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="ctl" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-a="daily">ดูรายงานวันนี้</button><button class="btn pri" data-a="next">ตรวจไลน์ถัดไป</button></div></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => {
+    const a = e.target.closest('[data-a]')?.dataset.a; if (!a && e.target !== el) return;
+    el.remove(); resetScores();
+    $('#f-line').value = ''; $('#f-leader').value = ''; ['effT','qT','ptpT'].forEach(f=>$('#k-'+f).value=''); updateTotals();
+    if (a === 'daily') { $('#d-date').value = p.date; go('daily'); } else go('home');
+  });
+}
+
+/* ---- รอกรอก Actual (ถึง 10:00 วันถัดไป) ---- */
+async function loadPending(){
+  const box = $('#pending'); if (!box) return;
+  box.innerHTML = ''; return;   /* v7.1: ซ่อนกล่อง "รอกรอก Actual" */
+  const t = ymd(new Date());
+  let list = [];
+  try { list = (await audits(addD(t,-1), t)).filter(a => a.pendingKPI); } catch(e) { return; }
+  const grp = new Map(); perAuditor(list).forEach(a => { const k = a.line+'|'+a.date; if (!grp.has(k)) grp.set(k, []); grp.get(k).push(a); });
+  list = [...grp.values()].map(g => ({...avgAudit(g), id: g[0].id})).sort((a,b)=>a.date.localeCompare(b.date)||a.line.localeCompare(b.line));
+  if (!list.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="pend"><div class="pend-h"><b>รอกรอก Actual ${list.length} รายการ</b><span>Efficiency / Quality / PTP กรอกได้ถึง 10:00 น. ของวันถัดไป · หลังจากนั้นช่องที่ว่างนับเป็น 0</span></div><div class="pend-l">${
+    list.map(a=>{ const dl = deadlineOf(a.date), hrs = Math.max(0,(dl-new Date())/36e5); return `<button type="button" class="pend-i" data-pid="${esc(a.id)}"><b>${esc(a.line)}</b><span>${dShort(a.date)} · ${esc(a.type)} · Process ${f1(a.procPct)}%</span><small class="${hrs<3?'down':''}">เหลือ ${hrs>=1?Math.floor(hrs)+' ชม.':Math.round(hrs*60)+' นาที'} (ถึง ${dShort(addD(a.date,1))} 10:00)</small></button>`; }).join('')
+  }</div></div>`;
+  box.querySelectorAll('[data-pid]').forEach(b => b.addEventListener('click', () => { const a = list.find(x=>x.id===b.dataset.pid); kpiModal(a.members); }));
+}
+function kpiModal(a){
+  const arr = Array.isArray(a) ? a : [a]; a = arr[0];
+  const k = a.k || {}, v = f => k[f] == null ? '' : esc(k[f]);
+  const el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="กรอก Actual">
+    <h3>กรอก Actual · ${esc(a.line)}</h3><div class="sub" style="margin:0 0 10px">${dTH(a.date)} · ${arr.length > 1 ? `ใช้กับทุก auditor ของไลน์นี้ (${arr.length} คน)` : esc(a.auditor)} · ${isAdmin() ? 'โหมด Admin' : 'กรอกได้ถึง ' + dTH(addD(a.date,1)) + ' 10:00 น.'}</div>
+    <table class="kt2 km" style="min-width:0"><thead><tr><th>Result KPI</th><th>Target</th><th>Actual</th></tr></thead><tbody>
+      <tr><th>Efficiency -15%</th><td class="in"><input class="num" data-k="effT" inputmode="decimal" value="${v('effT')}"></td><td class="in"><input class="num" data-k="effA" inputmode="decimal" value="${v('effA')}"></td></tr>
+      <tr><th>Quality -15%</th><td class="in"><input class="num" data-k="qT" inputmode="decimal" value="${v('qT')}"></td><td class="in"><input class="num" data-k="qA" inputmode="decimal" value="${v('qA')}"></td></tr>
+      <tr><th>PTP -20%</th><td class="in"><input class="num" data-k="ptpT" inputmode="decimal" value="${v('ptpT')}"></td><td class="in"><input class="num" data-k="ptpA" inputmode="decimal" value="${v('ptpA')}"></td></tr>
+      <tr><th>Process Audit -50%</th><td class="v">62</td><td class="v">${f2(avg(arr.map(x=>x.proc)))}</td></tr>
+    </tbody></table>
+    <div class="sub" id="km-tot" style="margin:10px 0 0"></div><div class="err" id="km-err" hidden></div>
+    <div class="ctl" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-a="close">ปิด</button><button class="btn pri" data-a="save">บันทึก Actual</button></div></div>`;
+  document.body.appendChild(el);
+  const read = () => Object.fromEntries([...el.querySelectorAll('[data-k]')].map(i=>[i.dataset.k, i.value.trim()]));
+  const show = () => { const kk = read(), t = avg(arr.map(x => totalOf(kk, x.procPct))); el.querySelector('#km-tot').innerHTML = `Total ${kpiMissing(kk)?'(ชั่วคราว) ':''}<b style="color:${col(t)}">${f1(t)}%</b> <span class="lvl lvl-${level(t)}">${gLab(level(t))}</span>`; };
+  el.addEventListener('input', show); show();
+  el.addEventListener('click', async e => {
+    const act = e.target.closest('[data-a]')?.dataset.a;
+    if (e.target === el || act === 'close') { el.remove(); return; }
+    if (act !== 'save') return;
+    const kk = read(), err = el.querySelector('#km-err'), btn = e.target;
+    btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
+    try { for (const x of arr) { const t = totalOf(kk, x.procPct); await call('updateKPI', x.id, kk, Math.round(t*10)/10, level(t), ADMIN); } clearCache(); el.remove(); toast('บันทึก Actual แล้ว'); loadPending(); if (PAGE !== 'assess') route(PAGE); }
+    catch(x) { err.hidden = false; err.textContent = 'บันทึกไม่สำเร็จ: ' + x; btn.disabled = false; btn.textContent = 'บันทึก Actual'; }
+  });
+}
+
+function initAssess(){
+  renderChecklist(); bindAssess();
+  const activeLines = activeLineModels(), activeBUs = [...new Set(activeLines.map(model=>model.bu))];
+  $('#f-line').innerHTML = `<option value="">${esc(T('pickLine'))}</option>` + activeBUs.map(b => { const ls = activeLines.filter(model=>model.bu===b); return `<optgroup label="${esc(b)}">` + ls.map(model=>`<option value="${esc(lineModelName(model))}">${esc(model.line)}${model.leader?' · '+esc(model.leader):''}</option>`).join('') + '</optgroup>'; }).join('');
+  $('#f-date').value = reportToday();
+  $('#b-save').disabled = true;
+  $('#b-save').title = 'เว็บ Static Read-only ไม่สามารถบันทึกผลได้';
+  $('#b-msg').textContent = 'โหมดอ่านอย่างเดียว: ทดลองกรอกแบบประเมินในหน้านี้ได้ แต่ไม่สามารถบันทึกผลได้';
+  const ppl = store.get('nise-trm-people', {}); if (ppl.mgr) $('#f-mgr').value = ppl.mgr;
+  fillAuditors();
+  const lastK = store.get('nise-v2-last', ''), dr = lastK && store.get(DRAFTS_KEY, {})[lastK];
+  if (dr && dr.line && isLineActive(dr.line)) {
+    $('#f-line').value = dr.line; if (dr.date) $('#f-date').value = dr.date; if (dr.style) $('#f-style').value = dr.style;
+    fillLeader(); $('#f-auditor').value = dr.auditor; fillAuditors();
+    if (draftLoad(lastK)) toast(`กู้คืนแบบประเมินของ ${dr.auditor} ที่ยังไม่ได้บันทึก`);
+  } else fillAuditors();
+  updateTotals();
+}
+
+/* =================== ฟอร์มเปล่า A4 (พิมพ์ตามภาษาที่เลือก) =================== */
+const BF = {
+  th:{line:'ไลน์',leader:'หัวหน้าไลน์',date:'วันที่',auditor:'ผู้ตรวจ',target:'Target',actual:'Actual',proc:'Process Audit 50% (เต็ม 62)',total:'Total / Result',pass:'ผ่าน',fail:'ไม่ผ่าน',no:'ข้อ',topic:'จุดตรวจ · หัวข้อ',crit:'เกณฑ์ย่อย (ติ๊กทีละข้อ)',rm:'หมายเหตุ / หลักฐาน',sum:'สรุปคะแนน',passMin:'ผ่าน (≥ 90%)',mgr:'ผู้จัดการ',foot:'Total = Eff hit × 15% + Quality hit × 15% + PTP hit × 20% + Process × 50% · ผ่าน ≥ 90% · ไม่ผ่าน < 90% · หัวข้อละ 2 คะแนน แบ่งตามสัดส่วนเกณฑ์ย่อยที่ผ่าน'},
+  en:{line:'Line',leader:'Line leader',date:'Date',auditor:'Auditor',target:'Target',actual:'Actual',proc:'Process Audit 50% (max 62)',total:'Total / Result',pass:'Pass',fail:'Fail',no:'No.',topic:'Location · Topic',crit:'Sub-criteria (tick each)',rm:'Remarks / evidence',sum:'Score summary',passMin:'Pass (≥ 90%)',mgr:'Manager',foot:'Total = Eff hit × 15% + Quality hit × 15% + PTP hit × 20% + Process × 50% · Pass ≥ 90% · Fail < 90% · 2 pts per topic, pro-rata by sub-criteria passed'},
+  vi:{line:'Chuyền',leader:'Tổ trưởng',date:'Ngày',auditor:'Người đánh giá',target:'Mục tiêu',actual:'Thực tế',proc:'Process Audit 50% (tối đa 62)',total:'Tổng / Kết quả',pass:'Đạt',fail:'Không đạt',no:'STT',topic:'Vị trí · Nội dung',crit:'Tiêu chí con (đánh dấu từng mục)',rm:'Ghi chú / bằng chứng',sum:'Tổng hợp điểm',passMin:'Đạt (≥ 90%)',mgr:'Quản lý',foot:'Total = Eff hit × 15% + Quality hit × 15% + PTP hit × 20% + Process × 50% · Đạt ≥ 90% · Không đạt < 90% · Mỗi mục 2 điểm, theo tỷ lệ tiêu chí đạt'},
+  lo:{line:'ສາຍການຜະລິດ',leader:'ຫົວໜ້າສາຍ',date:'ວັນທີ',auditor:'ຜູ້ປະເມີນ',target:'ເປົ້າໝາຍ',actual:'ຕົວຈິງ',proc:'Process Audit 50% (ເຕັມ 62)',total:'Total / ຜົນ',pass:'ຜ່ານ',fail:'ບໍ່ຜ່ານ',no:'ຂໍ້',topic:'ຈຸດກວດ · ຫົວຂໍ້',crit:'ເກນຍ່ອຍ (ໝາຍແຕ່ລະຂໍ້)',rm:'ໝາຍເຫດ / ຫຼັກຖານ',sum:'ສະຫຼຸບຄະແນນ',passMin:'ຜ່ານ (≥ 90%)',mgr:'ຜູ້ຈັດການ',foot:'Total = Eff hit × 15% + Quality hit × 15% + PTP hit × 20% + Process × 50% · ຜ່ານ ≥ 90% · ບໍ່ຜ່ານ < 90% · ຫົວຂໍ້ລະ 2 ຄະແນນ ແບ່ງຕາມສັດສ່ວນເກນຍ່ອຍທີ່ຜ່ານ'}
+};
+function blankFormHTML(){
+  const L = BF[LANG] || BF.th, bx = '<span class="bxi"></span>';
+  const secName = c => LANG === 'th' ? c.name : `${TR[LANG].cat[c.key]} (${c.key})`;
+  const logo = (document.querySelector('.logo .nyg') || {}).src || '';
+  const head = `<div class="bf-top"><div style="display:flex;align-items:center;gap:10px">${logo?`<img src="${logo}" alt="" style="width:30px;height:30px;background:#fff;border-radius:5px;padding:1px">`:''}<div><b>NiSE Assessment</b><small>Nanyang Integrated Shopfloor Excellence · V.2 STD</small></div></div><div class="bf-v">NiSE V2 · ${TOPICS.length} / ${ITEMS.length} · ${PROC_MAX}</div></div>`;
+  const fields = `<div class="bf-fields">${[L.line,L.leader,L.date,L.auditor].map(x=>`<div>${esc(x)}:<span></span></div>`).join('')}</div>`;
+  const kpi = `<table class="bf-kpi"><thead><tr><th></th><th>Efficiency 15%</th><th>Quality 15%</th><th>PTP 20%</th><th>${esc(L.proc)}</th><th>${esc(L.total)}</th></tr></thead><tbody><tr><th>${esc(L.target)}</th><td></td><td></td><td></td><td style="text-align:center">${PROC_MAX}</td><td rowspan="2" class="res"><div style="height:16px"></div>${bx} ${esc(L.pass)} &nbsp; ${bx} ${esc(L.fail)}</td></tr><tr><th>${esc(L.actual)}</th><td></td><td></td><td></td><td></td></tr></tbody></table>`;
+  let rows = '';
+  CATS.forEach(c => {
+    rows += `<tbody style="--sc:${c.color}"><tr class="sec"><td colspan="6">${esc(secName(c))} · ${c.w}%</td></tr></tbody>`;
+    c.topics.forEach(([no,t0,sub0,subs0]) => {
+      const [t,sub,subs] = tTopic(no,t0,sub0,subs0);
+      rows += `<tbody>${subs.map((x,k)=>`<tr>${k===0?`<td class="no" rowspan="${subs.length}">${no}</td><td class="tp" rowspan="${subs.length}">${esc(t)} · ${esc(sub)}</td>`:''}<td>${esc(x)}</td><td class="bx">${bx}</td><td class="bx">${bx}</td>${k===0?`<td class="rm" rowspan="${subs.length}"></td>`:''}</tr>`).join('')}</tbody>`;
+    });
+  });
+  const ck = `<table class="bf-ck"><colgroup><col style="width:6mm"><col class="c-tp"><col><col style="width:9mm"><col style="width:9mm"><col class="c-rm"></colgroup><thead><tr><th style="width:22px;text-align:center">${esc(L.no)}</th><th>${esc(L.topic)}</th><th>${esc(L.crit)}</th><th style="text-align:center">${esc(L.pass)}</th><th style="text-align:center">${esc(L.fail)}</th><th>${esc(L.rm)}</th></tr></thead>${rows}</table>`;
+  const sum = `<div class="bf-sum"><b>${esc(L.sum)}</b><span>Process: <span class="ln"></span> / ${PROC_MAX}</span><span>Total: <span class="ln"></span> %</span><span>Result: ${bx} ${esc(L.passMin)} &nbsp; ${bx} ${esc(L.fail)}</span></div>`;
+  const sig = `<div class="bf-sig">${[L.auditor,L.leader,L.mgr].map(x=>`<div>${esc(x)}<small>____/____/______</small></div>`).join('')}</div>`;
+  return `<div class="bf" lang="${LANG}">${head}${fields}${kpi}${ck}${sum}${sig}<div class="bf-foot">${esc(L.foot)}</div></div>`;
+}
+function printBlank(){
+  $('#blank-form').innerHTML = blankFormHTML();
+  const t = document.title; document.title = 'NiSE_V2_Form_Blank_' + LANG.toUpperCase();
+  document.body.classList.add('print-blank');
+  const done = () => { document.body.classList.remove('print-blank'); document.title = t; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => { window.print(); setTimeout(done, 1500); }, 60);
+}
+
+/* =================== ADMIN (คนเดียวที่กรอก Actual) =================== */
+let ADMIN = '';   /* token จากเซิร์ฟเวอร์ · รหัสจริงอยู่ใน Code.gs (ADMIN_PASSWORD) ไม่ได้อยู่ในหน้าเว็บ */
+const isAdmin = () => !!ADMIN;
+function initAdminRegistry(configLines){
+  const savedAuditors = store.get(AUDITOR_REGISTRY_KEY, null);
+  const legacy = store.get(LEGACY_ADMIN_REGISTRY_KEY, null);
+  const defaults = (configLines || []).map(x => {
+    const o = typeof x === 'string' ? {name:x} : x;
+    const bu = String(o.bu || '').trim().toUpperCase();
+    const name = String(o.name || '').trim();
+    const line = String(o.line || name.replace(new RegExp('^' + bu + '\\s+', 'i'), '')).trim();
+    return {id:name || line, line, bu, leader:String(o.leader || ''), h1:o.h1 ?? '', active:o.active !== false};
+  }).filter(x => x.line && x.bu);
+  LINE_MODELS = defaults.map(x => ({
+    id:String(x.id || lineModelName(x)),
+    line:String(x.line || '').trim(),
+    bu:String(x.bu || '').trim().toUpperCase(),
+    leader:String(x.leader || '').trim(),
+    active:x.active !== false
+  })).filter(x => x.line && x.bu);
+  const auditorRows = Array.isArray(savedAuditors) ? savedAuditors : legacy && Array.isArray(legacy.auditors) ? legacy.auditors : [];
+  AUDITOR_MODELS = auditorRows.map(x => ({
+    id:String(x.id || x.name || ''),
+    name:String(x.name || '').trim(),
+    position:String(x.position || x.pos || '').trim(),
+    bu:String(x.bu || '').trim().toUpperCase()
+  })).filter(x => x.name && x.position && x.bu);
+  syncLineRegistry();
+}
+function syncLineRegistry(){
+  LINE_MODELS.forEach(model => {
+    const name = lineModelName(model);
+    if (!LINES.includes(name)) LINES.push(name);
+    LINFO[name] = {...(LINFO[name] || {}), name, line:model.line, bu:model.bu, leader:model.leader};
+  });
+  BUS = [...new Set([...BUS, ...LINE_MODELS.map(model => model.bu)])];
+  AUDS = [...BASE_AUDS, ...AUDITOR_MODELS.map(model => ({name:model.name, bu:model.bu, pos:model.position}))];
+}
+function persistAuditorModels(auditors){
+  try {
+    localStorage.setItem(AUDITOR_REGISTRY_KEY, JSON.stringify(auditors));
+    return true;
+  } catch(e) {
+    toast('บันทึกข้อมูลต้นแบบลงเครื่องไม่ได้: ' + (e.message || e), {assertive:true});
+    return false;
+  }
+}
+function adminBUOptions(selected){
+  const options = [...new Set([...BU_ORDER.slice(0,6), ...BUS, ...LINE_MODELS.map(model => model.bu)])]
+    .sort((a,b)=>buRank(a)-buRank(b)||a.localeCompare(b));
+  return options.map(b=>`<option value="${esc(b)}"${b===selected?' selected':''}>${esc(buName(b))}</option>`).join('');
+}
+function renderLineModelPage(){
+  const rows = LINE_MODELS.slice().sort((a,b)=>buRank(a.bu)-buRank(b.bu)||a.bu.localeCompare(b.bu)||a.line.localeCompare(b.line));
+  $('#line-model-count').textContent = `${rows.filter(x=>x.active).length} Active / ${rows.length} รายการ`;
+  $('#line-model-table').innerHTML = rows.length ? `<div class="manage-table-wrap"><table class="manage-table">
+    <thead><tr><th>Line</th><th>BU</th><th>Leader</th><th>สถานะ</th></tr></thead>
+    <tbody>${rows.map(model=>`<tr>
+      <td><span class="manage-primary">${esc(model.line)}</span></td>
+      <td><span class="manage-bu">${esc(model.bu)}</span></td>
+      <td>${model.leader?esc(model.leader):'<span class="manage-secondary">ยังไม่ระบุ</span>'}</td>
+      <td><span class="manage-active${model.active?'':' off'}">${model.active?'Active':'Inactive'}</span></td>
+    </tr>`).join('')}</tbody></table></div>` : `<div class="manage-empty"><span class="manage-empty-icon">＋</span><strong>ยังไม่มี Production line</strong><span>เพิ่มรายการใน data/line.json แล้วโหลดหน้าใหม่</span></div>`;
+}
+function renderAuditorPage(){
+  const rows = AUDITOR_MODELS.slice().sort((a,b)=>buRank(a.bu)-buRank(b.bu)||a.bu.localeCompare(b.bu)||a.name.localeCompare(b.name));
+  $('#auditor-count').textContent = `${rows.length} รายการ`;
+  $('#auditor-table').innerHTML = rows.length ? `<div class="manage-table-wrap"><table class="manage-table">
+    <thead><tr><th>Name</th><th>Position</th><th>Auditor BU</th><th></th></tr></thead>
+    <tbody>${rows.map(model=>`<tr>
+      <td><span class="manage-primary">${esc(model.name)}</span></td>
+      <td>${esc(model.position)}</td>
+      <td><span class="manage-bu">${esc(model.bu)}</span></td>
+      <td><div class="manage-actions"><button type="button" class="btn" data-auditor-action="edit" data-id="${esc(model.id)}">แก้ไข</button><button type="button" class="btn" data-auditor-action="delete" data-id="${esc(model.id)}">ลบ</button></div></td>
+    </tr>`).join('')}</tbody></table></div>` : `<div class="manage-empty"><span class="manage-empty-icon">＋</span><strong>ยังไม่มีรายชื่อ Auditor</strong><span>เพิ่มชื่อและ BU เพื่อกำหนดสิทธิ์การเลือกไลน์</span></div>`;
+}
+function renderAdminPages(){
+  if (!isAdmin()) return;
+  renderLineModelPage();
+  renderAuditorPage();
+}
+async function refreshLineModelsFromFile(){
+  $('#line-model-table').innerHTML = '<div class="manage-empty">กำลังอ่าน data/line.json…</div>';
+  try {
+    const config = await call('getConfig');
+    if (PAGE !== 'line-model') return;
+    BUS = config.bus || [];
+    DATA_LATEST_DATE = config.latestDate || DATA_LATEST_DATE;
+    initAdminRegistry(config.lines || []);
+    refreshLineChoices();
+    renderLineModelPage();
+    renderHome();
+  } catch(e) {
+    const message = 'อ่าน data/line.json ไม่ได้: ' + (e.message || e);
+    $('#line-model-table').innerHTML = `<div class="empty">${esc(message)}</div>`;
+    toast(message, {assertive:true});
+  }
+}
+function refreshLineChoices(){
+  const select = $('#f-line');
+  if (!select) return;
+  const current = select.value, options = activeLineModels();
+  const groups = [...new Set(options.map(model=>model.bu))];
+  select.innerHTML = `<option value="">${esc(T('pickLine'))}</option>` + groups.map(bu => {
+    const lines = options.filter(model=>model.bu===bu);
+    return `<optgroup label="${esc(bu)}">${lines.map(model=>`<option value="${esc(lineModelName(model))}">${esc(model.line)}${model.leader?' · '+esc(model.leader):''}</option>`).join('')}</optgroup>`;
+  }).join('');
+  if (isLineActive(current)) select.value = current;
+  else if (current) { select.value = ''; $('#f-leader').value = ''; fillAuditors(); }
+  const homeLine = $('#h-who').dataset.line;
+  if ((homeLine && !isLineActive(homeLine)) || (CUR_BU && !lineModelsForBU(CUR_BU, true).length)) showBU();
+}
+function openAdminModalError(form, message){
+  const error = form.querySelector('.manage-form-error');
+  error.textContent = message;
+  error.hidden = false;
+}
+function openAuditorEditor(id){
+  const existing = AUDITOR_MODELS.find(x=>x.id===id);
+  const model = existing || {name:'',position:'',bu:CUR_BU || BU_ORDER[0]};
+  const el = document.createElement('div'); el.className='scrim';
+  el.innerHTML = `<div class="modal manage-modal" role="dialog" aria-modal="true" aria-labelledby="manage-editor-title">
+    <div class="manage-modal-head"><div><h3 id="manage-editor-title">${existing?'แก้ไข Auditor':'เพิ่ม Auditor'}</h3><div class="sub" style="margin:0">Auditor จะเลือกได้เฉพาะไลน์ใน BU นี้</div></div><button type="button" class="btn" data-close aria-label="ปิด">×</button></div>
+    <form class="manage-form">
+      <div class="fld wide"><label for="auditor-name">Name <i>*</i></label><input class="inp" id="auditor-name" name="name" required maxlength="100" placeholder="ชื่อ-นามสกุล" value="${esc(model.name)}"></div>
+      <div class="fld"><label for="auditor-position">Position <i>*</i></label><input class="inp" id="auditor-position" name="position" required maxlength="80" placeholder="เช่น Auditor" value="${esc(model.position)}"></div>
+      <div class="fld"><label for="auditor-bu">Auditor BU <i>*</i></label><select class="inp" id="auditor-bu" name="bu" required>${adminBUOptions(model.bu)}</select></div>
+      <p class="manage-form-error" role="alert" hidden></p>
+      <div class="manage-form-actions"><button type="button" class="btn" data-close>ยกเลิก</button><button type="submit" class="btn pri">บันทึก Auditor</button></div>
+    </form></div>`;
+  document.body.appendChild(el);
+  const form=el.querySelector('form');
+  form.elements.name.focus();
+  el.addEventListener('click',e=>{if(e.target===el||e.target.closest('[data-close]'))el.remove();});
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    const name=form.elements.name.value.trim().replace(/\s+/g,' '),position=form.elements.position.value.trim(),bu=form.elements.bu.value;
+    if(AUDITOR_MODELS.some(x=>x.id!==id&&x.bu===bu&&x.name.toLowerCase()===name.toLowerCase())){openAdminModalError(form,'มีชื่อ Auditor นี้ใน BU ที่เลือกแล้ว');return;}
+    const record={id:existing?existing.id:'auditor-'+Date.now().toString(36),name,position,bu};
+    const next=existing?AUDITOR_MODELS.map(x=>x.id===id?record:x):[...AUDITOR_MODELS,record];
+    if(!persistAuditorModels(next))return;
+    AUDITOR_MODELS=next;syncLineRegistry();renderAdminPages();fillAuditors();renderHome();
+    el.remove();toast('บันทึกข้อมูล Auditor แล้ว');
+  });
+}
+function bindAdminPages(){
+  $('#auditor-add').addEventListener('click',()=>openAuditorEditor());
+  $('#auditor-table').addEventListener('click',e=>{
+    const button=e.target.closest('[data-auditor-action]');if(!button)return;
+    const {auditorAction:action,id}=button.dataset,model=AUDITOR_MODELS.find(x=>x.id===id);if(!model)return;
+    if(action==='edit'){openAuditorEditor(id);return;}
+    if(action==='delete'&&window.confirm(`ลบรายชื่อ ${model.name} หรือไม่?`)){
+      const next=AUDITOR_MODELS.filter(x=>x.id!==id);
+      if(!persistAuditorModels(next))return;
+      AUDITOR_MODELS=next;syncLineRegistry();renderAuditorPage();fillAuditors();renderHome();toast('ลบ Auditor แล้ว');
+    }
+  });
+}
+function buildBuBars(){
+  if (isVer(CUR_BU) && !isAdmin()) setBU('');
+  [...(IMP_ON ? ['p-improve'] : []),'p-daily','p-line','p-action','p-period'].forEach(id => {
+    const sec = $('#' + id); if (!sec) return; let bar = sec.querySelector(':scope > .bu-bar');
+    if (!bar) { bar = document.createElement('div'); bar.className = 'bu-bar noprint'; sec.insertBefore(bar, sec.firstElementChild); }
+    if (!bar.dataset.bound) {
+      bar.dataset.bound = 'true';
+      bar.addEventListener('click', e => { const b = e.target.closest('[data-bu]'); if (!b) return; setBU(b.dataset.bu === '*' ? '' : b.dataset.bu); route(PAGE); }); }
+    bar.innerHTML = '<span>BU</span>' + buList().map(b => `<button type="button" data-bu="${esc(b)}" aria-pressed="${b === CUR_BU && !!b}"${isVer(b) ? ' class="ver" title="ทวนสอบ · เห็นเฉพาะ Admin · ไม่นับรวมใน ทุก BU"' : ''}>${esc(buName(b))}${isVer(b) ? ' 🔒' : ''}</button>`).join('') + `<button type="button" data-bu="*" aria-pressed="${!CUR_BU}">ทุก BU</button>`;
+  });
+}
+function applyAdmin(){
+  document.body.classList.toggle('is-admin', isAdmin());
+  $('#admin-lbl').textContent = isAdmin() ? 'Admin ✓' : 'Admin';
+  if (READY) {
+    buildBuBars();
+    if (['line-model','auditors'].includes(PAGE) && !isAdmin()) go('home');
+    else if (PAGE === 'home') renderHome();
+    renderAdminPages();
+  }
+  KF.forEach(f => { const i = $('#k-'+f); i.disabled = false; i.placeholder = ''; });   /* ทุกคนกรอก Actual ได้ */
+  loadPending();
+  if (READY && PAGE === 'daily') renderDailyLines();
+  if (READY && PAGE === 'exec' && !isAdmin()) go('home');
+}
+async function adminInit(){
+  const t = store.get('nise-admin', '');
+  if (t) { try { const r = await call('adminCheck', t); ADMIN = r && r.ok ? t : ''; } catch(e) { ADMIN = ''; } if (!ADMIN) store.set('nise-admin', ''); }
+  applyAdmin();
+}
+function adminModal(){
+  const alreadyAdmin=isAdmin();
+  const el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = `<div class="modal manage-modal" role="dialog" aria-modal="true" aria-labelledby="admin-dialog-title">
+    <div class="manage-modal-head"><div><h3 id="admin-dialog-title">${alreadyAdmin?'Admin access':'เข้าสู่ระบบ Admin'}</h3><div class="sub" style="margin:0">${alreadyAdmin?'กำลังใช้สิทธิ์ Admin ในต้นแบบนี้':'ต้นแบบนี้ตรวจรหัสผ่านในหน้าเว็บเท่านั้น'}</div></div><button type="button" class="btn" data-a="close" aria-label="ปิด">×</button></div>
+    ${alreadyAdmin?'<p class="sub">ข้อมูลที่เพิ่มจะแสดงในอุปกรณ์นี้เท่านั้น ยังไม่ได้บันทึกไปยัง Supabase</p>':'<form id="admin-login-form" class="manage-form"><div class="fld wide"><label for="admin-password">รหัสผ่าน</label><input class="inp" id="admin-password" name="password" type="password" inputmode="numeric" autocomplete="current-password" required aria-describedby="admin-login-error"></div><p class="manage-form-error" id="admin-login-error" role="alert" hidden></p><div class="manage-form-actions"><button type="button" class="btn" data-a="close">ยกเลิก</button><button type="submit" class="btn pri">เข้าสู่ระบบ</button></div></form>'}
+    ${alreadyAdmin?'<div class="manage-form-actions"><button type="button" class="btn" data-a="close">ปิด</button><button type="button" class="btn pri" data-a="logout">ออกจากระบบ</button></div>':''}
+  </div>`;
+  document.body.appendChild(el);
+  const passwordInput=el.querySelector('#admin-password');
+  if(passwordInput)passwordInput.focus();
+  el.addEventListener('click', e => {
+    if(e.target===el||e.target.closest('[data-a="close"]')){el.remove();return;}
+    if(e.target.closest('[data-a="logout"]')){ADMIN='';applyAdmin();el.remove();go('home');toast('ออกจากระบบ Admin แล้ว');}
+  });
+  const form=el.querySelector('#admin-login-form');
+  if(form)form.addEventListener('submit',e=>{
+    e.preventDefault();
+    if(form.elements.password.value!=='1234'){
+      openAdminModalError(form,'รหัสผ่านไม่ถูกต้อง');
+      form.elements.password.select();
+      return;
+    }
+    ADMIN='prototype-admin';applyAdmin();el.remove();go('line-model');toast('เข้าสู่ระบบ Admin สำเร็จ');
+  });
+}
+/* หน้าประเมิน: แสดง Target / Actual ที่ Admin กรอกไว้แล้วของไลน์+วันนี้ (อ่านอย่างเดียวสำหรับ auditor) */
+async function showLineKPI(){
+  const l = $('#f-line').value, d = $('#f-date').value; if (!l || !d) return;
+  let list = []; try { list = await audits(d, d); } catch(e) { return; }
+  const a = list.filter(x => x.line === l && [x.k.effA, x.k.qA, x.k.ptpA].some(v => v !== '' && v != null)).sort((x,y)=>x.ts.localeCompare(y.ts)).pop();
+  if (!a || $('#f-line').value !== l) return;
+  KF.forEach(f => { if (/^(h1|ms|hc)$/.test(f)) return; const i = $('#k-'+f); if (a.k[f] !== '' && a.k[f] != null && document.activeElement !== i && (/A$/.test(f) ? !i.value : true)) i.value = a.k[f]; });
+  updateTotals();
+}
+/* H1 / Multi-skill: ใช้ค่าที่คนในไลน์กรอกไว้ล่าสุด (เติมเฉพาะช่องว่าง) */
+async function fillLineHM(){
+  const l = $('#f-line').value, d = $('#f-date').value; if (!l || !d) return;
+  let list = []; try { list = await audits(addD(d, -35), d); } catch(e) { return; }
+  if ($('#f-line').value !== l) return;
+  const mine = list.filter(x => x.line === l).sort((x,y)=>String(x.ts).localeCompare(String(y.ts)));
+  ['h1','ms','hc'].forEach(f => { const i = $('#k-'+f), w = mine.filter(x => x.k && x.k[f] !== '' && x.k[f] != null).pop(); if (!i.value && w && document.activeElement !== i) i.value = w.k[f]; });
+  if (!$('#k-h1').value && LINFO[l]?.h1) $('#k-h1').value = LINFO[l].h1;
+  updateTotals();
+}
+
+/* =================== PAGE 0 : HOME =================== */
+function applyLang(){
+  document.documentElement.lang = LANG;
+  document.querySelectorAll('[data-t]').forEach(el => el.textContent = T(el.dataset.t));
+  const languageLabels = {
+    th:{toggle:'เปลี่ยนภาษา: ภาษาไทย',menu:'เลือกภาษา'},
+    en:{toggle:'Change language: English',menu:'Select language'},
+    vi:{toggle:'Đổi ngôn ngữ: Tiếng Việt',menu:'Chọn ngôn ngữ'},
+    lo:{toggle:'ປ່ຽນພາສາ: ພາສາລາວ',menu:'ເລືອກພາສາ'}
+  }[LANG];
+  const menuLabels = {
+    th:{menu:'เมนู',open:'เปิดเมนูเครื่องมือ',close:'ปิดเมนูเครื่องมือ'},
+    en:{menu:'Menu',open:'Open tools menu',close:'Close tools menu'},
+    vi:{menu:'Menu',open:'Mở menu công cụ',close:'Đóng menu công cụ'},
+    lo:{menu:'ເມນູ',open:'ເປີດເມນູເຄື່ອງມື',close:'ປິດເມນູເຄື່ອງມື'}
+  }[LANG];
+  $('#mobile-menu-label').textContent = menuLabels.menu;
+  $('#mobile-menu-toggle').setAttribute('aria-label', menuLabels[$('#mobile-menu-toggle').getAttribute('aria-expanded') === 'true' ? 'close' : 'open']);
+  $('#language-toggle-label').textContent = T('hLang');
+  $('#blank-btn').querySelector('span').textContent = 'Print';
+  updateThemeToggleLabel();
+  $('#language-current-flag').dataset.lang = LANG;
+  $('#language-toggle').setAttribute('aria-label', languageLabels.toggle);
+  $('#language-toggle').title = languageLabels.toggle;
+  $('#language-menu').setAttribute('aria-label', languageLabels.menu);
+  $('#language-menu').querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.lang === LANG)));
+  $('#pp-guide').innerHTML = T('guide');
+  $('#f-auditor').placeholder = T('auditorPh'); if ($('#f-aud-sel').options.length) fillAuditors();
+  const o = $('#f-line').querySelector('option[value=""]'); if (o) o.textContent = T('pickLine');
+  $('#h-sub').textContent = T('hSub', {d: dmyFull($('#f-date').value || reportToday())});
+}
+function updateThemeToggleLabel(){
+  const labels = {
+    th:{dark:'เปลี่ยนเป็นธีมมืด',light:'เปลี่ยนเป็นธีมสว่าง'},
+    en:{dark:'Switch to dark theme',light:'Switch to light theme'},
+    vi:{dark:'Chuyển sang giao diện tối',light:'Chuyển sang giao diện sáng'},
+    lo:{dark:'ປ່ຽນເປັນຮູບແບບມືດ',light:'ປ່ຽນເປັນຮູບແບບສະຫວ່າງ'}
+  }[LANG];
+  const label = labels[THEME === 'dark' ? 'light' : 'dark'];
+  $('#theme-toggle').setAttribute('aria-label', label);
+  $('#theme-toggle').setAttribute('aria-pressed', String(THEME === 'dark'));
+  $('#theme-toggle').title = label;
+  $('#theme-toggle-label').textContent = label;
+}
+function setTheme(theme){
+  THEME = theme;
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('nise-theme', theme); } catch(e) {}
+}
+const dmyFull = s => { const [y,m,d] = s.split('-'); return `${d}/${m}/${y}`; };
+function setLang(l){
+  if (l === LANG) return;
+  LANG = l; try { localStorage.setItem('nise-lang', l); } catch(e) {}
+  /* วาด checklist ใหม่ในภาษาที่เลือก แล้วคืนค่าที่ติ๊ก / หมายเหตุ / รูป */
+  const photos = {...S.photos};
+  renderChecklist();
+  ITEMS.forEach((_,i) => setScore(i, S.scores[i]));
+  Object.entries(S.notes).forEach(([k,v]) => { const inp = document.querySelector(`[data-note="${k}"]`); if (inp) inp.value = v; });
+  S.photos = {}; Object.entries(photos).forEach(([no,d]) => setPhoto(+no, d));
+  applyLang(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP();
+}
+const BU_COL = { NYG1:'#1A4593', NYG2:'#127A86', NYG3:'#9A6A00', NYG4:'#5A3EA0', TRM:'#B5531C', EA:'#2E7D4E', CENTER:'#5B6B82' };
+async function renderBUs(){
+  const date = $('#f-date').value || reportToday();
+  $('#bu-sub').textContent = T('buSub');
+  let done = new Map();
+  try { lineDays(await audits(date, date)).forEach(a => done.set(a.line, a)); }
+  catch(e) { $('#bcards').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e.message || e)}</div>`; return; }
+  const activeBUs = buList().filter(b => lineModelsForBU(b, true).length);
+  if (CUR_BU && !activeBUs.includes(CUR_BU)) setBU('');
+  $('#bcards').innerHTML = activeBUs.map(b => { const ls = lineModelsForBU(b, true).map(lineModelName), n = ls.filter(l => done.has(l)).length;
+    return `<button type="button" class="bcard" data-bu="${esc(b)}" aria-pressed="${b === CUR_BU}" style="--mc:${BU_COL[b] || '#5B6B82'}"><span class="bl">${esc(buName(b))}</span><b>${esc(buName(b))}</b>${ls.length ? '' : `<span class="ls">${esc(T('noBuLines'))}</span>`}<em class="st${n ? ' ok' : ''}">${esc(T('buDone', {n, m: ls.length}))}</em>${EXT_BU.includes(b) ? `<span class="ls">ผลจาก WEB ${esc(b)}</span>` : ''}</button>`;     }).join('') || `<div class="empty">ยังไม่มี Production line ที่เปิด Active</div>`;
+}
+function showBU(){ $('#h-bu').hidden = false; $('#h-lines').hidden = true; $('#h-who').hidden = true; renderBUs(); }
+function pickBU(b){ if (!lineModelsForBU(b, true).length) { toast('BU นี้ยังไม่มี Line ที่เปิด Active'); return; } setBU(b); $('#h-bu').hidden = true; $('#h-lines').hidden = false; $('#h-who').hidden = true; $('#bu-cur').textContent = buName(b); renderHome(); window.scrollTo({top:0, behavior:'smooth'}); }
+async function renderHome(){
+  if (!$('#h-bu').hidden) return renderBUs();
+  const date = $('#f-date').value || reportToday(), box = $('#lcards');
+  $('#h-sub').textContent = T('hSub', {d: dmyFull(date)});
+  const lines = lineModelsForBU(CUR_BU, true).map(lineModelName);
+  if (!lines.length) { box.innerHTML = '<div class="empty">ยังไม่มี Line ที่เปิด Active ใน BU นี้</div>'; return; }
+  let done = new Map();
+  try { lineDays((await audits(date, date)).filter(a => inBU(a.line))).forEach(a => done.set(a.line, a)); }
+  catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e.message || e)}</div>`; return; }
+  box.innerHTML = lines.map(l => {
+    const info = LINFO[l] || {}, ph = photoUrl(info.photo).replace('sz=w120', 'sz=w300'), a = done.get(l);
+    const ini = esc((lineLab(l).match(/\d+/) || [lineLab(l).slice(0,2)])[0]);
+    const mi = lineMeta(l);
+    const st = a ? `<em class="st ${a.grade === 'ผ่าน' ? 'ok' : 'ng'}" style="font-style:normal">${a.n} รายการ · ${f1(a.pct)}%</em>` : `<em class="st" style="font-style:normal">${esc(T('stNone'))}</em>`;
+    return `<button type="button" class="lcard" data-line="${esc(l)}"><span class="pic">${ini}${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><b>${esc(lineLab(l))}</b><span>${esc(info.leader || '–')}</span>${mi.product ? `<span style="font-size:12.5px">${esc(mi.product)} · ${esc(mi.style)}</span>` : ''}${st}</button>`;
+  }).join('');
+}
+/* ---- ขั้นที่ 2: เลือกชื่อ auditor ของไลน์ ---- */
+const ini2 = n => { const w = String(n).trim().split(/\s+/).filter(Boolean); return ((w[0]||'?')[0] + (w.length > 1 ? w[w.length-1][0] : '')).toUpperCase(); };
+async function showWho(l){
+  if (!isLineActive(l)) { toast('ไลน์นี้ไม่ได้เปิด Active'); showBU(); return; }
+  if (buOf(l) !== CUR_BU) setBU(buOf(l));
+  $('#h-lines').hidden = true; $('#h-bu').hidden = true; $('#h-who').hidden = false;
+  const date = $('#f-date').value || reportToday(), mi = lineMeta(l), list = audsOf(l);
+  $('#who-line').textContent = l + (mi.product ? ` · ${mi.product} · ${mi.style}` : '');
+  $('#who-sub').textContent = T('whoSub', {l, d: dmyFull(date)});
+  $('#h-who').dataset.line = l;
+  const me = (store.get('nise-trm-people', {}).auditor || '').toLowerCase();
+  const card = (r, a) => { const ph = r.photo ? photoSrc(r.photo, 200) : '';
+    return `<button type="button" class="acard${r.name.toLowerCase()===me?' me':''}" data-aud="${esc(r.name)}" style="--mc:${mColor(r.bu || r.name)}"><span class="pic">${esc(ini2(r.name))}${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><b>${esc(r.name)}</b><span><span class="bu">${esc(r.bu)}</span> · ${esc(r.pos)}</span>${a ? `<em class="st ok">✓ ${esc(T('sent'))} ${f1(a.pct)}%</em>` : `<em class="st">${esc(T('notSent'))}</em>`}</button>`; };
+  const draw = done => { $('#acards').innerHTML = list.length ? list.map(r => card(r, done.get(r.name.toLowerCase()))).join('') : '<div class="empty">BU นี้ยังไม่มี Auditor ที่ลงทะเบียน</div>'; };
+  draw(new Map());
+  try { const all = perAuditor((await audits(date, date)).filter(a => OK_TYPE(a.type) && inBU(a.line) && a.line === l)); if ($('#h-who').dataset.line === l) draw(new Map(all.map(a => [a.auditor.trim().toLowerCase(), a]))); } catch(e) {}
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+function hideWho(){ $('#h-who').hidden = true; $('#h-lines').hidden = false; $('#h-bu').hidden = true; }
+function setAuditor(name){
+  const sel = $('#f-aud-sel'), inp = $('#f-auditor');
+  if (name === '__other') { sel.value = '__other'; inp.hidden = false; inp.value = ''; setTimeout(() => inp.focus(), 300); }
+  else { inp.value = name; inp.hidden = true; sel.value = [...sel.options].some(o => o.value === name) ? name : '__other'; if (sel.value === '__other') inp.hidden = false; }
+  draftSwitch();
+}
+function pickAuditor(l, name){
+  if (name === '__other') $('#f-auditor').value = '';
+  else $('#f-auditor').value = name;   /* ตั้งชื่อก่อน เพื่อให้สลับไปแบบร่างของคนนี้ ไม่แตะของคนอื่น */
+  pickLine(l, true);
+  setAuditor(name);
+  hideWho();
+}
+function pickLine(l, keep){
+  /* ช่อง Line: แสดงไลน์ที่เลือกจากหน้าแรก (เฉพาะไลน์ใน BU เดียวกัน) */
+  if (!isLineActive(l)) { toast('ไลน์นี้ไม่ได้เปิด Active'); return; }
+  const sel = $('#f-line'), ls = lineModelsForBU(buOf(l), true).map(lineModelName);
+  if (![...sel.options].some(o => o.value === l) || sel.options.length !== ls.length + 1 || sel.dataset.bu !== buOf(l)) {
+    const keepV = sel.value; sel.innerHTML = `<option value="">${esc(T('pickLine'))}</option>` + ls.map(x => `<option value="${esc(x)}">${esc(lineLab(x))}${LINFO[x]?.leader ? ' · ' + esc(LINFO[x].leader) : ''}</option>`).join(''); sel.dataset.bu = buOf(l);
+    if (ls.includes(keepV)) sel.value = keepV;
+  }
+  const cur = $('#f-line').value;
+  if (cur !== l) { $('#f-line').value = l; $('#f-leader').value = ''; ['effT','qT','ptpT'].forEach(f => $('#k-'+f).value = ''); }
+  fillLeader(); draftSwitch();
+  go('assess');
+}
+function openLineReport(line){
+  setBU(buOf(line));
+  $('#lr-date').value = $('#f-date').value || reportToday();
+  $('#lr-line').value = line;
+  go('line');
+}
+function bindHome(){
+  const mobileMenuToggle = $('#mobile-menu-toggle');
+  const hdrIn = mobileMenuToggle.closest('.hdr-in');
+  const hdrTools = $('#hdr-tools');
+  const setMobileMenuOpen = (open, returnFocus) => {
+    mobileMenuToggle.setAttribute('aria-expanded', String(open));
+    mobileMenuToggle.setAttribute('aria-label', ({
+      th:{open:'เปิดเมนูเครื่องมือ',close:'ปิดเมนูเครื่องมือ'},
+      en:{open:'Open tools menu',close:'Close tools menu'},
+      vi:{open:'Mở menu công cụ',close:'Đóng menu công cụ'},
+      lo:{open:'ເປີດເມນູເຄື່ອງມື',close:'ປິດເມນູເຄື່ອງມື'}
+    })[LANG][open ? 'close' : 'open']);
+    hdrIn.classList.toggle('mobile-menu-open', open);
+    if (returnFocus) mobileMenuToggle.focus();
+  };
+  mobileMenuToggle.addEventListener('click', () => {
+    setMobileMenuOpen(mobileMenuToggle.getAttribute('aria-expanded') !== 'true');
+  });
+  hdrTools.addEventListener('click', e => {
+    if (e.target.closest('button') && !e.target.closest('#language-toggle')) setMobileMenuOpen(false);
+  });
+  document.querySelector('.tabs').addEventListener('click', () => setMobileMenuOpen(false));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && mobileMenuToggle.getAttribute('aria-expanded') === 'true') setMobileMenuOpen(false, true);
+  });
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 760) setMobileMenuOpen(false);
+  });
+  const languagePicker = $('#language-picker');
+  const languageToggle = $('#language-toggle');
+  const languageMenu = $('#language-menu');
+  const setLanguageMenuOpen = open => {
+    languageToggle.setAttribute('aria-expanded', String(open));
+    languageMenu.hidden = !open;
+    languagePicker.classList.toggle('open', open);
+  };
+  languageToggle.addEventListener('click', () => {
+    setLanguageMenuOpen(languageToggle.getAttribute('aria-expanded') !== 'true');
+  });
+  languageMenu.addEventListener('click', e => {
+    const option = e.target.closest('[data-lang]');
+    if (!option) return;
+    setLang(option.dataset.lang);
+    setLanguageMenuOpen(false);
+    languageToggle.focus();
+  });
+  languagePicker.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && languageToggle.getAttribute('aria-expanded') === 'true') {
+      e.preventDefault();
+      setLanguageMenuOpen(false);
+      languageToggle.focus();
+      return;
+    }
+    if (!['ArrowDown','ArrowUp','Home','End'].includes(e.key)) return;
+    const options = Array.from(languageMenu.querySelectorAll('[role="menuitemradio"]'));
+    if (languageToggle.getAttribute('aria-expanded') !== 'true') {
+      e.preventDefault();
+      setLanguageMenuOpen(true);
+      const selected = options.findIndex(option => option.getAttribute('aria-checked') === 'true');
+      const first = e.key === 'Home' ? 0 : e.key === 'End' || e.key === 'ArrowUp' ? options.length - 1 : selected < 0 ? 0 : selected;
+      options[first].focus();
+      return;
+    }
+    const current = options.indexOf(document.activeElement);
+    if (current < 0) return;
+    e.preventDefault();
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? options.length - 1 : (current + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+    options[next].focus();
+  });
+  document.addEventListener('click', e => {
+    if (!languagePicker.contains(e.target)) setLanguageMenuOpen(false);
+    if (!hdrIn.contains(e.target)) setMobileMenuOpen(false);
+  });
+  $('#lcards').addEventListener('click', e => { const b = e.target.closest('[data-line]'); if (b) pickLine(b.dataset.line); });
+  $('#bcards').addEventListener('click', e => { const b = e.target.closest('[data-bu]'); if (!b) return;
+    pickBU(b.dataset.bu); });
+  $('#bu-back').addEventListener('click', showBU);
+  $('#theme-toggle').addEventListener('click', () => {
+    setTheme(THEME === 'dark' ? 'light' : 'dark');
+    updateThemeToggleLabel();
+  });
+  $('#admin-btn').addEventListener('click', adminModal);
+  $('#qr-btn').addEventListener('click', showQR);
+  $('#as-back').addEventListener('click', () => { go('home'); pickBU(CUR_BU); });
+  $('#blank-btn').addEventListener('click', printBlank);
+}
+
+/* =================== QR code =================== */
+/* ตัวสร้าง QR ฝังอยู่ในไฟล์ (NiseQR) ไม่ต้องต่อเน็ตภายนอก */
+function loadQR(){ return window.NiseQR ? Promise.resolve() : Promise.reject('ไม่พบตัวสร้าง QR'); }
+function qrSvg(text){
+  const q = new NiseQR.QRCode(-1, NiseQR.L.M); q.addData(text); q.make();
+  const n = q.getModuleCount(), m = 4, W = n + m*2; let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c+m} ${r+m}h1v1h-1z`;
+  return `<svg viewBox="0 0 ${W} ${W}" shape-rendering="crispEdges" role="img" aria-label="QR"><rect width="${W}" height="${W}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+async function showQR(){
+  const el = document.createElement('div'); el.className = 'scrim qr-print';
+  el.innerHTML = `<div class="modal" style="width:min(100%,760px)"><h3>QR code · NiSE Assessment</h3><div class="sub noprint" style="margin:0">ติดที่ไลน์ แล้วสแกนด้วยกล้องมือถือเพื่อเปิดหน้าประเมินของไลน์นั้นทันที</div><div id="qr-body"><div class="empty">กำลังสร้าง QR…</div></div><div class="ctl noprint" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-a="close">ปิด</button><button class="btn pri" data-a="print">พิมพ์ / บันทึก PDF</button></div></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 'print') { document.body.classList.add('print-qr'); window.print(); setTimeout(()=>document.body.classList.remove('print-qr'), 1500); return; } if (a === 'close' || e.target === el) el.remove(); });
+  const body = el.querySelector('#qr-body');
+  if (!APP_URL) { body.innerHTML = '<div class="empty">ยังไม่มีลิงก์แอป · QR ใช้ได้เมื่อเปิดผ่านลิงก์ Web app ที่ Deploy แล้ว (…/exec)</div>'; return; }
+  try { await loadQR(); } catch (err) { body.innerHTML = `<div class="empty">${esc(err)}<br><span style="word-break:break-all">${esc(APP_URL)}</span></div>`; return; }
+  const logo = (document.querySelector('.logo .nyg') || {}).src || '';
+  const card = (url, big, small) => `<div class="qr-card"><div class="qh">${logo ? `<img src="${logo}" alt="">` : ''}NiSE Assessment</div><div class="qr">${qrSvg(url)}</div><b>${esc(big)}</b><small>${esc(small)}</small><div class="qu">${esc(url)}</div></div>`;
+  body.innerHTML = `<div class="qr-grid">${
+    BL().map(l => card(APP_URL + '?line=' + encodeURIComponent(l), l, (LINFO[l]?.leader ? LINFO[l].leader + ' · ' : '') + 'สแกนเพื่อประเมิน / Scan to assess / Quét để đánh giá')).join('')
+  }${CUR_BU ? card(APP_URL + '?bu=' + encodeURIComponent(CUR_BU), 'BU ' + CUR_BU, 'เลือกไลน์ของ BU / Select line') : ''}${card(APP_URL, 'หน้าเลือก BU', 'เลือกภาษาและ BU / Select BU / Chọn BU / ເລືອກ BU')}</div>`;
+}
+
+/* =================== ผลรวมไลน์ = เฉลี่ยของทุก auditor =================== */
+/* 1 ผลต่อ auditor ต่อไลน์ต่อวัน (ใช้ครั้งล่าสุด) */
+const perAuditor = list => [...latestBy(list, a => a.date + '|' + a.line + '|' + a.auditor.trim().toLowerCase()).values()];
+function avgAudit(g){
+  const a0 = g[0], m = f => avg(g.map(f).filter(v => v != null && !isNaN(v)));
+  const hit = {}, cats = {}; CATS.forEach(c => { hit[c.key] = m(x => x.hit[c.key]); cats[c.key] = m(x => x.cats[c.key]); });
+  const pct = m(x => x.pct);
+  return { ...a0, members: g, n: g.length, auditor: g.length + ' auditors', pct, procPct: m(x => x.procPct), proc: m(x => x.proc), hit, cats,
+    effHit: m(x => x.effHit), qHit: m(x => x.qHit), ptpHit: m(x => x.ptpHit), grade: pct == null ? '' : level(pct),
+    scores: ITEMS.map((_, i) => g.filter(x => +x.scores[i] === 1).length * 2 >= g.length ? 1 : 0), notes: {}, photos: {},
+    pendingKPI: g.some(x => x.pendingKPI), missingKPI: g.some(x => x.missingKPI) };
+}
+/* ผลต่อ ไลน์ต่อวัน (เฉลี่ยทุก auditor) */
+function lineDays(list){
+  const g = new Map(); perAuditor(list).forEach(a => { const k = a.type + '|' + a.line + '|' + a.date; if (!g.has(k)) g.set(k, []); g.get(k).push(a); });
+  return [...g.values()].map(avgAudit);
+}
+
+/* latest audit per line for a list */
+function latestBy(list, keyFn){ const m = new Map(); list.forEach(a => { const k = keyFn(a); const p = m.get(k); if (!p || a.ts > p.ts) m.set(k, a); }); return m; }
+const mbar = p => `<div class="mbar"><span><i style="width:${Math.min(100,p)}%;background:${col(p)}"></i></span><b>${f1(p)}%</b></div>`;
+
+/* =================== PAGE 2 : DAILY =================== */
+const TH_DF = ['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
+const dTHF = s => { const d = pd(s); return `${TH_DF[d.getDay()]} ${d.getDate()} ${TH_M[d.getMonth()]} ${d.getFullYear()+543}`; };
+const scN = n => Number.isInteger(n) ? String(n) : f2(n);
+const DR = { tab: 'sum', byId: new Map(), groups: new Map(), lines: [] };
+/* หัวข้อที่เสียคะแนนของ audit หนึ่ง: [{tp, sc, lost, fails:[ข้อความเกณฑ์], note, photo}] */
+function lostTopics(a, catKey){
+  return TOPICS.filter(tp => !catKey || tp.cat === catKey).map(tp => {
+    const sc = topicScore(tp, a.scores) || 0, fails = ITEMS.filter(it => it.topic === tp.no && +a.scores[it.i] === 0).map(it => it.t);
+    return { tp, sc, lost: TOPIC_PTS - sc, fails, note: (a.notes || {})[tp.no] || '', photo: phList((a.photos || {})[tp.no]) };
+  }).filter(x => x.lost > 0.001 || x.note || x.photo.length);
+}
+/* ประเด็นของไลน์: รวมทุก auditor → หัวข้อ/เกณฑ์ที่มีคนให้ไม่ผ่าน */
+function lineIssues(g){
+  return TOPICS.map(tp => {
+    const who = g.filter(a => (topicScore(tp, a.scores) || 0) < TOPIC_PTS - 0.001);
+    const crit = ITEMS.filter(it => it.topic === tp.no).map(it => ({ it, n: g.filter(a => +a.scores[it.i] === 0).length })).filter(x => x.n);
+    const notes = g.filter(a => (a.notes || {})[tp.no] || phList((a.photos || {})[tp.no]).length).map(a => ({ by: a.auditor, t: (a.notes || {})[tp.no] || '', photo: phList((a.photos || {})[tp.no]) }));
+    const lost = avg(g.map(a => TOPIC_PTS - (topicScore(tp, a.scores) || 0)));
+    return { tp, n: who.length, lost, crit, notes };
+  }).filter(x => x.n).sort((a, b) => b.n - a.n || b.lost - a.lost || a.tp.no - b.tp.no);
+}
+const phLinks = l => phList(l).map((u, k) => ` <a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--brand);white-space:nowrap">📷 รูป ${k+1}</a>`).join('');
+const audLabel = a => buOf(a.line) || '';
+async function renderDaily(){
+  const date = $('#d-date').value || reportToday(), type = AUDIT_TYPE; REPORT_DATE = date;
+  $('#d-sub').textContent = dTHF(date) + ' · Self Assessment · ผลของแต่ละ auditor และค่าเฉลี่ยของไลน์';
+  ['#d-kpis','#d-table','#d-find'].forEach(s=>$(s).innerHTML = '<div class="empty">กำลังโหลด…</div>');
+  $('#d-line').innerHTML = '<div class="empty">กำลังโหลด…</div>';
+  let all;
+  try { all = await audits(date, date); } catch(e) { $('#d-table').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
+  const list = perAuditor(all.filter(a=>OK_TYPE(a.type) && inBU(a.line)));
+  const lines = [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])];
+  const groups = new Map(lines.map(l => [l, list.filter(a => a.line === l).sort((a,b)=>(b.pct??-1)-(a.pct??-1))]));
+  Object.assign(DR, { date, lines, groups, byId: new Map(list.map(a=>[a.id,a])) });
+  const LA = lines.map(l => groups.get(l).length ? avgAudit(groups.get(l)) : null).filter(Boolean);
+  const nRoster = lines.reduce((s,l)=>s+audsOf(l).length,0);
+  const ranked = list.filter(a=>a.pct!=null).sort((a,b)=>b.pct-a.pct), best = ranked[0], worst = ranked[ranked.length-1];
+  const nFail = list.reduce((s,a)=>s+a.scores.filter(v=>+v===0).length,0);
+  $('#d-kpis').innerHTML = `
+    <div class="kpi"><div class="l">ผลไลน์ (เฉลี่ยทุก auditor)</div><div class="v" style="font-size:22px">${LA.length ? LA.map(a=>`${esc(a.line)} <span style="color:${col(a.pct)}">${f1(a.pct)}%</span>`).join('<br>') : '–'}</div><div class="s">ผ่านเป้า ${TARGET}%: ${LA.filter(a=>a.pct>=TARGET).length} / ${LA.length} ไลน์</div></div>
+    <div class="kpi"><div class="l">Auditor ส่งผลแล้ว</div><div class="v">${list.length}<span style="font-size:16px;color:var(--muted)"> / ${nRoster || '–'}</span></div><div class="s">${lines.map(l=>`${esc(l)} ${groups.get(l).length}${audsOf(l).length ? '/' + audsOf(l).length : ''}`).join(' · ')}</div></div>
+    <div class="kpi"><div class="l">Auditor สูงสุด / ต่ำสุด</div><div class="v">${best?f1(best.pct)+'%':'–'}<span style="font-size:16px;color:var(--muted)"> / ${worst?f1(worst.pct)+'%':'–'}</span></div><div class="s">${best?esc(best.auditor)+' · '+esc(worst.auditor):''}</div></div>
+    <div class="kpi"><div class="l">เกณฑ์ที่ไม่ผ่าน (เฉลี่ยต่อคน)</div><div class="v">${list.length?f1(nFail/list.length):'–'}</div><div class="s">จาก ${ITEMS.length} เกณฑ์ · รวม ${nFail} จุด</div></div>`;
+
+  const hc = (v, b) => v==null ? '<td class="n"><span class="cell c-none">–</span></td>' : `<td class="n"><span class="cell ${cls(v)}" ${b?'style="font-weight:700"':''}>${Math.round(v)}%</span></td>`;
+  const head = `<tr><th>ไลน์ / Auditor</th>${CATS.map(c=>`<th class="n" style="color:${c.color}">${c.key}<br><span style="font-weight:400;color:var(--muted)">${c.w}%</span></th>`).join('')}<th class="n">Process<br><span style="font-weight:400;color:var(--muted)">/${PROC_MAX}</span></th><th class="n">Eff</th><th class="n">Quality</th><th class="n">PTP</th><th>Total</th><th class="n">ผล</th></tr>`;
+  let body = '';
+  lines.forEach(l => {
+    const g = groups.get(l), A = g.length ? avgAudit(g) : null, roster = audsOf(l);
+    body += A ? `<tr class="lrow"><td><b>${esc(l)}</b> <small>เฉลี่ย ${g.length}${roster.length?'/'+roster.length:''} คน</small></td>${CATS.map(c=>hc(A.hit[c.key], 1)).join('')}<td class="n"><b style="font-size:15px">${f1(A.proc)}</b><br><small style="color:var(--muted)">${f1(A.procPct)}%</small></td>${hc(A.effHit,1)}${hc(A.qHit,1)}${hc(A.ptpHit,1)}<td>${mbar(A.pct)}</td><td class="n"><span class="lvl lvl-${A.grade}">${A.grade}</span></td></tr>`
+          : `<tr class="lrow"><td><b>${esc(l)}</b> <small>ยังไม่มีผล</small></td>${CATS.map(()=>hc(null)).join('')}<td class="n">–</td>${hc(null)}${hc(null)}${hc(null)}<td></td><td class="n"><span class="tag">ยังไม่ตรวจ</span></td></tr>`;
+    g.forEach(a => {
+      body += `<tr class="arow"><td><button type="button" class="dline" data-da="${esc(a.id)}">${esc(a.auditor)}</button> <small>${esc(audLabel(a))}</small></td>${CATS.map(c=>`<td class="n"><button type="button" class="dcell" data-da="${esc(a.id)}" data-dc="${c.key}" title="${esc(c.name)} · ${scN(a.cats[c.key])} / ${c.max} · กดดูข้อที่ไม่ผ่าน"><span class="cell ${cls(a.hit[c.key])}">${Math.round(a.hit[c.key])}%</span></button></td>`).join('')}<td class="n">${scN(Math.round(a.proc*100)/100)}<br><small style="color:var(--muted)">${f1(a.procPct)}%</small></td>${hc(a.effHit)}${hc(a.qHit)}${hc(a.ptpHit)}<td>${a.pct!=null?mbar(a.pct):'–'}${a.pendingKPI?'<span class="tag" style="background:#fff5d1;color:#7a5600">รอ Actual</span>':''}</td><td class="n">${a.grade?`<span class="lvl lvl-${a.grade}">${a.grade}</span>`:''}</td></tr>`;
+    });
+    roster.filter(r => !g.some(a => a.auditor.trim().toLowerCase() === r.name.toLowerCase())).forEach(r => {
+      body += `<tr class="arow off"><td><span class="dline off">${esc(r.name)}</span> <small>${esc(r.bu)}</small></td><td colspan="${CATS.length+5}" style="color:var(--muted);font-size:12.5px">ยังไม่ส่งผล</td><td class="n"><span class="tag">ยังไม่ตรวจ</span></td></tr>`;
+    });
+  });
+  $('#d-table').innerHTML = `<table class="dtab">${head}<tbody>${body}</tbody></table>`;
+
+   
+  const blocks = lines.filter(l => groups.get(l).length).map(l => {
+    const g = groups.get(l), iss = lineIssues(g);
+    return `<div class="fx-l"><h3>${esc(l)} <small>${g.length} auditor · หัวข้อที่มีคนให้ไม่ผ่าน ${iss.length} หัวข้อ</small></h3>${iss.length ? `<div class="fx">${iss.map((x,xi)=>(xi===8?'</div><details class="fx-more"><summary>ดูหัวข้ออื่นอีก '+(iss.length-8)+' หัวข้อ</summary><div class="fx">':'')+`<div class="fx-i"><span class="dot" style="background:${CAT[x.tp.cat].color}"></span><div style="min-width:0;flex:1"><div class="fx-m">${x.tp.code} · ${x.tp.cat} · <b style="color:var(--bad)">${x.n}/${g.length} คนให้ไม่ผ่าน</b> · เฉลี่ย -${scN(Math.round(x.lost*100)/100)} คะแนน</div><div class="fx-t">${esc(x.tp.sub)} · ${esc(x.tp.t)}</div>${x.crit.map(c=>`<div class="x"><span>${esc(c.it.t)} <b style="color:var(--bad)">(${c.n})</b></span></div>`).join('')}${x.notes.map(n=>`<div class="fx-n">${esc(n.by)}: ${esc(n.t)}${phLinks(n.photo)}</div>`).join('')}</div></div>`).join('')}</div>${iss.length>8?'</details>':''}` : '<div class="empty">ทุกคนให้ผ่านทุกเกณฑ์ 🎉</div>'}</div>`;
+  });
+  $('#d-find').innerHTML = blocks.length ? blocks.join('') : `<div class="empty">ยังไม่มีผลการตรวจของวันนี้</div>`;
+  renderDailyLines();
+}
+/* แท็บ รายไลน์ · ใส่ Actual (ใส่ครั้งเดียว ใช้กับทุก auditor ของไลน์) */
+function renderDailyLines(){
+  const { date, groups, lines } = DR, open = false;
+  const kv = v => v === '' || v == null ? '–' : esc(v);
+  $('#d-line').innerHTML = `<p class="note" style="margin:0 0 12px">${open ? `ทุกคนกรอก Actual ได้ · กรอกครั้งเดียวใช้กับทุก auditor ของไลน์ (คนที่ส่งผลทีหลังจะได้ค่านี้อัตโนมัติ) · กรอก / แก้ได้ทุกเวลา` : '🔒 เลยเวลากรอก Actual ของวันนี้แล้ว (ช่องที่ว่างนับเป็น 0) · Admin ยังแก้ได้'}</p><div class="lc-grid">${
+    lines.map(l => { const g = groups.get(l), info = LINFO[l] || {}, A = g.length ? avgAudit(g) : null;
+      const head = `<div class="lc-h">${avatar(l)}<div><b>${esc(l)}</b><small>${esc(info.leader || '')} · ${g.length} audit records</small></div>${A ? `<div class="tot"><div style="color:${col(A.pct)}">${f1(A.pct)}%</div><span class="lvl lvl-${A.grade}">${A.grade}</span></div>` : ''}</div>`;
+      if (!A) return `<div class="lc">${head}<div class="empty" style="padding:12px">ยังไม่ตรวจ</div></div>`;
+      const k = g[0].k, row = (n, t, ac, h) => `<tr><th>${n}</th><td class="n">${kv(t)}</td><td class="n">${kv(ac)}</td><td class="n">${h==null?'–':`<span class="cell ${cls(h)}">${Math.round(h)}%</span>`}</td></tr>`;
+      return `<div class="lc">${head}<table><thead><tr><th>Result KPI</th><th class="n">Target</th><th class="n">Actual</th><th class="n">Hit</th></tr></thead><tbody>${row('Efficiency',k.effT,k.effA,A.effHit)}${row('Quality',k.qT,k.qA,A.qHit)}${row('PTP',k.ptpT,k.ptpA,A.ptpHit)}<tr><th>Process (เฉลี่ย)</th><td class="n">${PROC_MAX}</td><td class="n">${f1(A.proc)}</td><td class="n"><span class="cell ${cls(A.procPct)}">${Math.round(A.procPct)}%</span></td></tr></tbody></table><div class="acts">${open?`<button type="button" class="btn pri sm" data-kpil="${esc(l)}">ใส่ / แก้ Actual ของไลน์</button>`:''}<button type="button" class="btn sm" data-lr="${esc(l)}">ดูสไลด์ Line Result</button></div></div>`;
+    }).join('')
+  }</div>`;
+}
+/* หน้าต่างรายละเอียดของ auditor หนึ่งคน (catKey = null → ทุกหมวด) */
+function drModal(id, catKey){
+  const a = DR.byId.get(id); if (!a) return;
+  document.querySelectorAll('.scrim.dmw').forEach(x=>x.remove());
+  const nFail = a.scores.filter(v=>+v===0).length;
+  const cats = catKey ? [CAT[catKey]] : CATS;
+  const body = cats.map(c => {
+    const rows = lostTopics(a, c.key), nf = ITEMS.filter(it=>it.cat===c.key && +a.scores[it.i]===0).length;
+    return `<div class="dm-sec" style="--sc:${c.color}"><div class="dm-band"><b>${esc(c.name)} · ${c.w}%</b><span><em>ได้ ${f1(a.hit[c.key])}%</em>${nf?`<em>ไม่ผ่าน ${nf} เกณฑ์</em>`:'<em>ผ่านครบ</em>'}</span></div>${
+      rows.length ? rows.map(x=>`<div class="dm-row"><div class="dm-t"><b>${x.tp.code} ${esc(x.tp.t)}</b><small>${esc(x.tp.sub)}</small><span class="sc ${cls(x.sc/TOPIC_PTS*100)}">${scN(Math.round(x.sc*100)/100)} / ${TOPIC_PTS}</span></div><div class="dm-d">${x.fails.map(t=>`<div class="x"><span>${esc(t)}</span></div>`).join('')}${x.note?`<div class="fd">Findings: ${esc(x.note)}</div>`:(x.fails.length?'<div class="fd">Findings: –</div>':'')}${x.photo.length?`<div class="fd">${phLinks(x.photo)}</div>`:''}</div></div>`).join('')
+      : '<div class="dm-ok">✓ ผ่านทุกเกณฑ์ในหมวดนี้</div>'}</div>`;
+  }).join('');
+  const el = document.createElement('div'); el.className = 'scrim dmw';
+  el.innerHTML = `<div class="modal dm" role="dialog" aria-modal="true" aria-label="${esc(a.line)}"><div class="dm-h"><div><h3>${esc(a.line)} · ${esc(a.auditor)} · ${catKey ? esc(CAT[catKey].name) : 'ทุกหมวด'}</h3><div class="sub" style="margin:0">${dTHF(a.date)} · ${esc(audLabel(a))} · Total ${a.pct!=null?f1(a.pct)+'%':'–'} · Process ${scN(Math.round(a.proc*100)/100)}/${PROC_MAX} · ไม่ผ่าน ${nFail} เกณฑ์</div></div><div class="ctl">${catKey?'<button class="btn" data-a="all">ดูทุกหมวด</button>':''}<button class="btn" data-a="close">ปิด ×</button></div></div>${body}</div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => { const act = e.target.closest('[data-a]')?.dataset.a; if (act === 'all') { drModal(id, null); return; } if (act === 'close' || e.target === el) el.remove(); });
+}
+
+/* =================== PAGE : LINE RESULT (สไลด์ 16:9) =================== */
+const LR = { date: '', sel: '' };
+function lrSlide(l, g, date, rec){
+  const A = avgAudit(g), roster = audsOf(l), mi = lineMeta(l);
+  const rate = ITEMS.map((_, i) => g.filter(a => +a.scores[i] === 1).length / g.length);
+  const fixed = rec ? Object.keys(rec.items || {}).filter(i => rec.items[i] && rate[i] < 1) : [];
+  const IM = rec && (fixed.length || hasKA(rec.kAfter)) ? impCompute(A, rate, rec.items, lineK(g), rec.kAfter) : null;    
+  const logo = (document.querySelector('.logo .nyg') || {}).src || '';
+  const score = IM ? IM.total : A.pct, pass = score >= TARGET, pc = col(score);
+  const vals = g.map(a => a.pct).filter(v => v != null), lo = Math.min(...vals), hi = Math.max(...vals);
+  const kp = (n, v, v2) => `<div class="sk"><span>${n}</span>${v2 != null && Math.abs(v2 - (v ?? -999)) > 0.05 ? `<b style="color:#7a8698;font-size:15px">${v == null ? '–' : f1(v) + '%'} → </b><b style="color:${col(v2)}">${f1(v2)}%</b>` : `<b style="color:${v==null?'#7a8698':col(v)}">${v==null?'–':f1(v)+'%'}</b>`}</div>`;
+  const cname = c => esc(LANG==='th'?c.name.replace(/\s*\(.*\)/,''):(TR[LANG]?.cat[c.key]||c.en));
+  const bars = CATS.map(c => { const v = A.hit[c.key] ?? 0, v2 = IM ? IM.hit[c.key] : null;
+    return `<div class="sb2"><div class="sl"><b style="color:${c.color}">${c.key}</b><span>${cname(c)}</span><em>${c.w}%</em></div><div class="st2">${IM ? `<i style="width:${Math.min(100,v2)}%;background:${c.color};opacity:.35"></i>` : ''}<i style="width:${Math.max(0,Math.min(100,v))}%;background:${c.color}"></i><u></u></div><b class="sv" style="color:${col(IM ? v2 : v)}">${IM && v2 - v > 0.05 ? `<small style="color:#7a8698;font-weight:500">${Math.round(v)}→</small>${f1(v2)}%` : f1(v) + '%'}</b></div>`; }).join('');
+  const rows = g.map(a => `<tr><td>${esc(a.auditor)}</td><td>${esc(audLabel(a))}</td><td class="n">${f1(a.procPct)}%</td><td class="n" style="color:${col(a.pct)};font-weight:700">${f1(a.pct)}%</td><td class="n"><span class="pl ${a.pct>=TARGET?'ok':'ng'}">${a.pct>=TARGET?'PASS':'FAIL'}</span></td></tr>`).join('')
+    + roster.filter(r => !g.some(a => a.auditor.trim().toLowerCase() === r.name.toLowerCase())).map(r => `<tr class="off"><td>${esc(r.name)}</td><td>${esc(r.bu)}</td><td class="n" colspan="3">not submitted</td></tr>`).join('');
+  const tName = no => tTopic(no, TOPIC[no].t, TOPIC[no].sub, ITEMS.filter(it=>it.topic===no).map(it=>it.t));
+  let bottom;
+  if (IM) {    
+    const gains = TOPICS.map(tp => ({ tp, b: avg(rate.slice(tp.first, tp.first+tp.n)) * TOPIC_PTS, a: avg(IM.v.slice(tp.first, tp.first+tp.n)) * TOPIC_PTS, n: fixed.filter(i => ITEMS[i].topic === tp.no).length }))
+      .filter(x => x.a - x.b > 0.001).sort((x, y) => (y.a - y.b) - (x.a - x.b));
+    const left = ITEMS.filter((_, i) => IM.v[i] < 1).length;
+    bottom = `<h4>Improvements <small>(${fixed.length} criteria fixed in ${gains.length} topics · ${left} criteria still open${hasKA(rec.kAfter) ? ' · KPI actual updated' : ''})</small></h4><div class="s-ig">${gains.length ? '' : '<div class="si"><div><b>KPI actual improved after workshop</b><small>No checklist criteria changed</small></div></div>'}${gains.slice(0, 6).map(x => { const [t, sub] = tName(x.tp.no); return `<div class="si"><span class="sn" style="background:${CAT[x.tp.cat].color}">+${f2(x.a - x.b)}</span><div><b>${x.tp.code} · ${esc(sub)}</b><small>${esc(t)} · ${f2(x.b)} → ${f2(x.a)} / ${TOPIC_PTS}</small></div></div>`; }).join('')}</div>`;
+  } else {
+    const iss = lineIssues(g).slice(0, 6);
+    bottom = `<h4>Top issues <small>(number of auditors marking FAIL)</small></h4><div class="s-ig">${iss.length ? iss.map(x => { const [t, sub] = tName(x.tp.no); return `<div class="si"><span class="sn" style="background:${CAT[x.tp.cat].color}">${x.n}/${g.length}</span><div><b>${x.tp.code} · ${esc(sub)}</b><small>${esc(t)}</small></div></div>`; }).join('') : '<div class="si"><div><b>All auditors passed every criterion</b></div></div>'}</div>`;
+  }
+  const head = IM
+    ? `<small>BEFORE → AFTER IMPROVEMENT</small>
+       <div class="ba"><span>${f1(A.pct)}%</span><i>→</i></div>
+       <div class="big" style="color:${pc}">${f1(score)}<span>%</span></div>
+       <span class="pl big2 ${pass?'ok':'ng'}">${pass?'PASS':'FAIL'}</span> <span class="gain" style="${score < A.pct ? 'color:#C62828' : ''}">${score >= A.pct ? '▲ +' : '▼ '}${f1(score - A.pct)} pts</span>`
+    : `<small>LINE SCORE · average of ${g.length} auditor${g.length>1?'s':''}</small>
+       <div class="big" style="color:${pc}">${f1(A.pct)}<span>%</span></div>
+       <span class="pl big2 ${pass?'ok':'ng'}">${pass?'PASS':'FAIL'}</span> <span class="tg2">target ≥ ${TARGET}%</span>`;
+  return `<div class="sl-wrap" data-line="${esc(l)}"><div class="slide">
+    <div class="s-top"><div class="s-brand">${logo?`<img src="${logo}" alt="">`:''}<div><small>NiSE Assessment · Line Result${IM ? ' · Before vs After Improvement' : ''}</small><b>${esc(l.toUpperCase())}</b></div></div>
+      <div class="s-meta"><b>${esc(dmyFull(date))}</b><span>${[mi.so && 'SO ' + mi.so, mi.product && 'Product: ' + mi.product, mi.style && 'Style: ' + mi.style].filter(Boolean).map(esc).join(' · ')}</span></div></div>
+    <div class="s-body">
+      <div class="s-score">${head}
+        <div class="s-kp">${kp('Process audit', A.procPct, IM ? IM.procPct : null)}${kp('Efficiency', A.effHit, IM ? IM.kh.eff : null)}${kp('Quality', A.qHit, IM ? IM.kh.q : null)}${kp('PTP', A.ptpHit, IM ? IM.kh.ptp : null)}</div>
+        <div class="s-rng">Auditor range <b>${f1(lo)}% – ${f1(hi)}%</b> · spread ${f1(hi-lo)} pts<br>Submitted <b>${g.length}${roster.length?' / '+roster.length:''}</b> auditors${IM ? ` · target ≥ ${TARGET}%` : ''}</div>
+      </div>
+      <div class="s-cats"><h4>Score by category <small>${IM ? '(faded = after · dashed = 90%)' : `(average · dashed line = ${TARGET}% target)`}</small></h4>${bars}</div>
+      <div class="s-auds"><h4>Auditor results <small>(before improvement)</small></h4><table><thead><tr><th>Auditor</th><th>BU</th><th class="n">Process</th><th class="n">Total</th><th class="n">Result</th></tr></thead><tbody>${rows}</tbody></table></div>
+    </div>
+    <div class="s-iss">${bottom}</div>
+    <div class="s-foot"><span>${mi.facil ? 'Shopfloor facilitators: <b>' + esc(mi.facil) + '</b>' : ''}</span><span>Total = Eff hit×15% + Quality hit×15% + PTP hit×20% + Process×50% · NiSE V2 · ${esc(new Date().toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'}))}</span></div>
+  </div></div>`;
+}
+ 
+function lineStat(l, g, rec){
+  const A = avgAudit(g), rate = ITEMS.map((_, i) => g.filter(a => +a.scores[i] === 1).length / g.length);
+  const fixed = rec ? Object.keys(rec.items || {}).filter(i => rec.items[i] && rate[i] < 1) : [];
+  const IM = rec && (fixed.length || hasKA(rec.kAfter)) ? impCompute(A, rate, rec.items, lineK(g), rec.kAfter) : null;
+  const after = IM ? IM.total : A.pct;
+  return { l, g, A, IM, fixed: fixed.length, open: rate.filter(x => x < 1).length - fixed.length, before: A.pct, after, mi: lineMeta(l), n: g.length, roster: audsOf(l).length };
+}
+function summarySlide(stats, date){
+  const LC = ['#1A4593', '#B5531C', '#2E7D4E', '#5A3EA0'];
+  const logo = (document.querySelector('.logo .nyg') || {}).src || '';
+  const vs = (b, a) => a != null && Math.abs(a - (b ?? -999)) > 0.05 ? `<span class="b4">${b == null ? '–' : f1(b) + '%'}</span><i>→</i><b style="color:${col(a)}">${f1(a)}%</b>` : `<b style="color:${b==null?'#7a8698':col(b)}">${b==null?'–':f1(b)+'%'}</b>`;
+  const card = (s2, k) => { const pass = s2.after >= TARGET, d = s2.after - s2.before, imp = !!s2.IM;
+    return `<div class="sm-card" style="--lc:${LC[k % LC.length]}"><div class="sm-h"><b>${esc(s2.l.toUpperCase())}</b><span>${[s2.mi.product, s2.mi.style && 'Style ' + s2.mi.style].filter(Boolean).map(esc).join(' · ')}</span><span>${s2.n}${s2.roster ? '/' + s2.roster : ''} auditors</span></div>
+      <div class="sm-sc"><small>${imp ? 'BEFORE → AFTER IMPROVEMENT' : 'LINE SCORE'}</small>${imp ? `<div class="sm-b4">${f1(s2.before)}% <i>→</i></div>` : ''}<div class="sm-big" style="color:${col(s2.after)}">${f1(s2.after)}<span>%</span></div>
+        <div><span class="pl big2 ${pass ? 'ok' : 'ng'}">${pass ? 'PASS' : 'FAIL'}</span>${imp ? ` <span class="gain" style="${d < 0 ? 'color:#C62828' : ''}">${d >= 0 ? '▲ +' : '▼ '}${f1(d)} pts</span>` : ''}</div>
+        <div class="sm-tb"><i style="width:${Math.min(100, s2.before)}%"></i>${imp ? `<i class="af" style="width:${Math.min(100, s2.after)}%"></i>` : ''}<u></u></div></div>
+      <table class="sm-k"><tbody>
+        <tr><th>Process audit</th><td>${vs(s2.A.procPct, s2.IM ? s2.IM.procPct : null)}</td></tr>
+        <tr><th>Efficiency</th><td>${vs(s2.A.effHit, s2.IM ? s2.IM.kh.eff : null)}</td></tr>
+        <tr><th>Quality</th><td>${vs(s2.A.qHit, s2.IM ? s2.IM.kh.q : null)}</td></tr>
+        <tr><th>PTP</th><td>${vs(s2.A.ptpHit, s2.IM ? s2.IM.kh.ptp : null)}</td></tr>
+        <tr><th>Criteria fixed</th><td><b>${s2.fixed}</b> <span class="b4">· ${s2.open} still open</span></td></tr></tbody></table>
+    </div>`; };
+  const cname = c => esc(LANG==='th'?c.name.replace(/\s*\(.*\)/,''):(TR[LANG]?.cat[c.key]||c.en));
+  const rows = CATS.map(c => `<div class="sm-cr"><div class="sm-cl"><b style="color:${c.color}">${c.key}</b><span>${cname(c)}</span></div>${stats.map((s2, k) => { const b = s2.A.hit[c.key] ?? 0, a = s2.IM ? s2.IM.hit[c.key] : b;
+      return `<div class="sm-bar" style="--lc:${LC[k % LC.length]}"><div class="st2">${a - b > 0.05 ? `<i style="width:${Math.min(100,a)}%;background:var(--lc);opacity:.35"></i>` : ''}<i style="width:${Math.min(100,b)}%;background:var(--lc)"></i><u></u></div><b style="color:${col(a)}">${a - b > 0.05 ? `<small>${Math.round(b)}→</small>` : ''}${Math.round(a)}%</b></div>`; }).join('')}</div>`).join('');
+  const best = stats.slice().sort((a, b) => (b.after - b.before) - (a.after - a.before))[0];
+  return `<div class="sl-wrap" data-line="Summary"><div class="slide sm">
+    <div class="s-top"><div class="s-brand">${logo ? `<img src="${logo}" alt="">` : ''}<div><small>NiSE Assessment · Workshop Summary · Before vs After Improvement</small><b>${stats.map(s2 => esc(s2.l.toUpperCase())).join(' <span style="opacity:.6;font-size:24px">vs</span> ')}</b></div></div>
+      <div class="s-meta"><b>${esc(dmyFull(date))}</b><span>${stats.reduce((t, s2) => t + s2.n, 0)} auditors · ${stats.reduce((t, s2) => t + s2.fixed, 0)} criteria fixed</span></div></div>
+    <div class="sm-body">
+      ${card(stats[0], 0)}
+      <div class="sm-mid"><h4>Score by category <small>(faded = after improvement · dashed = ${TARGET}%)</small></h4>
+        <div class="sm-lg">${stats.map((s2, k) => `<span><i style="background:${LC[k % LC.length]}"></i>${esc(s2.l)}</span>`).join('')}</div>${rows}</div>
+      ${stats[1] ? card(stats[1], 1) : ''}
+    </div>
+    <div class="s-foot"><span>${stats.map(s2 => s2.mi.facil ? `${esc(s2.l)}: <b>${esc(s2.mi.facil)}</b>` : '').filter(Boolean).join(' · ')}</span><span>${best && best.IM ? `Biggest gain: <b style="color:#2E7D4E">${esc(best.l)} +${f1(best.after - best.before)} pts</b> · ` : ''}Line score = average of all auditors · Total = Eff×15% + Quality×15% + PTP×20% + Process×50%</span></div>
+  </div></div>`;
+}
+/* ---- สไลด์ Before | After ของแต่ละไลน์ ---- */
+function baSlide(st, date, rec){
+  const { l, A, IM, g, mi } = st;
+  const logo = (document.querySelector('.logo .nyg') || {}).src || '';
+  const rate = ITEMS.map((_, i) => g.filter(a => +a.scores[i] === 1).length / g.length);
+  const okB = rate.filter(x => x >= 1).length, okA = IM.v.filter(x => x >= 1).length;
+  const card = (side, tot, kh, procPct, ok) => { const pass = tot >= TARGET, af = side === 'after';
+    const row = (n, v, v0) => `<tr><th>${n}</th><td><b style="color:${v==null?'#9aa5b5':col(v)}">${v==null?'–':f1(v)+'%'}</b>${af && v != null && v0 != null && v - v0 > 0.05 ? `<em>+${f1(v - v0)}</em>` : ''}</td></tr>`;
+    return `<div class="ba-card ${side}"><div class="ba-h">${af ? 'AFTER IMPROVEMENT' : 'BEFORE'}</div>
+      <div class="ba-sc"><div class="sm-big" style="color:${af ? col(tot) : '#5b6577'}">${f1(tot)}<span>%</span></div>
+        <span class="pl big2 ${pass ? 'ok' : 'ng'}">${pass ? 'PASS' : 'FAIL'}</span>${af ? ` <span class="gain" style="${tot < A.pct ? 'color:#C62828' : ''}">${tot >= A.pct ? '▲ +' : '▼ '}${f1(tot - A.pct)} pts</span>` : ` <span class="tg2">target ≥ ${TARGET}%</span>`}
+        <div class="sm-tb"><i style="width:${Math.min(100, tot)}%;background:${af ? '#1A4593' : '#9aa5b5'}"></i><u></u></div></div>
+      <table class="sm-k"><tbody>${row('Process audit', procPct, A.procPct)}${row('Efficiency', kh.eff, A.effHit)}${row('Quality', kh.q, A.qHit)}${row('PTP', kh.ptp, A.ptpHit)}
+        <tr><th>Criteria passed (all auditors)</th><td><b>${ok}</b> / ${ITEMS.length}${af && ok > okB ? `<em>+${ok - okB}</em>` : ''}</td></tr></tbody></table></div>`; };
+  const cname = c => esc(LANG==='th'?c.name.replace(/\s*\(.*\)/,''):(TR[LANG]?.cat[c.key]||c.en));
+  const rows = CATS.map(c => { const b = A.hit[c.key] ?? 0, a = IM.hit[c.key] ?? b;
+    return `<div class="ba-cr"><div class="sm-cl"><b style="color:${c.color}">${c.key}</b><span>${cname(c)}</span></div>
+      <div class="ba-bars"><div class="ba-b"><div class="st2"><i style="width:${Math.min(100,b)}%;background:#9aa5b5"></i><u></u></div><b>${f1(b)}%</b></div>
+      <div class="ba-b"><div class="st2"><i style="width:${Math.min(100,a)}%;background:${c.color}"></i><u></u></div><b style="color:${col(a)}">${f1(a)}%${a - b > 0.05 ? `<em>+${f1(a - b)}</em>` : ''}</b></div></div></div>`; }).join('');
+  const gains = TOPICS.map(tp => ({ tp, b: avg(rate.slice(tp.first, tp.first+tp.n)) * TOPIC_PTS, a: avg(IM.v.slice(tp.first, tp.first+tp.n)) * TOPIC_PTS }))
+    .filter(x => x.a - x.b > 0.001).sort((x, y) => (y.a - y.b) - (x.a - x.b)).slice(0, 4);
+  const tName = no => tTopic(no, TOPIC[no].t, TOPIC[no].sub, ITEMS.filter(it=>it.topic===no).map(it=>it.t));
+  return `<div class="sl-wrap" data-line="${esc(l)}_BeforeAfter"><div class="slide ba">
+    <div class="s-top"><div class="s-brand">${logo ? `<img src="${logo}" alt="">` : ''}<div><small>NiSE Assessment · Before vs After Improvement</small><b>${esc(l.toUpperCase())}</b></div></div>
+      <div class="s-meta"><b>${esc(dmyFull(date))}</b><span>${[mi.so && 'SO ' + mi.so, mi.product && 'Product: ' + mi.product, mi.style && 'Style: ' + mi.style].filter(Boolean).map(esc).join(' · ')} · ${g.length} auditors</span></div></div>
+    <div class="ba-body">
+      ${card('before', A.pct, { eff: A.effHit, q: A.qHit, ptp: A.ptpHit }, A.procPct, okB)}
+      <div class="ba-mid"><h4>Score by category <small>(grey = before · color = after · dashed = ${TARGET}%)</small></h4>${rows}</div>
+      ${card('after', IM.total, IM.kh, IM.procPct, okA)}
+    </div>
+    <div class="s-iss"><h4>Key improvements <small>(${st.fixed} criteria fixed${hasKA(rec && rec.kAfter) ? ' · KPI actual updated' : ''})</small></h4><div class="s-ig ba-ig">${gains.length ? gains.map(x => { const [t, sub] = tName(x.tp.no); return `<div class="si"><span class="sn" style="background:${CAT[x.tp.cat].color}">+${f2(x.a - x.b)}</span><div><b>${x.tp.code} · ${esc(sub)}</b><small>${esc(t)} · ${f2(x.b)} → ${f2(x.a)} / ${TOPIC_PTS}</small></div></div>`; }).join('') : '<div class="si"><div><b>KPI actual improved</b><small>No checklist criteria changed</small></div></div>'}</div></div>
+    <div class="s-foot"><span>${mi.facil ? 'Shopfloor facilitators: <b>' + esc(mi.facil) + '</b>' : ''}</span><span>Line score = average of all auditors · Total = Eff×15% + Quality×15% + PTP×20% + Process×50%</span></div>
+  </div></div>`;
+}
+async function renderLR(){
+  const date = $('#lr-date').value || reportToday(), box = $('#lr-slides'); REPORT_DATE = date;
+  const sel = $('#lr-line');
+  { const v = sel.value; sel.innerHTML = `<option value="">ทุกไลน์${CUR_BU ? ' (BU ' + esc(CUR_BU) + ')' : ''}</option>` + BL().map(l=>`<option value="${esc(l)}">${esc(l)}</option>`).join(''); sel.value = BL().includes(v) ? v : ''; }
+  box.innerHTML = '<div class="empty">กำลังโหลด…</div>';
+  let all, recs = [];
+  try { [all, recs] = await Promise.all([audits(date, date), !IMP_ON ? [] : call('getImprove', date).catch(e => { toast('โหลดข้อมูล Improvement ไม่ได้: ' + String(e).replace(/^Error:\s*/, '') + ' (ตรวจว่าได้ Deploy Code.gs เวอร์ชันล่าสุดแล้ว)', { assertive: true }); return []; })]); } catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
+  const list = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line)));
+  const lines = (sel.value ? [sel.value] : [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])]);
+  /* แต่ละไลน์: ถ้ามี Improvement → สไลด์ Before | After ก่อน แล้วตามด้วยสไลด์รายละเอียด */
+  const html = lines.map(l => { const g = list.filter(a => a.line === l).sort((a,b)=>(b.pct??-1)-(a.pct??-1)), rec = (recs || []).find(r => r.line === l);
+    if (!g.length) return `<div class="empty">${esc(l)}: ยังไม่มี auditor ส่งผลวันที่ ${esc(dmyFull(date))}</div>`;
+    const st = lineStat(l, g, rec);
+    return (st.IM ? baSlide(st, date, rec) : '') + lrSlide(l, g, date, rec); }).join('');
+  /* แถบสถานะ: เห็นได้ทันทีว่าโหลด Improvement ของไลน์ไหนมาแล้ว */
+  const stat = lines.map(l => { const r = (recs || []).find(x => x.line === l); return `<span class="tag" style="${r ? 'background:var(--goodBg);color:var(--good)' : ''}">${esc(l)}: ${r ? `Improvement ✓ บันทึก ${esc(String(r.updated || '').slice(11) || r.updated || '')}` : 'ยังไม่มี Improvement วันนี้'}</span>`; }).join(' ');
+  box.innerHTML = (IMP_ON ? `<div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:-6px">${stat}</div>` : '') + html; lrScale();
+}
+function lrScale(){ document.querySelectorAll('.sl-wrap').forEach(w => w.style.setProperty('--k', w.clientWidth / 1280)); }
+
+/* ---- Export สไลด์เป็น PNG (2560×1440) · วาด HTML ลง SVG foreignObject แล้วแปลงเป็นรูป ---- */
+const NS_SVG = 'http:' + '/' + '/www.w3.org/2000/svg', NS_XHTML = 'http:' + '/' + '/www.w3.org/1999/xhtml';
+let FONT_CSS = null;
+async function fontCss(){   /* ฝังฟอนต์ Prompt ลงในรูป (ถ้าโหลดไม่ได้จะใช้ฟอนต์สำรองของเครื่อง) */
+  if (FONT_CSS != null) return FONT_CSS;
+  FONT_CSS = '';
+  try {
+    const link = document.querySelector('link[href*="fonts.googleapis"]'); if (!link) return '';
+    let css = await (await fetch(link.href)).text();
+    const urls = [...new Set((css.match(/url\([^)]+\)/g) || []).map(u => u.slice(4, -1).replace(/["']/g, '')))];
+    for (const u of urls) {
+      const b = await (await fetch(u)).blob();
+      const d = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+      css = css.split(u).join(d);
+    }
+    FONT_CSS = css;
+  } catch(e) { FONT_CSS = ''; }
+  return FONT_CSS;
+}
+async function slidePng(slide, scale = 2){
+  const W = 1280, H = 720;
+  const linkedCss = await Promise.all([...document.querySelectorAll('link[rel="stylesheet"]')]
+    .filter(link => new URL(link.href, location.href).origin === location.origin)
+    .map(async link => {
+      const response = await fetch(link.href);
+      if (!response.ok) throw new Error(`โหลด stylesheet สำหรับ Export ไม่สำเร็จ (${response.status})`);
+      return response.text();
+    }));
+  const css = [...document.querySelectorAll('style')].map(x => x.textContent).concat(linkedCss, await fontCss()).join('\n');
+  const clone = slide.cloneNode(true); clone.style.transform = 'none'; clone.style.position = 'static';
+  const html = new XMLSerializer().serializeToString(clone);
+  const svg = `<svg xmlns="${NS_SVG}" width="${W*scale}" height="${H*scale}" viewBox="0 0 ${W} ${H}"><foreignObject x="0" y="0" width="${W}" height="${H}"><div xmlns="${NS_XHTML}" style="width:${W}px;height:${H}px;background:#fff"><style><![CDATA[${css.replace(/\]\]>/g, '')}]]></style>${html}</div></foreignObject></svg>`;
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej('แปลงสไลด์เป็นรูปไม่ได้'); });
+  const cv = document.createElement('canvas'); cv.width = W * scale; cv.height = H * scale;
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/png');
+}
+async function exportPNG(){
+  const wraps = [...document.querySelectorAll('#lr-slides .sl-wrap')];
+  if (!wraps.length) { toast('ยังไม่มีสไลด์ให้ Export'); return; }
+  const btn = $('#lr-png'); btn.disabled = true; btn.textContent = 'กำลังสร้างรูป…';
+  const out = [];
+  try {
+    for (const w of wraps) {
+      const name = `NiSE_LineResult_${(w.dataset.line || 'Line').replace(/\s+/g, '')}_${$('#lr-date').value}.png`;
+      out.push({ name, url: await slidePng(w.querySelector('.slide')) });
+    }
+  } catch(e) { toast(String(e), { assertive: true }); }
+  btn.disabled = false; btn.textContent = 'Export PNG (สไลด์ 16:9)';
+  if (!out.length) return;
+  out.forEach(o => { try { const a = document.createElement('a'); a.href = o.url; a.download = o.name; document.body.appendChild(a); a.click(); a.remove(); } catch(e) {} });
+   
+  const el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = `<div class="modal" role="dialog" aria-modal="true" style="width:min(100%,980px)"><h3>Export PNG · ${out.length} สไลด์</h3><div class="sub" style="margin:0 0 10px">ถ้าไฟล์ไม่ดาวน์โหลดอัตโนมัติ: คลิกขวาที่รูป → บันทึกรูปภาพ (มือถือ: กดค้างที่รูป) · ขนาด 2560×1440 วางใน PowerPoint ได้เต็มสไลด์</div>${out.map(o => `<div style="margin-bottom:12px"><img src="${o.url}" alt="${esc(o.name)}" style="width:100%;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.12)"><div class="ctl" style="justify-content:space-between;margin-top:6px"><small>${esc(o.name)}</small><a class="btn sm" href="${o.url}" download="${esc(o.name)}">⬇ ดาวน์โหลด</a></div></div>`).join('')}<div class="ctl" style="justify-content:flex-end"><button class="btn pri" data-a="close">ปิด</button></div></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-a="close"]')) el.remove(); });
+}
+function bindLR(){
+  $('#lr-date').value = reportToday();
+  $('#lr-date').addEventListener('change', renderLR);
+  $('#lr-line').addEventListener('change', renderLR);
+  $('#lr-today').addEventListener('click', () => { $('#lr-date').value = reportToday(); renderLR(); });
+  $('#lr-prev').addEventListener('click', () => { let d = addD($('#lr-date').value,-1); if (pd(d).getDay()===0) d = addD(d,-1); $('#lr-date').value = d; renderLR(); });
+  $('#lr-next').addEventListener('click', () => { let d = addD($('#lr-date').value,1); if (pd(d).getDay()===0) d = addD(d,1); $('#lr-date').value = d; renderLR(); });
+  window.addEventListener('resize', lrScale);
+  $('#lr-png').addEventListener('click', exportPNG);
+}
+
+/* =================== PAGE : IMPROVEMENT =================== */
+/* ฐาน = ผลของทุก auditor ในไลน์ (วันที่เลือก) · อัตราผ่านรายเกณฑ์ = จำนวนคนให้ผ่าน ÷ จำนวนคน
+   ผ่านครบทุกคน → ล็อก · ข้อที่ยังมีคนให้ไม่ผ่าน → ติ๊ก "แก้ไขแล้ว" ได้ (นับเป็นผ่าน 100%) */
+const IMP = { date:'', line:'', g:[], rate:[], items:{}, notes:{}, photos:{}, rec:null, dirty:false, camNo:0 };
+async function renderIMP(){
+  const date = $('#im-date').value || ymd(new Date()), body = $('#im-body'); REPORT_DATE = date;
+  if (!IMP.line || !BL().includes(IMP.line)) IMP.line = BL()[0] || '';
+  if (!IMP.line) { $('#im-lines').innerHTML = ''; body.innerHTML = '<div class="empty">BU นี้ยังไม่มีไลน์ · ตั้งค่าในชีต Lines คอลัมน์ BU</div>'; return; }
+  $('#im-lines').innerHTML = BL().map(l => `<button type="button" data-v="${esc(l)}" aria-pressed="${l===IMP.line}">${esc(l)}</button>`).join('');
+  body.innerHTML = '<div class="empty">กำลังโหลด…</div>';
+  let all, recs;
+  try { [all, recs] = await Promise.all([audits(date, date), call('getImprove', date)]); } catch(e) { body.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
+  const l = IMP.line, g = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && a.line === l));
+  if (!g.length) { body.innerHTML = `<div class="empty">${esc(l)}: ยังไม่มีผลประเมินวันที่ ${esc(dmyFull(date))} · ให้ auditor ประเมินก่อน แล้วจึงทำ Improvement</div>`; return; }
+  const rec = (recs || []).find(r => r.line === l) || null;
+  Object.assign(IMP, { date, g, A: avgAudit(g), rate: ITEMS.map((_, i) => g.filter(a => +a.scores[i] === 1).length / g.length), rec,
+    items: {...(rec?.items || {})}, notes: {...(rec?.notes || {})}, photos: JSON.parse(JSON.stringify(rec?.photos || {})), dirty:false,
+    kBase: lineK(g), kAfter: {effA:'', qA:'', ptpA:'', ...(rec?.kAfter || {})} });
+  drawIMP();
+}
+ 
+function impCalc(){ return impCompute(IMP.A, IMP.rate, IMP.items, IMP.kBase, IMP.kAfter); }
+ 
+const lineK = g => { const w = g.filter(a => ['effA','qA','ptpA'].some(f => a.k[f] !== '' && a.k[f] != null)).sort((x,y)=>String(x.ts).localeCompare(String(y.ts))).pop(); return {...((w || g[0] || {}).k || {})}; };
+const hasKA = ka => !!ka && ['effA','qA','ptpA'].some(f => ka[f] !== '' && ka[f] != null);
+function impCompute(A, rate, items, kBase, kAfter){
+  items = items || {};
+  const v = ITEMS.map((_, i) => items[i] ? 1 : rate[i]);
+  const cats = {}; CATS.forEach(c => cats[c.key] = 0); let proc = 0;
+  TOPICS.forEach(tp => { const sc = avg(v.slice(tp.first, tp.first + tp.n)) * TOPIC_PTS; cats[tp.cat] += sc; proc += sc; });
+  const hit = {}; CATS.forEach(c => hit[c.key] = cats[c.key] / c.max * 100);
+  const procPct = proc / PROC_MAX * 100;
+  let total = A.pct == null ? null : A.pct + 0.5 * (procPct - A.procPct);    
+  let kk = null, kh = { eff: A.effHit, q: A.qHit, ptp: A.ptpHit };
+  if (hasKA(kAfter) && kBase) {    
+    kk = {...kBase}; ['effA','qA','ptpA'].forEach(f => { if (kAfter[f] !== '' && kAfter[f] != null) kk[f] = kAfter[f]; });
+    const ent = f => kAfter[f] !== '' && kAfter[f] != null;    
+    kh = { eff: ent('effA') ? hitOf(kk.effT, kk.effA) : A.effHit, q: ent('qA') ? hitOf(kk.qT, kk.qA) : A.qHit, ptp: ent('ptpA') ? hitOf(kk.ptpT, kk.ptpA) : A.ptpHit };
+    const WS = W_EFF + W_Q + W_PTP + W_PROC, pairs = [[kh.eff, A.effHit, W_EFF], [kh.q, A.qHit, W_Q], [kh.ptp, A.ptpHit, W_PTP]];
+     
+    if (A.pct != null && pairs.every(([a2, b2]) => a2 == null || b2 != null)) total = A.pct + (procPct - A.procPct) * W_PROC / WS + pairs.reduce((t, [a2, b2, w]) => t + (a2 == null ? 0 : (a2 - b2) * w / WS), 0);
+    else total = totalOf(kk, procPct);
+  }
+  return { v, cats, hit, proc, procPct, total, kk, kh };
+}
+function impTopHTML(r){
+  const { A } = IMP, nFix = Object.keys(IMP.items).filter(i => IMP.items[i]).length, nOpen = IMP.rate.filter(x => x < 1).length;
+  const d = (a, b) => { const x = b - a; return `<span class="${x > 0.05 ? 'up' : ''}">${x > 0.05 ? '▲ +' + f1(x) : x < -0.05 ? '▼ ' + f1(x) : '±0'}</span>`; };
+  return `<div class="im-top">
+    <div class="kpi"><div class="l">Total ก่อน → หลัง</div><div class="v"><small>${f1(A.pct)}% →</small> <span style="color:${col(r.total)}">${f1(r.total)}%</span></div><div class="s">${d(A.pct, r.total)} pts · ${r.total >= TARGET ? '<b style="color:var(--good)">ผ่านเป้า ' + TARGET + '%</b>' : 'ขาดอีก ' + f1(TARGET - r.total) + ' pts ถึง ' + TARGET + '%'}</div></div>
+    <div class="kpi"><div class="l">Process ก่อน → หลัง (/${PROC_MAX})</div><div class="v"><small>${f1(A.proc)} →</small> ${f1(r.proc)}</div><div class="s">${d(A.procPct, r.procPct)} % · ${f1(A.procPct)}% → ${f1(r.procPct)}%</div></div>
+    <div class="kpi"><div class="l">เกณฑ์ที่แก้ไขแล้ว</div><div class="v">${nFix}<small> / ${nOpen}</small></div><div class="s">จากเกณฑ์ที่มีคนให้ไม่ผ่าน · ล็อกแล้ว ${ITEMS.length - nOpen} ข้อ</div></div>
+    <div class="kpi"><div class="l">บันทึกล่าสุด</div><div class="v" style="font-size:18px">${IMP.rec ? esc(IMP.rec.updated) : '–'}</div><div class="s">${IMP.rec ? (IMP.rec.by ? 'โดย ' + esc(IMP.rec.by) : 'บันทึกแล้ว') : 'ยังไม่เคยบันทึก'}${IMP.dirty ? ' · <b style="color:#b26a00">มีการแก้ไขที่ยังไม่บันทึก</b>' : ''}</div></div>
+  </div>`;
+}
+function impKpiHTML(r){
+  const k = IMP.kBase || {}, ka = IMP.kAfter || {}, A = IMP.A;
+  const row = (n, t, ac, f, hb, ha) => `<tr><th>${n}</th><td class="n">${t === '' || t == null ? '–' : esc(t)}</td><td class="n">${ac === '' || ac == null ? '–' : esc(ac)}</td><td class="n"><input class="inp" inputmode="decimal" data-ka="${f}" value="${esc(ka[f] ?? '')}" placeholder="${ac === '' || ac == null ? '' : esc(ac)}"></td><td class="n" data-kh="${f}">${khCell(hb, ha)}</td></tr>`;
+  return `<div class="card im-kpi"><div class="card-h"><div><h2>Result KPI · Actual หลังปรับปรุง</h2><p class="note">ใส่ Actual ใหม่หลังปรับปรุง (ช่องว่าง = ใช้ค่าเดิม) · Total หลังปรับปรุงจะคิดจาก KPI ใหม่ + Process หลังปรับปรุง</p></div></div>
+    <div class="tw"><table><thead><tr><th>Result KPI</th><th class="n">Target</th><th class="n">Actual (ก่อน)</th><th class="n">Actual (หลังปรับปรุง)</th><th class="n">Hit ก่อน → หลัง</th></tr></thead><tbody>
+    ${row('Efficiency -15%', k.effT, k.effA, 'effA', A.effHit, r.kh.eff)}${row('Quality -15%', k.qT, k.qA, 'qA', A.qHit, r.kh.q)}${row('PTP -20%', k.ptpT, k.ptpA, 'ptpA', A.ptpHit, r.kh.ptp)}
+    <tr><th>Process Audit -50%</th><td class="n">${PROC_MAX}</td><td class="n">${f1(A.proc)}</td><td class="n" data-kp="1">${f1(r.proc)}</td><td class="n" data-kh="proc">${khCell(A.procPct, r.procPct)}</td></tr></tbody></table></div></div>`;
+}
+const khCell = (b, a) => { const s = v => v == null ? '–' : `<span style="color:${col(v)};font-weight:700">${f1(v)}%</span>`; return a != null && b != null && Math.abs(a - b) > 0.05 ? `${s(b)} → ${s(a)}` : s(a ?? b); };
+function impRefresh(){    
+  const r = impCalc();
+  $('#im-topbox').innerHTML = impTopHTML(r);
+  const A = IMP.A, set = (f, h) => { const c = document.querySelector(`[data-kh="${f}"]`); if (c) c.innerHTML = h; };
+  set('effA', khCell(A.effHit, r.kh.eff)); set('qA', khCell(A.qHit, r.kh.q)); set('ptpA', khCell(A.ptpHit, r.kh.ptp)); set('proc', khCell(A.procPct, r.procPct));
+}
+function drawIMP(){
+  const { A, g, line: l, date } = IMP, r = impCalc(), nFix = Object.keys(IMP.items).filter(i => IMP.items[i]).length;
+  const nOpen = IMP.rate.filter(x => x < 1).length;
+  const d = (a, b) => { const x = b - a; return `<span class="${x > 0.05 ? 'up' : ''}">${x > 0.05 ? '▲ +' + f1(x) : '±0'}</span>`; };
+  $('#im-sub').textContent = `${l} · ฐาน: ผลประเมิน ${dTHF(date)} จาก ${g.length} auditor · ข้อที่ทุกคนให้ผ่านถูกล็อก · ติ๊กข้อที่แก้ไขแล้วเพื่อดูคะแนนหลังปรับปรุง`;
+  let h = `<div id="im-topbox">${impTopHTML(r)}</div>${impKpiHTML(r)}`;
+  h += `  <div class="im-bar"><div class="lg"><span><i style="background:var(--good)"></i>ผ่านทุกคน (ล็อก)</span><span><i style="background:var(--bad)"></i>มีคนให้ไม่ผ่าน · กดเมื่อแก้ไขแล้ว</span><span><i style="background:#1A4593"></i>แก้ไขแล้ว</span></div><span class="sp"></span>
+    <button class="btn" id="im-fixall" type="button">แสดงเฉพาะข้อที่ต้องแก้</button>${IMP.rec ? '<button class="btn" id="im-slide" type="button">ดูสไลด์ ก่อน → หลัง</button>' : ''}<button class="btn pri" id="im-save" type="button">บันทึกการปรับปรุง</button></div>`;
+  CATS.forEach(c => {
+    const [cn] = tCat(c);
+    h += `<div class="im-sec" style="--sc:${c.color}" data-cat="${c.key}"><div class="im-band"><span>${esc(cn)} · ${c.w}%</span><span><em>${f1(A.hit[c.key])}% → ${f1(r.hit[c.key])}%</em></span></div>`;
+    c.topics.forEach(([no, t0, sub0, subs0]) => {
+      const tp = TOPIC[no], [t, sub, subs] = tTopic(no, t0, sub0, subs0);
+      const before = avg(IMP.rate.slice(tp.first, tp.first + tp.n)) * TOPIC_PTS, after = avg(r.v.slice(tp.first, tp.first + tp.n)) * TOPIC_PTS;
+      const allok = IMP.rate.slice(tp.first, tp.first + tp.n).every(x => x >= 1);
+      const ph = phList(IMP.photos[no]);
+      h += `<div class="im-tp${allok ? ' allok' : ''}" data-no="${no}"><div class="tt"><b>${tp.code} ${esc(t)}</b><small>${esc(sub)}</small><span class="sc" style="color:${col(after / TOPIC_PTS * 100)}">${f2(before)} → ${f2(after)} / ${TOPIC_PTS}</span></div><div class="its">${
+        subs.map((s, k) => { const i = tp.first + k, rt = IMP.rate[i], nP = Math.round(rt * g.length);
+          return rt >= 1 ? `<div class="im-it lock" title="ทุก auditor ให้ผ่าน · ล็อก"><span class="bx">✓</span><span>${esc(s)}</span><span class="rt">${nP}/${g.length} 🔒</span></div>`
+            : `<button type="button" class="im-it open" data-i="${i}" aria-pressed="${!!IMP.items[i]}"><span class="bx">✓</span><span>${esc(s)}</span><span class="rt">${IMP.items[i] ? 'แก้ไขแล้ว' : `${nP}/${g.length} ผ่าน`}</span></button>`; }).join('')
+      }</div><div class="ev">${allok ? '✓ ผ่านทุกคน' : `<textarea data-imn="${no}" placeholder="สิ่งที่ปรับปรุง / หลักฐาน">${esc(IMP.notes[no] || '')}</textarea><div class="im-ph">${ph.map((u, k) => `<button type="button" data-imz="${no}|${k}" style="background-image:url('${esc(photoSrc(u, 200))}')" aria-label="รูปหลังปรับปรุง ${k+1}"><span class="x" data-imd="${no}|${k}">×</span></button>`).join('')}${ph.length < MAX_PHOTOS ? `<button type="button" class="add" data-imc="${no}" aria-label="ถ่ายรูปหลังปรับปรุง">📷</button>` : ''}</div>`}</div></div>`;
+    });
+    h += `</div>`;
+  });
+  $('#im-body').innerHTML = h;
+  if (IMP.onlyOpen) impFilter(true);
+}
+function impFilter(on){
+  IMP.onlyOpen = on;
+  document.querySelectorAll('#im-body .im-tp').forEach(x => x.hidden = on && x.classList.contains('allok'));
+  document.querySelectorAll('#im-body .im-sec').forEach(sec => sec.hidden = on && ![...sec.querySelectorAll('.im-tp')].some(x => !x.hidden));
+  const b = $('#im-fixall'); if (b) b.textContent = on ? 'แสดงทุกข้อ' : 'แสดงเฉพาะข้อที่ต้องแก้';
+}
+async function saveIMP(){
+  const btn = $('#im-save'); btn.disabled = true; const n = Object.values(IMP.photos).flat().filter(u => /^data:/.test(u)).length; btn.textContent = n ? `กำลังบันทึก + อัปโหลดรูป ${n}…` : 'กำลังบันทึก…';
+  const r = impCalc(), items = {}; Object.keys(IMP.items).forEach(i => { if (IMP.items[i]) items[i] = 1; });
+  const notes = {}; Object.entries(IMP.notes).forEach(([k, v]) => { if (v && v.trim()) notes[k] = v.trim(); });
+  try {
+    IMP.rec = await call('saveImprove', { date: IMP.date, line: IMP.line, items, notes, photos: IMP.photos, kAfter: IMP.kAfter, procBefore: Math.round(IMP.A.proc*100)/100, procAfter: Math.round(r.proc*100)/100,
+      totalBefore: IMP.A.pct == null ? '' : Math.round(IMP.A.pct*10)/10, totalAfter: r.total == null ? '' : Math.round(r.total*10)/10, by: $('#f-auditor').value.trim() || (isAdmin() ? 'Admin' : '') });
+    IMP.photos = JSON.parse(JSON.stringify(IMP.rec.photos || {})); IMP.dirty = false; toast('บันทึกการปรับปรุงแล้ว'); drawIMP();
+  } catch(e) { toast('บันทึกไม่สำเร็จ: ' + String(e).replace(/^Error:\s*/, ''), { assertive: true }); btn.disabled = false; btn.textContent = 'บันทึกการปรับปรุง'; }
+}
+function bindIMP(){
+  $('#im-date').value = ymd(new Date());
+  const reload = () => { if (IMP.dirty && !window.confirm('มีการแก้ไขที่ยังไม่บันทึก · ออกจากหน้านี้โดยไม่บันทึก?')) return false; renderIMP(); return true; };
+  $('#im-date').addEventListener('change', reload);
+  $('#im-today').addEventListener('click', () => { $('#im-date').value = ymd(new Date()); reload(); });
+  $('#im-prev').addEventListener('click', () => { let d = addD($('#im-date').value,-1); if (pd(d).getDay()===0) d = addD(d,-1); $('#im-date').value = d; reload(); });
+  $('#im-next').addEventListener('click', () => { let d = addD($('#im-date').value,1); if (pd(d).getDay()===0) d = addD(d,1); $('#im-date').value = d; reload(); });
+  $('#im-lines').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === IMP.line) return; const prev = IMP.line; IMP.line = b.dataset.v; if (!reload()) IMP.line = prev; });
+  const body = $('#im-body');
+  body.addEventListener('click', e => {
+    const it = e.target.closest('.im-it.open'); if (it) { const i = +it.dataset.i; IMP.items[i] = !IMP.items[i]; IMP.dirty = true; const y = window.scrollY; drawIMP(); window.scrollTo(0, y); return; }
+    const del = e.target.closest('[data-imd]'); if (del) { const [no, k] = del.dataset.imd.split('|'); if (!window.confirm('ลบรูปนี้?')) return; IMP.photos[no] = phList(IMP.photos[no]).filter((_, j) => j !== +k); IMP.dirty = true; const y = window.scrollY; drawIMP(); window.scrollTo(0, y); return; }
+    const z = e.target.closest('[data-imz]'); if (z) { const [no, k] = z.dataset.imz.split('|'); apZoom(phList(IMP.photos[no])[+k], `${TOPIC[no].code} · หลังปรับปรุง`); return; }
+    const c = e.target.closest('[data-imc]'); if (c) { IMP.camNo = +c.dataset.imc; const inp = $('#im-cam'); inp.value = ''; inp.click(); return; }
+    if (e.target.id === 'im-save') saveIMP();
+    if (e.target.id === 'im-slide') { if (IMP.dirty && !window.confirm('มีการแก้ไขที่ยังไม่บันทึก · ไปหน้าสไลด์โดยไม่บันทึก?')) return; IMP.dirty = false; $('#lr-line').value = ''; go('line'); }
+    if (e.target.id === 'im-fixall') impFilter(!IMP.onlyOpen);
+  });
+  body.addEventListener('input', e => { const n = e.target.dataset.imn; if (n) { IMP.notes[n] = e.target.value; IMP.dirty = true; }
+    const f = e.target.dataset.ka; if (f) { IMP.kAfter[f] = e.target.value.trim(); IMP.dirty = true; impRefresh(); } });
+  $('#im-cam').addEventListener('change', async e => {
+    const no = IMP.camNo, files = [...e.target.files], room = MAX_PHOTOS - phList(IMP.photos[no]).length;
+    if (!no || !files.length) return;
+    if (files.length > room) toast(`1 หัวข้อเก็บได้สูงสุด ${MAX_PHOTOS} รูป`);
+    try { for (const f of files.slice(0, Math.max(0, room))) IMP.photos[no] = [...phList(IMP.photos[no]), await shrink(f)]; } catch(err) { toast(err, { assertive: true }); }
+    IMP.dirty = true; const y = window.scrollY; drawIMP(); window.scrollTo(0, y);
+  });
+  window.addEventListener('beforeunload', e => { if (IMP.dirty) { e.preventDefault(); e.returnValue = ''; } });
+}
+
+/* =================== PAGE : ACTION PLAN =================== */
+const AP = { acts: new Map(), timers: {} };
+const apKey = (date, line, no) => [date, line, no].join('|');
+async function renderAP(){
+  const date = $('#ap-date').value || reportToday(); REPORT_DATE = date; const box = $('#ap-body'), sel = $('#ap-line'), flt = $('#ap-filter').value;
+  { const v = sel.value; sel.innerHTML = `<option value="">ทุกไลน์${CUR_BU ? ' (BU ' + esc(CUR_BU) + ')' : ''}</option>` + BL().map(l=>`<option value="${esc(l)}">${esc(l)}</option>`).join(''); sel.value = BL().includes(v) ? v : ''; }
+  box.innerHTML = '<div class="empty">กำลังโหลด…</div>';
+  let all, acts;
+  try { [all, acts] = await Promise.all([audits(date, date), call('getActions', date)]); } catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
+  AP.acts = new Map((acts || []).map(a => [a.key, a]));
+  const list = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line)));
+   
+  list.filter(a => a.ext).forEach(a => Object.entries(a.acts || {}).forEach(([no, x]) => { const k = apKey(date, a.line, no); AP.acts.set(k, {...x, key: k, ext: a.ext}); }));
+  list.filter(a => a.ext).forEach(a => TOPICS.forEach(tp => { const k = apKey(date, a.line, tp.no); if (!AP.acts.has(k)) AP.acts.set(k, {key: k, ext: a.ext}); }));
+  const lines = sel.value ? [sel.value] : [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])];
+  $('#ap-sub').textContent = `${dTHF(date)} · ประเด็นจากทุก auditor ของแต่ละไลน์ พร้อมรูป Findings · กำหนดการแก้ไข ผู้รับผิดชอบ และกำหนดเสร็จ`;
+  const html = lines.map(l => {
+    const g = list.filter(a => a.line === l);
+    if (!g.length) return `<div class="empty">${esc(l)}: ยังไม่มีผลตรวจวันที่ ${esc(dmyFull(date))}</div>`;
+    const A = avgAudit(g), mi = lineMeta(l);
+    let iss = lineIssues(g).map(x => {
+      const ph = []; g.forEach(a => phList((a.photos || {})[x.tp.no]).forEach(u => ph.push({u, by: a.auditor})));
+      return {...x, ph, act: AP.acts.get(apKey(date, l, x.tp.no)) || {}};
+    });
+    const nDone = iss.filter(x => x.act.status === 'Done').length;
+    if (flt === 'photo') iss = iss.filter(x => x.ph.length);
+    else if (flt) iss = iss.filter(x => (x.act.status || 'Open') === flt);
+    return `<div class="ap-line"><div class="ap-lh"><b>${esc(l)}</b><span>${[mi.product, mi.style && 'Style ' + mi.style, mi.so && 'SO ' + mi.so].filter(Boolean).map(esc).join(' · ')}</span><span>Score ${f1(A.pct)}% · ${g.length} auditor</span>
+      <div class="ap-prog">Action เสร็จ ${nDone}/${lineIssues(g).length}<i><u style="width:${lineIssues(g).length ? nDone/lineIssues(g).length*100 : 0}%"></u></i></div></div>
+      <div class="ap-list">${iss.length ? iss.map(x => apItem(date, l, g.length, x)).join('') : '<div class="empty" style="padding:16px">ไม่มีประเด็นตามตัวกรองนี้</div>'}</div></div>`;
+  }).join('');
+  box.innerHTML = html || '<div class="empty">ไม่มีข้อมูล</div>';
+}
+function apItem(date, l, n, x){
+  const c = CAT[x.tp.cat], a = x.act, st = a.status || 'Open', k = apKey(date, l, x.tp.no);
+  const issue = `${x.tp.code} ${x.tp.sub} · ${x.tp.t}`;
+  const ro = ' disabled';
+  return `<div class="ap-i ro" data-ak="${esc(k)}" data-line="${esc(l)}" data-no="${x.tp.no}" data-issue="${esc(issue)}">
+    <div><div class="hd"><span class="cd" style="background:${c.color}">${x.tp.code}</span><span class="nf">${x.n}/${n} คนให้ไม่ผ่าน</span><span>เฉลี่ย -${scN(Math.round(x.lost*100)/100)} คะแนน</span></div>
+      <h4>${esc(x.tp.sub)} · ${esc(x.tp.t)}</h4>${x.crit.map(cr => `<div class="x"><span>${esc(cr.it.t)} <b style="color:var(--bad)">(${cr.n})</b></span></div>`).join('')}
+      ${x.notes.filter(nt => nt.t).map(nt => `<div class="nt"><b>${esc(nt.by)}:</b> ${esc(nt.t)}</div>`).join('')}</div>
+    <div class="ap-col"><h5>Finding</h5><div class="ap-ph">${x.ph.length ? x.ph.map((p, i) => `<button type="button" data-ph="${esc(p.u)}" data-cap="${esc(x.tp.code + ' · ' + p.by)}" style="background-image:url('${esc(photoSrc(p.u, 400))}')" aria-label="รูป ${i+1}"><span>${esc(p.by)}</span></button>`).join('') : '<span class="none">ไม่มีรูป</span>'}</div></div>
+    <div class="ap-col af"><h5>หลังแก้</h5><div class="ap-ph">${afterHTML(a.after, x.tp.code, true)}</div>${a.ext && a.note ? `<div class="nt" style="font-size:12.5px;margin-top:4px">${esc(a.note)}</div>` : ''}</div>
+    <div class="ap-f"><textarea data-f="action" placeholder="แนวทางแก้ไข / Action"${ro}>${esc(a.action || '')}</textarea>
+      <div class="row"><input data-f="owner" placeholder="ผู้รับผิดชอบ" value="${esc(a.owner || '')}"${ro}><input type="date" data-f="due" value="${esc(a.due || '')}" title="กำหนดเสร็จ"${ro}></div>
+      <div class="row"><select data-f="status" data-st="${esc(st)}"${ro}>${['Open','In progress','Done'].map(o => `<option${o===st?' selected':''}>${o}</option>`).join('')}</select></div>
+      <div class="sv">${a.ext ? `แก้ Action ที่ WEB ${esc(a.ext)} · ` : ''}${a.updated ? `อัปเดต ${esc(a.updated)}${a.by ? ' · ' + esc(a.by) : ''}` : ''}</div></div>
+  </div>`;
+}
+/* รูปหลังแก้ (สูงสุด 5 รูป) */
+function afterHTML(list, code, ro){ list = list || [];
+  return list.map((u, i) => `<button type="button" data-ph="${esc(u)}" data-cap="${esc(code + ' · หลังแก้')}" style="background-image:url('${esc(/^data:/.test(u) ? u : photoSrc(u, 400))}')" aria-label="รูปหลังแก้ ${i+1}">${ro ? '' : `<i data-afdel="${i}" title="ลบรูป">×</i>`}</button>`).join('')
+    + (ro ? (list.length ? '' : '<span class="none">ยังไม่มีรูป</span>') : list.length < 5 ? `<span class="ap-pk"><label class="ap-add">📷 ถ่ายรูป<input type="file" accept="${IMG_ACCEPT}" capture="environment" data-afadd hidden></label><label class="ap-add">🖼️ คลังภาพ<input type="file" accept="${IMG_ACCEPT}" data-afadd hidden></label></span>` : ''); }
+function apAfter(row, list){ const k = row.dataset.ak, a = Object.assign({}, AP.acts.get(k) || {}, {after: list}); AP.acts.set(k, a);
+  row.querySelector('.ap-col.af .ap-ph').innerHTML = afterHTML(list, row.querySelector('.cd').textContent); apSave(row, true); }
+function apSave(row, now){
+  const k = row.dataset.ak; clearTimeout(AP.timers[k]);
+  const sv = row.querySelector('.sv'); sv.textContent = 'กำลังบันทึก…';
+  AP.timers[k] = setTimeout(async () => {
+    const v = f => row.querySelector(`[data-f="${f}"]`).value.trim();
+    const o = { date: $('#ap-date').value, line: row.dataset.line, topic: +row.dataset.no, issue: row.dataset.issue, action: v('action'), owner: v('owner'), due: v('due'), status: v('status'), by: $('#f-auditor').value.trim() || (isAdmin() ? 'Admin' : ''), after: (AP.acts.get(k) || {}).after || [] };
+    try { const r = await call('saveAction', o); const had = (o.after || []).some(u => /^data:/.test(u)); AP.acts.set(k, r); if (had) row.querySelector('.ap-col.af .ap-ph').innerHTML = afterHTML(r.after, row.querySelector('.cd').textContent); sv.textContent = `✓ บันทึกแล้ว ${r.updated || ''}`; }
+    catch(e) { sv.textContent = 'บันทึกไม่สำเร็จ: ' + String(e).replace(/^Error:\s*/, ''); }
+  }, now ? 0 : 700);
+}
+function apZoom(u, cap){
+  const el = document.createElement('div'); el.className = 'scrim';
+  el.innerHTML = `<div class="modal ap-zoom" role="dialog" aria-modal="true" style="width:min(100%,900px)"><h3>${esc(cap)}</h3><img src="${esc(photoSrc(u, 1600))}" alt="">${/^https?:/.test(u) ? `<div class="note"><a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--brand)">เปิดใน Google Drive</a></div>` : ''}<div class="ctl" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-a="close">ปิด</button></div></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-a="close"]')) el.remove(); });
+}
+function bindAP(){
+  $('#ap-date').value = reportToday();
+  ['ap-date','ap-line','ap-filter'].forEach(id => $('#'+id).addEventListener('change', renderAP));
+  $('#ap-today').addEventListener('click', () => { $('#ap-date').value = reportToday(); renderAP(); });
+  $('#ap-prev').addEventListener('click', () => { let d = addD($('#ap-date').value,-1); if (pd(d).getDay()===0) d = addD(d,-1); $('#ap-date').value = d; renderAP(); });
+  $('#ap-next').addEventListener('click', () => { let d = addD($('#ap-date').value,1); if (pd(d).getDay()===0) d = addD(d,1); $('#ap-date').value = d; renderAP(); });
+  $('#ap-body').addEventListener('click', e => {
+    const b = e.target.closest('[data-ph]');
+    if (b) apZoom(b.dataset.ph, b.dataset.cap);
+  });
+  $('#ap-pdf').addEventListener('click', () => {
+    const t = document.title; document.title = 'NiSE Action Plan ' + ($('#ap-line').value || 'All lines') + ' ' + $('#ap-date').value;
+    document.body.classList.add('print-ap');
+    const done = () => { document.body.classList.remove('print-ap'); document.title = t; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done); window.print(); setTimeout(done, 1500);
+  });
+}
+function bindDaily(){
+  $('#d-tabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; DR.tab = b.dataset.v;
+    $('#d-tabs').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed', String(x===b))); $('#d-sum').hidden = DR.tab !== 'sum'; $('#d-line').hidden = DR.tab !== 'line'; });
+  $('#p-daily').addEventListener('click', e => {
+    const k = e.target.closest('[data-kpil]'); if (k) { const g = DR.groups.get(k.dataset.kpil); if (g && g.length) kpiModal(g); return; }
+    const r = e.target.closest('[data-lr]'); if (r) { $('#lr-date').value = DR.date; $('#lr-line').value = r.dataset.lr; go('line'); return; }
+    const c = e.target.closest('[data-da]'); if (c) drModal(c.dataset.da, c.dataset.dc || null);
+  });
+  $('#d-today').addEventListener('click', () => { $('#d-date').value = reportToday(); renderDaily(); });
+  $('#d-pdf').addEventListener('click', () => {
+    const t = document.title; document.title = 'NiSE ผลประจำวัน ' + ($('#d-date').value || reportToday());
+    document.body.classList.add('print-daily');
+    const done = () => { document.body.classList.remove('print-daily'); document.title = t; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done); window.print(); setTimeout(done, 1500);
+  });
+}
+function gapTable(rows){
+  if (!rows.length) return '<div class="empty">ยังไม่มีไลน์ที่มีทั้ง Self และ Master Audit ในช่วงนี้</div>';
+  return `<table><thead><tr><th>ไลน์</th><th class="n">Self</th><th class="n">Master</th><th class="n">ห่างกัน</th><th>สถานะ</th></tr></thead><tbody>${
+    rows.sort((a,b)=>Math.abs(b.s-b.m)-Math.abs(a.s-a.m)).map(r=>{ const g = r.s-r.m; return `<tr><td><b>${esc(r.line)}</b></td><td class="n">${f1(r.s)}%</td><td class="n">${f1(r.m)}%</td><td class="n"><b>${g>0?'+':''}${f1(g)}</b></td><td>${Math.abs(g)>10?'<span class="tag warn">เกิน 10% · คุยมาตรฐานใหม่</span>':'<span class="tag">เข้าใจตรงกัน</span>'}</td></tr>`; }).join('')
+  }</tbody></table>`;
+}
+
+/* =================== PAGE 3 : WEEK / MONTH SUMMARY =================== */
+const W = { mode: 'week' };
+const MS_TARGET = 35;
+const CAT_COL = Object.fromEntries(CATS.map(c=>[c.key,c.color]));
+const kpiCache = {};
+function kpis(from, to){ const k = from+'|'+to; if (!kpiCache[k]) kpiCache[k] = call('getKPI', from, to); return kpiCache[k]; }
+const dmy = s => { const d = pd(s); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}`; };
+function periods(mode){
+  const t = reportToday(), out = [];
+  if (mode === 'week') { let m = monday(t); for (let i=0;i<34;i++){ const e = addD(m,6), sat = addD(m,5); out.push({from:m, to:e, short:`Ww.${isoWeek(m)}`, label:`Ww.${isoWeek(m)} · ${dmy(m)}–${dmy(sat)}`, head:`Ww.${isoWeek(m)} · ${dmy(m)} – ${dmy(sat)}/${pd(sat).getFullYear()}`}); m = addD(m,-7); } }
+  else { const d = pd(t); d.setDate(1); for (let i=0;i<18;i++){ const y = d.getFullYear(), mo = d.getMonth(); const from = ymd(new Date(y,mo,1)), to = ymd(new Date(y,mo+1,0)); out.push({from, to, short:`${TH_M[mo]}`, label:`${TH_M[mo]} ${y+543}`, head:`${TH_M[mo]} ${y+543} · ${dmy(from)} – ${dmy(to)}`}); d.setMonth(mo-1); } }
+  return out;
+}
+function fillPeriods(){
+  W.list = periods(W.mode);
+  $('#w-period').innerHTML = W.list.slice(0, W.mode==='week'?26:12).map((p,i)=>`<option value="${i}">${p.label}</option>`).join('');
+}
+const inQ = (x,q) => x.date >= q.from && x.date <= q.to;
+function msOf(rows){ // latest headcount row per line in the period → % multiskill
+  const last = latestBy(rows.map(r=>({...r, ts:r.date})), r=>r.line);
+  let ms = 0, hc = 0; last.forEach(r => { if (+r.hc > 0) { ms += +r.ms || 0; hc += +r.hc; } });
+  return hc ? {pct: ms/hc*100, ms, hc} : null;
+}
+function avatar(l){
+  const info = LINFO[l] || {}, ph = photoUrl(info.photo);
+  const ini = esc((lineLab(l).match(/\d+/)||[lineLab(l).slice(0,2)])[0]);
+  return `<span class="av">${ini}${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
+}
+const photoSrc = (v, w) => /^data:/.test(v || '') ? v : photoUrl(v).replace('sz=w120', 'sz=w' + w);
+function photoUrl(v){
+  if (!v) return '';
+  if (/^data:|googleusercontent\.com/.test(v)) return v;
+  const m = String(v).match(/(?:\/d\/|id=)([-\w]{20,})/) || String(v).match(/^([-\w]{25,})$/);
+  return m ? 'https:' + '/' + '/drive.google.com/thumbnail?id=' + m[1] + '&sz=w120' : String(v);   /* no double slash in script: Apps Script strips text after it */
+}
+const arrow = (d, unit='') => d == null ? '' : `<span class="${d>=0?'up':'down'}">${d>=0?'▲':'▼'}${f1(Math.abs(d))}${unit}</span>`;
+
+/* ---- line picker (Summary) ---- */
+function pickedLines(){ const s = store.get('nise-sum-lines', null); if (!Array.isArray(s) || !s.length) return null; const v = s.filter(l=>BL().includes(l)); return v.length ? v : null; }
+function lpLabel(){ const s = pickedLines(); $('#lp-btn').textContent = 'ไลน์: ' + (!s ? 'ทั้งหมด' : s.length <= 3 ? s.join(', ') : s.length + ' ไลน์') + ' ▾'; }
+function lpOpen(open){
+  const pop = $('#lp-pop'), btn = $('#lp-btn');
+  if (!open) { pop.hidden = true; btn.setAttribute('aria-expanded','false'); return; }
+  const s = pickedLines();
+  pop.innerHTML = `<div class="lp-act"><button type="button" class="btn sm" data-lp="all">ทุกไลน์</button><button type="button" class="btn sm" data-lp="none">ล้าง</button><button type="button" class="btn sm pri" data-lp="ok" style="margin-left:auto">ตกลง</button></div>` +
+    BL().map(l=>`<label><input type="checkbox" value="${esc(l)}" ${!s || s.includes(l) ? 'checked' : ''}>${esc(l)}${LINFO[l]?.leader?` <small style="color:var(--muted)">${esc(LINFO[l].leader)}</small>`:''}</label>`).join('');
+  pop.hidden = false; btn.setAttribute('aria-expanded','true');
+}
+function bindLinePicker(){
+  $('#lp-btn').addEventListener('click', e => { e.stopPropagation(); lpOpen($('#lp-pop').hidden); });
+  $('#lp-pop').addEventListener('click', e => {
+    e.stopPropagation();
+    const a = e.target.closest('[data-lp]')?.dataset.lp; if (!a) return;
+    const boxes = [...$('#lp-pop').querySelectorAll('input')];
+    if (a === 'all') boxes.forEach(b=>b.checked=true);
+    if (a === 'none') boxes.forEach(b=>b.checked=false);
+    if (a === 'ok') {
+      const v = boxes.filter(b=>b.checked).map(b=>b.value);
+      store.set('nise-sum-lines', v.length && v.length < BL().length ? v : null);
+      lpOpen(false); lpLabel(); renderPeriod();
+    }
+  });
+  document.addEventListener('click', () => { if (!$('#lp-pop').hidden) lpOpen(false); });
+  lpLabel();
+}
+
+async function renderPeriod(){
+  const idx = +$('#w-period').value || 0, p = W.list[idx], prev = W.list[idx+1];
+  const span = W.mode==='week' ? 8 : 6, tq = W.list.slice(idx, idx+span).reverse();
+  const type = AUDIT_TYPE, today = reportToday();
+  $('#w-sub').textContent = `${dTH(p.from)} – ${dTH(p.to)} · Self Assessment`;
+  ['#sb-rank','#sb-trend','#sb-kpis','#sb-cat','#sb-grade','#w-trend','#w-heat','#w-pareto'].forEach(s=>$(s).innerHTML='<div class="empty">กำลังโหลด…</div>');
+  let all, kp;
+  try { [all, kp] = await Promise.all([audits(tq[0].from, p.to), kpis(tq[0].from, p.to)]); } catch(e) { $('#sb-rank').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
+  const sel = pickedLines(), keep = x => !sel || sel.includes(x.line);
+  const uniq = lineDays(all).filter(keep);
+  kp = kp.filter(keep);
+  const T = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line));
+  const cur = T.filter(a=>inQ(a,p)), old = prev ? T.filter(a=>inQ(a,prev)) : [];
+  const kCur = kp.filter(r=>inQ(r,p)), kOld = prev ? kp.filter(r=>inQ(r,prev)) : [];
+  const lines = sel ? sel.slice() : [...new Set([...BL(), ...cur.map(a=>a.line).filter(inBU)])];
+  const effOf = (kr, ar) => { const k = kr.map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number); return k.length ? avg(k) : avg(ar.map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v))); };
+  /* H1 / Multi-skill: ค่าที่กรอกในหัวตารางประเมิน (ล่าสุดของไลน์) → ถ้าไม่มีใช้ชีต Lines / LineKPI */
+  const rawP = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && keep(a) && inQ(a,p)));
+  const H1 = avg(lines.map(l=>h1Of(l, rawP)).filter(v=>v>0)), TG = avg(lines.map(l=>LINFO[l]?.target).filter(v=>v>0));
+
+  // ---- header
+  $('#sb-pill').textContent = W.mode==='week' ? 'Weekly Summary' : 'Monthly Summary';
+  $('#sb-bu').textContent = ' : ' + (CUR_BU || 'ทุก BU');
+  $('#sb-sub').textContent = `${CUR_BU?'BU '+CUR_BU+' · ':''}${sel?'เลือก ':''}ไลน์ ${lines.length} ไลน์${sel?' ('+sel.join(', ')+')':''} · ผลประเมิน ${cur.length} ครั้ง · Self Assessment`;
+  $('#sb-wk').textContent = p.head;
+  const n = new Date(); $('#sb-made').textContent = `สร้างเมื่อ ${n.getDate()}/${n.getMonth()+1}/${n.getFullYear()+543}`;
+
+  // ---- ranking
+  const st = lines.map(l => {
+    const a = avg(cur.filter(x=>x.line===l).map(x=>x.pct)), b = avg(old.filter(x=>x.line===l).map(x=>x.pct));
+    const kr = kCur.filter(r=>r.line===l), eff = effOf(kr, cur.filter(x=>x.line===l));
+    return {l, a, b, n:cur.filter(x=>x.line===l).length, ms: msA(rawP.filter(x=>x.line===l)) || msOf(kr), eff, h1: h1Of(l, rawP)};
+  }).sort((x,y)=> (y.a ?? -1) - (x.a ?? -1) || x.l.localeCompare(y.l));
+  $('#sb-rank').innerHTML = `<table><thead><tr><th class="n">#</th><th>อันดับไลน์ / หัวหน้าไลน์</th><th class="n">คะแนนเฉลี่ย</th><th>Result</th><th class="rt">Multiskill</th><th class="rt">Eff vs H1</th></tr></thead><tbody>${st.map((x,i)=>{
+    const lv = level(x.a);
+    const ms = x.ms ? `<b>${f1(x.ms.pct)}%</b><small>${x.ms.ms}/${x.ms.hc} คน · ${x.ms.pct>=MS_TARGET?`<span class="ok-t">✓ ≥ ${MS_TARGET}%</span>`:`<span class="ng-t">✗ &lt; ${MS_TARGET}%</span>`}</small>` : `<b>–</b><small>ไม่มีข้อมูล</small>`;
+    const ef = `<b>${x.eff!=null?f1(x.eff)+'%':'–'}</b><small>${x.h1?`H1 ${f1(x.h1)}% `+(x.eff!=null?arrow(x.eff-x.h1):'–'):'ไม่มี H1'}</small>`;
+    return `<tr><td class="rk">${i+1}</td><td><div class="who">${avatar(x.l)}<div><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader||'–')}</small></div></div></td><td class="sc-big">${x.a!=null?f1(x.a):'–'}<small>${x.a!=null&&x.b!=null?arrow(x.a-x.b):x.n?`${x.n} ครั้ง`:'–'}</small></td><td>${lv?`<span class="lvl lvl-${lv}">${lv}</span>`:'<span class="lvl lvl-none">ยังไม่ประเมิน</span>'}</td><td class="rt">${ms}</td><td class="rt">${ef}</td></tr>`;
+  }).join('')}</tbody></table>`;
+
+  // ---- KPI tiles
+  const A = avg(cur.map(a=>a.pct)), B = avg(old.map(a=>a.pct));
+  const work = []; for (let d=p.from; d<=p.to && d<=today; d=addD(d,1)) if (pd(d).getDay()!==0) work.push(d);
+  const expected = lines.length*work.length;
+  const sent = Math.min(cur.length, expected), rate = expected ? sent/expected*100 : 0;
+  const E = effOf(kCur, cur), EB = effOf(kOld, old);
+  $('#sb-kpis').innerHTML = `
+    <div class="sb-kpi"><div class="v" style="color:${A!=null?col(A):'inherit'}">${A!=null?f1(A):'–'}</div><div class="l">คะแนน NiSE เฉลี่ย</div><div class="s">${A!=null&&B!=null?arrow(A-B)+' เทียบช่วงก่อน':A!=null?esc(level(A)):'ยังไม่มีผล'}</div></div>
+    <div class="sb-kpi"><div class="v">${f1(rate)}%</div><div class="l">ส่งผลครบ (${sent}/${expected})</div><div class="s">ไลน์ × วันทำงาน</div></div>
+    <div class="sb-kpi"><div class="v">${E!=null?f1(E)+'%':'–'}</div><div class="l">Eff ${W.mode==='week'?'สัปดาห์':'เดือน'}นี้</div><div class="s">H1 ${H1!=null?f1(H1)+'%':'–'} ${E!=null&&H1!=null?arrow(E-H1):''}${E!=null&&EB!=null?` · ก่อน ${f1(EB)}%`:''}</div></div>`;
+
+  // ---- categories
+  $('#sb-cat').innerHTML = CATS.map(c => { const v = avg(cur.map(a=>a.hit[c.key])); return `<div class="catrow"><span style="color:${CAT_COL[c.key]};font-weight:500">${esc(c.name)} <small style="color:var(--muted);font-weight:400">/${c.max}</small></span><span class="b"><i style="width:${v??0}%;background:${v!=null?col(v):'transparent'}"></i></span><span class="pv">${v!=null?f1(v)+'%':'–'}</span></div>`; }).join('');
+
+  // ---- grades
+  const cnt = Object.fromEntries(LEVELS.map(l=>[l[0],0])); cur.forEach(a=>cnt[level(a.pct)]++);
+  $('#sb-grade').innerHTML = `<div class="gbar" role="img" aria-label="สัดส่วน Result">${cur.length?LEVELS.map(l=>cnt[l[0]]?`<i style="width:${cnt[l[0]]/cur.length*100}%;background:${l[2]}" title="${l[0]}: ${cnt[l[0]]}"></i>`:'').join(''):''}</div><div class="glg">${LEVELS.map(l=>`<span><i style="background:${l[2]}"></i>${l[0]} <b>${cnt[l[0]]}</b></span>`).join('')}</div>`;
+
+  // ---- trend (8 weeks / 6 months)
+  $('#sb-trend-t').textContent = W.mode==='week' ? `รายสัปดาห์ (${tq.length} สัปดาห์)` : `รายเดือน (${tq.length} เดือน)`;
+  const tser = tq.map(q => { const kq = kp.filter(r=>inQ(r,q)); const m = msA(perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && keep(a) && inQ(a,q)))) || msOf(kq); return {lab:q.short, cur:q===p, nise:avg(T.filter(a=>inQ(a,q)).map(a=>a.pct)), eff:effOf(kq, T.filter(a=>inQ(a,q))), ms:m?m.pct:null}; });
+  $('#sb-trend').innerHTML = sbTrendSVG(tser, H1, TG);
+
+  W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && keep(a) && inQ(a,prev))) : [], A, E, H1, MS: msA(rawP) || msOf(kCur) };
+  renderSR();
+  renderDetail(p, prev, uniq, type, sel);
+}
+
+/* =================== Summary Result (สไลด์นำเสนอ 16:9 · 4 ภาษา) =================== */
+const h1Of = (l, ar) => { const w = ar.filter(a => a.line === l && parseFloat(a.k?.h1) > 0).sort((x,y)=>String(x.ts).localeCompare(String(y.ts))).pop(); return w ? parseFloat(w.k.h1) : (LINFO[l]?.h1 || null); };
+function msA(ar){ const by = {}; ar.slice().sort((x,y)=>String(x.ts).localeCompare(String(y.ts))).forEach(a => { const m = parseFloat(a.k?.ms), h = parseFloat(a.k?.hc); if (h > 0 && !isNaN(m)) by[a.line] = {ms:m, hc:h}; });
+  const v = Object.values(by); if (!v.length) return null; const ms = v.reduce((s,x)=>s+x.ms,0), hc = v.reduce((s,x)=>s+x.hc,0); return {pct: ms/hc*100, ms, hc}; }
+const SRL = {
+  th:{wk:'Weekly Summary Result',mo:'Monthly Summary Result',catT:'ผลรายหมวด',wkW:'(ทั้งสัปดาห์)',moW:'(ทั้งเดือน)',cat:'หมวด',score:'คะแนน',vs:'เทียบ {p}',fails:'ไม่ผ่าน',status:'สถานะ',ok:'ผ่าน',wt:'เฝ้าระวัง',ng:'ไม่ผ่าน',fixT:'จุดที่ต้องแก้ก่อน',times:'ไม่ผ่าน {n} ครั้ง',lines:'{n} ไลน์',most:'พบมากสุด: {l}',note:'หมายเหตุ: {t}',urge:'หมวดที่ต้องเร่ง',best:'ดีที่สุด',meta:'{n} ไลน์ · ผลประเมิน {a} ครั้ง',noData:'ยังไม่มีผลประเมินในช่วงนี้',none:'ไม่มีข้อที่ไม่ผ่าน',foot:'สถานะ: ผ่าน ≥ 90% · เฝ้าระวัง 75–89% · ไม่ผ่าน < 75% · ▲▼ เทียบช่วงก่อนหน้า',all:'ทุก BU',kN:'คะแนน NiSE เฉลี่ย',kE:'Eff vs H1',kM:'Multi-skill',people:'คน',ovT:'ภาพรวม',mxT:'คะแนนรายไลน์ × หมวด',line:'ไลน์ / หัวหน้าไลน์',res:'Result',pt:'Top 10 เกณฑ์ที่ไม่ผ่าน',crit:'เกณฑ์ย่อย',nl:'ไลน์ที่พบ'},
+  en:{wk:'Weekly Summary Result',mo:'Monthly Summary Result',catT:'Result by category',wkW:'(whole week)',moW:'(whole month)',cat:'Category',score:'Score',vs:'vs {p}',fails:'Fails',status:'Status',ok:'Pass',wt:'Watch',ng:'Fail',fixT:'Fix first',times:'Failed {n} times',lines:'{n} lines',most:'Most: {l}',note:'Note: {t}',urge:'Needs urgent focus',best:'Best',meta:'{n} lines · {a} assessments',noData:'No assessments in this period',none:'No failed criteria',foot:'Status: Pass ≥ 90% · Watch 75–89% · Fail < 75% · ▲▼ vs previous period',all:'All BU',kN:'Average NiSE score',kE:'Eff vs H1',kM:'Multi-skill',people:'ppl',ovT:'Overview',mxT:'Score by line × category',line:'Line / Line leader',res:'Result',pt:'Top 10 failed criteria',crit:'Sub-criterion',nl:'Lines'},
+  vi:{wk:'Tổng kết tuần',mo:'Tổng kết tháng',catT:'Kết quả theo mục',wkW:'(cả tuần)',moW:'(cả tháng)',cat:'Mục',score:'Điểm',vs:'So với {p}',fails:'Không đạt',status:'Trạng thái',ok:'Đạt',wt:'Theo dõi',ng:'Không đạt',fixT:'Cần khắc phục trước',times:'Không đạt {n} lần',lines:'{n} chuyền',most:'Nhiều nhất: {l}',note:'Ghi chú: {t}',urge:'Cần ưu tiên',best:'Tốt nhất',meta:'{n} chuyền · {a} lượt đánh giá',noData:'Chưa có kết quả trong kỳ này',none:'Không có tiêu chí không đạt',foot:'Trạng thái: Đạt ≥ 90% · Theo dõi 75–89% · Không đạt < 75% · ▲▼ so với kỳ trước',all:'Tất cả BU',kN:'Điểm NiSE TB',kE:'Eff vs H1',kM:'Đa kỹ năng',people:'người',ovT:'Tổng quan',mxT:'Điểm theo chuyền × mục',line:'Chuyền / Tổ trưởng',res:'Kết quả',pt:'Top 10 tiêu chí không đạt',crit:'Tiêu chí con',nl:'Chuyền'},
+  lo:{wk:'ສະຫຼຸບຜົນປະຈຳອາທິດ',mo:'ສະຫຼຸບຜົນປະຈຳເດືອນ',catT:'ຜົນຕາມໝວດ',wkW:'(ທັງອາທິດ)',moW:'(ທັງເດືອນ)',cat:'ໝວດ',score:'ຄະແນນ',vs:'ທຽບ {p}',fails:'ບໍ່ຜ່ານ',status:'ສະຖານະ',ok:'ຜ່ານ',wt:'ເຝົ້າລະວັງ',ng:'ບໍ່ຜ່ານ',fixT:'ຈຸດທີ່ຕ້ອງແກ້ກ່ອນ',times:'ບໍ່ຜ່ານ {n} ຄັ້ງ',lines:'{n} ສາຍ',most:'ພົບຫຼາຍສຸດ: {l}',note:'ໝາຍເຫດ: {t}',urge:'ໝວດທີ່ຕ້ອງເລັ່ງ',best:'ດີທີ່ສຸດ',meta:'{n} ສາຍ · ຜົນປະເມີນ {a} ຄັ້ງ',noData:'ຍັງບໍ່ມີຜົນປະເມີນໃນຊ່ວງນີ້',none:'ບໍ່ມີຂໍ້ທີ່ບໍ່ຜ່ານ',foot:'ສະຖານະ: ຜ່ານ ≥ 90% · ເຝົ້າລະວັງ 75–89% · ບໍ່ຜ່ານ < 75% · ▲▼ ທຽບຊ່ວງກ່ອນ',all:'ທຸກ BU',kN:'ຄະແນນ NiSE ສະເລ່ຍ',kE:'Eff vs H1',kM:'ຫຼາຍທັກສະ',people:'ຄົນ',ovT:'ພາບລວມ',mxT:'ຄະແນນຕາມສາຍ × ໝວດ',line:'ສາຍ / ຫົວໜ້າສາຍ',res:'ຜົນ',pt:'Top 10 ເກນທີ່ບໍ່ຜ່ານ',crit:'ເກນຍ່ອຍ',nl:'ສາຍ'}
+};
+const srLang = () => ($('#sr-lang') && $('#sr-lang').value) || 'th';
+const ST = (k, o) => { let t = (SRL[srLang()] || SRL.th)[k] || SRL.th[k] || k; if (o) Object.keys(o).forEach(x => t = t.split('{'+x+'}').join(o[x])); return t; };
+/* วาดด้วยภาษาที่เลือกในสไลด์ (ชื่อหมวด / หัวข้อ / เกณฑ์ย่อย) โดยไม่เปลี่ยนภาษาของแอป */
+function inLang(l, fn){ const keep = LANG; LANG = l; try { return fn(); } finally { LANG = keep; } }
+const catLab = c => inLang(srLang(), () => tCat(c)[0]);
+const topicLab = tp => inLang(srLang(), () => tTopic(tp.no, tp.t, tp.sub, ITEMS.slice(tp.first, tp.first + tp.n).map(i => i.t)));
+const stCls = v => v == null ? '' : v >= TARGET ? 'ok' : v >= MIDLINE ? 'wt' : 'ng';
+const srArrow = d => d == null ? '<span style="color:#9aa5b5">–</span>' : `<span class="${d>=0?'up':'down'}">${d>=0?'▲':'▼'} ${d>=0?'+':'−'}${f1(Math.abs(d))}</span>`;
+function srNext(p){ if (W.mode === 'week') return 'Ww.' + isoWeek(addD(p.from, 7)); const d = pd(p.from); d.setMonth(d.getMonth()+1); try { return d.toLocaleString(srLang() === 'th' ? 'th-TH' : srLang(), {month:'short', year:'numeric'}); } catch(e) { return ymd(d).slice(0,7); } }
+function srTop(){
+  const logo = (document.querySelector('.logo .nyg') || {}).src || '', R = W.sr, p = R.p;
+  return (kind) => `<div class="s-top"><div class="s-brand">${logo?`<img src="${logo}" alt="">`:''}<div><small>${esc(kind)}</small><b>NiSE Assessment : ${esc(CUR_BU || ST('all'))}</b></div></div><div class="s-meta"><b>${esc(p.head)}</b><span>${esc(ST('meta', {n: R.lines.length, a: R.rawP.length}))}</span></div></div>`;
+}
+const srFoot = () => `<div class="s-foot"><span>${esc(ST('foot'))}</span><span>NiSE Assessment · Self Assessment · ${esc(CUR_BU || ST('all'))}</span></div>`;
+const srWrap = (inner, name) => `<div class="sl-wrap" data-name="${esc(name)}"><div class="slide">${inner}</div></div>`;
+/* สไลด์หลัก: ผลรายหมวด + จุดที่ต้องแก้ก่อน 1·2·3 */
+function srMain(){
+  const R = W.sr, p = R.p, top = srTop();
+  const fails = {}; CATS.forEach(c => fails[c.key] = 0);
+  R.rawP.forEach(a => a.scores.forEach((v,i) => { if (+v === 0) fails[ITEMS[i].cat]++; }));
+  const rows = CATS.map(c => ({c, v: avg(R.cur.map(a => a.hit[c.key])), b: avg(R.old.map(a => a.hit[c.key]))}));
+  const has = rows.filter(r => r.v != null), worst = has.slice().sort((a,b)=>a.v-b.v)[0], best = has.slice().sort((a,b)=>b.v-a.v)[0];
+  const tbl = R.cur.length ? `<table class="sr-t"><thead><tr><th>${esc(ST('cat'))}</th><th class="n">${esc(ST('score'))}</th><th class="n">${esc(ST('vs', {p: R.prev ? R.prev.short : '–'}))}</th><th class="n">${esc(ST('fails'))}</th><th class="c">${esc(ST('status'))}</th></tr></thead><tbody>${
+    rows.map(r => `<tr><td class="cn"><i style="background:${CAT_COL[r.c.key]}"></i><b>${esc(catLab(r.c))}</b></td><td class="n" style="font-weight:700;color:${r.v!=null?col(r.v):'#9aa5b5'}">${r.v!=null?f1(r.v)+'%':'–'}</td><td class="n">${r.v!=null&&r.b!=null?srArrow(r.v-r.b):srArrow(null)}</td><td class="n">${fails[r.c.key]}</td><td class="c">${r.v!=null?`<span class="sr-st ${stCls(r.v)}">${esc(ST(stCls(r.v)))}</span>`:''}</td></tr>`).join('')}</tbody></table>
+    <div class="sr-note">${worst ? `${esc(ST('urge'))}: <b>${esc(catLab(worst.c))} (${f1(worst.v)}%)</b> · ${esc(ST('best'))}: <u>${esc(catLab(best.c))} (${f1(best.v)}%)</u>` : ''}</div>` : `<div class="empty">${esc(ST('noData'))}</div>`;
+  const kp = `<div class="sr-kp"><div><span>${esc(ST('kN'))}</span><b style="color:${R.A!=null?col(R.A):'inherit'}">${R.A!=null?f1(R.A)+'%':'–'}</b></div><div><span>${esc(ST('kE'))}</span><b>${R.E!=null?f1(R.E)+'%':'–'}</b><small>H1 ${R.H1!=null?f1(R.H1)+'%':'–'}</small></div><div><span>${esc(ST('kM'))}</span><b>${R.MS?f1(R.MS.pct)+'%':'–'}</b><small>${R.MS?`${R.MS.ms}/${R.MS.hc} ${esc(ST('people'))}`:''}</small></div></div>`;
+  // จุดที่ต้องแก้ก่อน: หัวข้อที่ไม่ผ่านบ่อยที่สุด 3 อันดับ
+  const tps = TOPICS.map(tp => { let n = 0; const ls = {}, it = {}; const notes = [];
+    R.rawP.forEach(a => { let f = 0; for (let i = tp.first; i < tp.first + tp.n; i++) if (+a.scores[i] === 0) { f++; it[i] = (it[i] || 0) + 1; }
+      if (f) { n += f; ls[a.line] = (ls[a.line] || 0) + f; const t = a.notes && a.notes[tp.no]; if (t) notes.push({ts:a.ts, t}); } });
+    return {tp, n, ls, it, note: notes.sort((x,y)=>String(x.ts).localeCompare(String(y.ts))).pop()}; }).filter(x => x.n).sort((a,b)=>b.n-a.n).slice(0, 3);
+  const NC = ['#E36C0A', '#2E7D4E', '#1A4593'];
+  const fx = tps.length ? tps.map((x,i) => { const L = topicLab(x.tp), mi = +Object.entries(x.it).sort((a,b)=>b[1]-a[1])[0][0], ml = Object.entries(x.ls).sort((a,b)=>b[1]-a[1])[0][0], c = CATS.find(c => c.key === x.tp.cat);
+      return `<div class="sr-fi"><span class="no" style="background:${NC[i]}">${i+1}</span><div class="bd"><div class="tt"><b>${x.tp.no}. ${esc(L[0])}</b><span class="ct" style="background:${CAT_COL[c.key]}">${esc(c.key)}</span></div>
+        <div class="mt">${esc(L[1])} · ${esc(ST('times', {n: x.n}))} · ${esc(ST('lines', {n: Object.keys(x.ls).length}))} · ${esc(ST('most', {l: ml}))}</div>
+        <div class="cr">• ${esc(L[2][mi - x.tp.first] || ITEMS[mi].t)}</div>${x.note ? `<div class="nt">${esc(ST('note', {t: x.note.t}))}</div>` : ''}</div></div>`; }).join('')
+    : `<div class="empty">${esc(R.cur.length ? ST('none') : ST('noData'))}</div>`;
+  return srWrap(`${top(W.mode === 'week' ? ST('wk') : ST('mo'))}
+    <div class="sr-body"><div class="sr-box"><h4>${esc(ST('catT'))} <small>${esc(W.mode === 'week' ? ST('wkW') : ST('moW'))}</small></h4>${tbl}${kp}</div>
+    <div class="sr-box"><h4>${esc(ST('fixT'))} · ${esc(srNext(p))}</h4><div class="sr-fx">${fx}</div></div></div>${srFoot()}`, 'SummaryResult');
+}
+/* สไลด์ 1: ภาพรวม (Weekly / Monthly Summary ด้านบน ย่อให้พอดี 16:9) */
+function srOverview(){
+  const sb = $('#sb'), w = sb.offsetWidth || 1200, h = sb.offsetHeight || 800, k = Math.min(1280 / w, 720 / h), x = (1280 - w * k) / 2;
+  return `<div class="sl-wrap" data-name="Overview"><div class="slide"><div class="sr-ov" style="width:${w}px;left:${x}px;transform:scale(${k})">${sb.outerHTML.replace(/ id="[^"]*"/g, '')}</div></div></div>`;
+}
+/* สไลด์ 3: คะแนนรายไลน์ × หมวด */
+function srMatrix(){
+  const R = W.sr, top = srTop(), lines = R.st.slice(0, 10);
+  const cell = v => v == null ? '–' : `<span class="cl" style="background:${v>=TARGET?'#e6f4ec':v>=MIDLINE?'#fff6e0':'#fdecec'};color:${col(v)}">${Math.round(v)}</span>`;
+  const body = lines.map((x,i) => { const g = R.cur.filter(a => a.line === x.l); const pr = avg(g.map(a => a.proc));
+    return `<tr><td>${i+1}</td><td class="l"><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader || '–')}</small></td>${CATS.map(c => `<td>${cell(avg(g.map(a => a.hit[c.key])))}</td>`).join('')}<td>${pr!=null?f1(pr):'–'}</td><td style="font-weight:700;color:${x.a!=null?col(x.a):'#9aa5b5'}">${x.a!=null?f1(x.a)+'%':'–'}</td><td>${x.eff!=null?f1(x.eff)+'%':'–'}<br><small style="color:#7a8698">H1 ${x.h1?f1(x.h1)+'%':'–'}</small></td><td>${x.ms?f1(x.ms.pct)+'%':'–'}<br><small style="color:#7a8698">${x.ms?x.ms.ms+'/'+x.ms.hc:''}</small></td><td>${x.a!=null?`<span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(ST(x.a>=TARGET?'ok':'ng'))}</span>`:'–'}</td></tr>`; }).join('');
+  return srWrap(`${top(ST('mxT'))}<div class="sr-full"><table class="sr-mx"><thead><tr><th>#</th><th>${esc(ST('line'))}</th>${CATS.map(c => `<th>${esc(c.key)}</th>`).join('')}<th>Process<br>/62</th><th>NiSE</th><th>Eff</th><th>MS</th><th>${esc(ST('res'))}</th></tr></thead><tbody>${body}</tbody></table></div>${srFoot()}`, 'ByLine');
+}
+/* สไลด์ 4: Top 10 เกณฑ์ย่อยที่ไม่ผ่าน */
+function srPareto(){
+  const R = W.sr, top = srTop(); const c = ITEMS.map(it => ({it, n:0, ls:new Set()}));
+  R.rawP.forEach(a => a.scores.forEach((v,i) => { if (+v === 0) { c[i].n++; c[i].ls.add(a.line); } }));
+  const t = c.filter(x => x.n).sort((a,b)=>b.n-a.n).slice(0, 10), mx = t.length ? t[0].n : 1;
+  const body = t.map((x,i) => { const tp = TOPIC[x.it.topic] || TOPICS.find(tp => x.it.i >= tp.first && x.it.i < tp.first + tp.n), L = topicLab(tp);
+    return `<tr><td>${i+1}</td><td class="l" style="white-space:normal;max-width:560px"><b>${tp.no}. ${esc(L[0])}</b><small>${esc(L[2][x.it.i - tp.first] || x.it.t)}</small></td><td><span class="ct" style="background:${CAT_COL[x.it.cat]};color:#fff;border-radius:5px;padding:1px 7px;font-size:11px;font-weight:700">${esc(x.it.cat)}</span></td><td style="text-align:left;width:260px"><span style="display:inline-block;height:16px;border-radius:4px;background:${i<3?'#1A4593':'#9fb4d9'};width:${Math.max(4, x.n/mx*200)}px;vertical-align:middle"></span> <b>${x.n}</b></td><td>${x.ls.size}</td></tr>`; }).join('');
+  return srWrap(`${top(ST('pt'))}<div class="sr-full">${t.length ? `<table class="sr-mx sm"><thead><tr><th>#</th><th>${esc(ST('crit'))}</th><th>${esc(ST('cat'))}</th><th>${esc(ST('fails'))}</th><th>${esc(ST('nl'))}</th></tr></thead><tbody>${body}</tbody></table>` : `<div class="empty">${esc(ST('none'))}</div>`}</div>${srFoot()}`, 'Top10');
+}
+/* =================== Executive Summary (Admin · ทุก BU) =================== */
+const EX = { mode: 'week', list: [] };
+const EXL = {
+  th:{t1:'Executive Summary',t2:'คะแนน BU × หมวด และประเด็นหลัก',t3:'แนวโน้มคะแนน NiSE ราย BU',t4:'อันดับ Model line ทุก BU',nise:'คะแนน NiSE เฉลี่ยทั้งบริษัท',passS:'ไลน์ผ่าน',pass:'ไลน์ที่ผ่าน (≥ 90%)',asm:'ผลประเมิน',eff:'Eff vs H1',ms:'Multi-skill',lines:'ไลน์',times:'ครั้ง',vs:'เทียบ {p}',days:'วันที่ประเมิน',top:'Top 5 ประเด็นที่พบมากทั้งบริษัท',fail:'ไม่ผ่าน {n} ครั้ง · {b} BU',bu:'BU',line:'ไลน์',leader:'หัวหน้าไลน์',res:'Result',ok:'ผ่าน',ng:'ไม่ผ่าน',nod:'ไม่มีข้อมูล',foot:'NiSE Assessment · Self Assessment · ผ่าน ≥ 90%',cat:'หมวด',avg:'เฉลี่ย',none:'ยังไม่มีผลประเมินในช่วงนี้'},
+  en:{t1:'Executive Summary',t2:'BU × Category score and key issues',t3:'NiSE score trend by BU',t4:'Model line ranking (all BU)',nise:'Company NiSE score',passS:'Lines pass',pass:'Lines passing (≥ 90%)',asm:'Assessments',eff:'Eff vs H1',ms:'Multi-skill',lines:'lines',times:'times',vs:'vs {p}',days:'Days assessed',top:'Top 5 issues company-wide',fail:'Failed {n} times · {b} BU',bu:'BU',line:'Line',leader:'Line leader',res:'Result',ok:'Pass',ng:'Fail',nod:'No data',foot:'NiSE Assessment · Self Assessment · Pass ≥ 90%',cat:'Category',avg:'Average',none:'No assessments in this period'}
+};
+const XT = (k, o) => { let t = EXL[$('#ex-lang').value || 'th'][k] || EXL.th[k]; if (o) Object.keys(o).forEach(x => t = t.split('{'+x+'}').join(o[x])); return t; };
+function exFill(){ EX.list = periods(EX.mode); $('#ex-period').innerHTML = EX.list.slice(0, EX.mode==='week'?26:12).map((p,i)=>`<option value="${i}">${p.label}</option>`).join(''); }
+const exArrow = d => d == null || isNaN(d) ? '<span style="color:#9aa5b5">–</span>' : `<span class="${d>=0?'ex-up':'ex-dn'}">${d>=0?'▲ +':'▼ −'}${f1(Math.abs(d))}</span>`;
+async function renderExec(){
+  if (!EX.list.length) exFill();
+  const idx = +$('#ex-period').value || 0, p = EX.list[idx], prev = EX.list[idx+1], tq = EX.list.slice(idx, idx + (EX.mode==='week'?8:6)).reverse();
+  const box = $('#ex-body'); box.innerHTML = '<div class="empty">กำลังโหลด…</div>';
+  let all, kp; try { [all, kp] = await Promise.all([audits(tq[0].from, p.to), kpis(tq[0].from, p.to)]); } catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
+  const okA = a => OK_TYPE(a.type) && buOf(a.line) && !isVer(buOf(a.line));
+  const T = lineDays(all.filter(okA)), cur = T.filter(a=>inQ(a,p)), old = prev ? T.filter(a=>inQ(a,prev)) : [];
+  const rawP = perAuditor(all.filter(a => okA(a) && inQ(a,p)));
+  const bus = buList().filter(b => !isVer(b)), lines = LINES.filter(l => buOf(l) && !isVer(buOf(l)));
+  const effL = l => { const k = kp.filter(r => r.line === l && inQ(r,p)).map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number); return k.length ? avg(k) : avg(rawP.filter(a=>a.line===l).map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v))); };
+  const LS = lines.map(l => { const a = avg(cur.filter(x=>x.line===l).map(x=>x.pct)), b = avg(old.filter(x=>x.line===l).map(x=>x.pct));
+    return { l, bu: buOf(l), a, b, n: cur.filter(x=>x.line===l).length, eff: effL(l), h1: h1Of(l, rawP), ms: msA(rawP.filter(x=>x.line===l)) || msOf(kp.filter(r=>r.line===l && inQ(r,p))) }; });
+  const BS = bus.map(b => { const ls = LS.filter(x => x.bu === b), c = cur.filter(x => buOf(x.line) === b), o = old.filter(x => buOf(x.line) === b);
+    return { b, ls, a: avg(c.map(x=>x.pct)), o: avg(o.map(x=>x.pct)), pass: ls.filter(x=>x.a!=null && x.a>=TARGET).length, had: ls.filter(x=>x.a!=null).length, n: c.length,
+      eff: avg(ls.map(x=>x.eff).filter(v=>v!=null)), h1: avg(ls.map(x=>x.h1).filter(v=>v>0)), ms: msA(rawP.filter(x=>buOf(x.line)===b)),
+      cat: Object.fromEntries(CATS.map(k => [k.key, avg(c.map(x=>x.hit[k.key]))])), ext: EXT_BU.includes(b) }; });
+  const A = avg(cur.map(x=>x.pct)), AO = avg(old.map(x=>x.pct)), had = LS.filter(x=>x.a!=null), MS = msA(rawP);
+  const E = avg(had.map(x=>x.eff).filter(v=>v!=null)), H1 = avg(had.map(x=>x.h1).filter(v=>v>0));
+  $('#ex-sub').textContent = `${p.head} · ${bus.length} BU · ${had.length}/${lines.length} ไลน์มีผลประเมิน · ${rawP.length} ครั้ง`;
+  const top = (k) => `<div class="s-top"><div class="s-brand">${(document.querySelector('.logo .nyg')||{}).src?`<img src="${document.querySelector('.logo .nyg').src}" alt="">`:''}<div><small>${esc(XT(k))}</small><b>NiSE Assessment · All BU</b></div></div><div class="s-meta"><b>${esc(p.head)}</b><span>${had.length}/${lines.length} ${esc(XT('lines'))} · ${rawP.length} ${esc(XT('asm'))}</span></div></div>`;
+  const foot = `<div class="s-foot"><span>${esc(XT('foot'))}</span><span>Nanyang Textile Group</span></div>`;
+  const wrap = (h, n) => `<div class="sl-wrap" data-name="${n}"><div class="slide">${h}</div></div>`;
+  const pc = v => v == null ? '–' : f1(v) + '%';
+  
+  const s1 = wrap(`${top('t1')}
+    <div class="ex-kp">
+      <div><span>${esc(XT('nise'))}</span><b style="color:${A!=null?col(A):'inherit'}">${pc(A)}</b><small>${prev ? esc(XT('vs',{p:prev.short})) + ' ' + (A!=null&&AO!=null ? exArrow(A-AO) : '–') : ''}</small></div>
+      <div><span>${esc(XT('pass'))}</span><b>${had.filter(x=>x.a>=TARGET).length}<small style="display:inline;font-size:18px"> / ${had.length}</small></b><small>${esc(XT('lines'))}</small></div>
+      <div><span>${esc(XT('asm'))}</span><b>${rawP.length}</b><small>${esc(XT('times'))}</small></div>
+      <div><span>${esc(XT('eff'))}</span><b>${pc(E)}</b><small>H1 ${pc(H1)}</small></div>
+      <div><span>${esc(XT('ms'))}</span><b>${MS ? pc(MS.pct) : '–'}</b><small>${MS ? MS.ms + '/' + MS.hc : ''}</small></div>
+    </div>
+    <div class="ex-bu" style="--n:${bus.length}">${BS.map(x => `<div class="ex-bc${x.a==null?' na':''}" style="--c:${BU_COL[x.b] || '#5B6B82'}"><h4>${esc(x.b)}</h4>
+      <div class="v" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</div><div class="d">${x.a!=null&&x.o!=null ? exArrow(x.a-x.o) : '&nbsp;'}</div>
+      <ul><li>${esc(XT('passS'))}<b>${x.pass}/${x.ls.length}</b></li><li>${esc(XT('asm'))}<b>${x.n}</b></li><li>Eff<b>${pc(x.eff)}</b></li><li>H1<b>${pc(x.h1)}</b></li><li>MS<b>${x.ms ? pc(x.ms.pct) : '–'}</b></li></ul></div>`).join('')}</div>${foot}`, 'Exec1');
+  
+  const cell = v => v == null ? '–' : `<span class="cl" style="background:${v>=TARGET?'#e6f4ec':v>=MIDLINE?'#fff6e0':'#fdecec'};color:${col(v)}">${Math.round(v)}</span>`;
+  const tf = TOPICS.map(tp => { let n = 0; const b = new Set(); rawP.forEach(a => { let f = 0; for (let i = tp.first; i < tp.first + tp.n; i++) if (+a.scores[i] === 0) f++; if (f) { n += f; b.add(buOf(a.line)); } }); return {tp, n, b}; }).filter(x=>x.n).sort((a,b)=>b.n-a.n).slice(0,5);
+  const s2 = wrap(`${top('t2')}<div class="sr-body" style="grid-template-columns:1.35fr 1fr"><div class="sr-box"><table class="sr-mx ex-hm"><thead><tr><th>${esc(XT('bu'))}</th>${CATS.map(c=>`<th>${esc(c.key)}</th>`).join('')}<th>NiSE</th></tr></thead><tbody>
+      ${BS.map(x => `<tr><td class="l"><b>${esc(x.b)}</b></td>${CATS.map(c=>`<td>${cell(x.cat[c.key])}</td>`).join('')}<td class="cv" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</td></tr>`).join('')}
+      <tr><td class="l"><b>${esc(XT('avg'))}</b></td>${CATS.map(c=>`<td>${cell(avg(cur.map(a=>a.hit[c.key])))}</td>`).join('')}<td class="cv">${pc(A)}</td></tr></tbody></table>
+      <div class="ex-lg">${CATS.map(c=>`<span><i style="background:${CAT_COL[c.key]}"></i>${esc(c.key)} = ${esc(inLang($('#ex-lang').value, () => tCat(c)[0]))}</span>`).join('')}</div></div>
+    <div class="sr-box"><h4>${esc(XT('top'))}</h4><div class="sr-fx">${tf.length ? tf.map((x,i) => { const L = inLang($('#ex-lang').value, () => tTopic(x.tp.no, x.tp.t, x.tp.sub, ITEMS.slice(x.tp.first, x.tp.first + x.tp.n).map(i=>i.t)));
+        return `<div class="sr-fi"><span class="no" style="background:${['#C62828','#E36C0A','#d49a2a','#1A4593','#5B6B82'][i]}">${i+1}</span><div class="bd"><div class="tt"><b>${x.tp.no}. ${esc(L[0])}</b><span class="ct" style="background:${CAT_COL[x.tp.cat]}">${esc(x.tp.cat)}</span></div><div class="mt">${esc(L[1])} · ${esc(XT('fail',{n:x.n,b:x.b.size}))} (${[...x.b].map(esc).join(', ')})</div></div></div>`; }).join('') : `<div class="empty">${esc(XT('none'))}</div>`}</div></div></div>${foot}`, 'Exec2');
+  
+  const allV = []; const W3 = 1150, H3 = 450, x0 = 60, y0 = 16, pw = W3 - x0 - 30, ph = H3 - y0 - 44;
+  BS.forEach(x => tq.forEach(q => { const v = avg(T.filter(a => buOf(a.line) === x.b && inQ(a,q)).map(a=>a.pct)); if (v != null) allV.push(v); }));
+  const yMin = Math.max(0, Math.min(80, Math.floor(((allV.length ? Math.min(...allV) : 60) - 5) / 10) * 10)), yMax = 100;
+  const X = i => x0 + (tq.length < 2 ? pw/2 : i * pw / (tq.length - 1)), Y = v => y0 + ph - (Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin) * ph;
+  const series = BS.map(x => ({ b: x.b, c: BU_COL[x.b] || '#5B6B82', v: tq.map(q => avg(T.filter(a => buOf(a.line) === x.b && inQ(a,q)).map(a=>a.pct))) }));
+  const grid = [...Array((yMax - yMin) / 5 + 1)].map((_, i) => yMin + i * 5).map(v => `<line x1="${x0}" x2="${x0+pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===TARGET?'#2E7D4E':'#e3e8f0'}" stroke-width="${v===TARGET?2:1}" ${v===TARGET?'stroke-dasharray="6 4"':''}/><text x="${x0-8}" y="${Y(v)+4}" font-size="12" text-anchor="end" fill="#6b778c">${v}%</text>`).join('');
+  const xl = '', xh = `<div style="position:relative;width:${W3}px;height:24px;margin:2px auto 0">${tq.map((q,i) => `<span style="position:absolute;left:${X(i)}px;transform:translateX(-50%);font-size:15px;font-weight:600;color:#4a5670;white-space:nowrap">${esc(q.short)}</span>`).join('')}</div>`;
+  const ln = series.map(sr => { const pts = sr.v.map((v,i) => v == null ? null : [X(i), Y(v)]); let d = '', on = false; pts.forEach(pt => { if (!pt) { on = false; return; } d += (on ? 'L' : 'M') + pt[0].toFixed(1) + ' ' + pt[1].toFixed(1) + ' '; on = true; });
+    return `<path d="${d}" fill="none" stroke="${sr.c}" stroke-width="3"/>` + pts.map(pt => pt ? `<circle cx="${pt[0]}" cy="${pt[1]}" r="4.5" fill="#fff" stroke="${sr.c}" stroke-width="2.5"/>` : '').join(''); }).join('');
+  const s3 = wrap(`${top('t3')}<div class="sr-full"><svg xmlns="${NS_SVG}" viewBox="0 0 ${W3} ${H3}" width="${W3}" height="${H3}" style="display:block;margin:0 auto;width:${W3}px;height:${H3}px;max-width:none;overflow:visible">${grid}${xl}${ln}</svg>${xh}
+    <div class="ex-lg" style="justify-content:center;font-size:14px;margin-top:14px">${series.map(sr => `<span><i style="background:${sr.c};width:22px"></i><b>${esc(sr.b)}</b> ${sr.v[sr.v.length-1] != null ? f1(sr.v[sr.v.length-1]) + '%' : '–'}</span>`).join('')}</div></div>${foot}`, 'Exec3');
+  
+  const rk = LS.filter(x=>x.a!=null).sort((a,b)=>b.a-a.a), shown = rk.length > 14 ? [...rk.slice(0,7), null, ...rk.slice(-6)] : rk;
+  const s4 = wrap(`${top('t4')}<div class="sr-full"><table class="sr-mx sm"><thead><tr><th>#</th><th>${esc(XT('bu'))}</th><th>${esc(XT('line'))} / ${esc(XT('leader'))}</th><th>NiSE</th><th>${esc(XT('vs',{p:prev?prev.short:'–'}))}</th><th>Eff</th><th>H1</th><th>MS</th><th>${esc(XT('res'))}</th></tr></thead><tbody>
+    ${shown.map(x => x == null ? `<tr><td colspan="9" style="color:#9aa5b5">⋯</td></tr>` : `<tr${rk.indexOf(x)<3?' style="background:#f3faf5"':rk.indexOf(x)>=rk.length-3&&rk.length>5?' style="background:#fff5f5"':''}><td><b>${rk.indexOf(x)+1}</b></td><td><span class="ct" style="background:${BU_COL[x.bu]||'#5B6B82'};color:#fff;border-radius:5px;padding:1px 8px;font-size:12px;font-weight:700">${esc(x.bu)}</span></td><td class="l"><b>${esc(lineLab(x.l))}</b><small>${esc(LINFO[x.l]?.leader || '–')}</small></td><td style="font-weight:700;color:${col(x.a)}">${pc(x.a)}</td><td>${x.b!=null?exArrow(x.a-x.b):'–'}</td><td>${pc(x.eff)}</td><td>${pc(x.h1)}</td><td>${x.ms?pc(x.ms.pct):'–'}</td><td><span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(XT(x.a>=TARGET?'ok':'ng'))}</span></td></tr>`).join('')}
+    ${rk.length ? '' : `<tr><td colspan="9">${esc(XT('none'))}</td></tr>`}</tbody></table></div>${foot}`, 'Exec4');
+  EX.html = s1 + s2 + s3 + s4; box.innerHTML = EX.html; lrScale();
+}
+function bindExec(){
+  $('#ex-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; EX.mode = b.dataset.v; $('#ex-mode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); exFill(); renderExec(); });
+  $('#ex-period').addEventListener('change', renderExec); $('#ex-lang').addEventListener('change', renderExec);
+  $('#ex-pdf').addEventListener('click', () => { if (EX.html) srPrint(EX.html, true); });
+  $('#ex-png').addEventListener('click', async () => { const b = $('#ex-png'); b.disabled = true;
+    try { const ss = [...document.querySelectorAll('#ex-body .slide')]; for (let i = 0; i < ss.length; i++) { const url = await slidePng(ss[i]); const a = document.createElement('a'); a.href = url; a.download = `NiSE_Executive_${(EX.list[+$('#ex-period').value||0]||{}).short||''}_${i+1}.png`.replace(/\s+/g,''); document.body.appendChild(a); a.click(); a.remove(); await new Promise(r => setTimeout(r, 400)); } } catch(e) { toast(String(e), { assertive: true }); }
+    b.disabled = false; });
+}
+function renderSR(){ if (!W.sr) return; $('#sr-slide').innerHTML = srMain(); lrScale(); }
+function srPrint(html, executive = false){
+  $('#sr-print').innerHTML = html; document.body.classList.add('print-sr');
+  if (executive) document.body.classList.add('print-exec');
+  const done = () => { document.body.classList.remove('print-sr', 'print-exec'); $('#sr-print').innerHTML = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done); setTimeout(() => window.print(), 300);
+}
+function bindSR(){
+  try { const v = localStorage.getItem('nise-sr-lang'); if (v) $('#sr-lang').value = v; else $('#sr-lang').value = LANG; } catch(e) {}
+  $('#sr-lang').addEventListener('change', () => { try { localStorage.setItem('nise-sr-lang', $('#sr-lang').value); } catch(e) {} renderSR(); });
+  $('#sr-png').addEventListener('click', async () => { const s = document.querySelector('#sr-slide .slide'); if (!s) return; const b = $('#sr-png'); b.disabled = true;
+    try { const url = await slidePng(s); const a = document.createElement('a'); a.href = url; a.download = `NiSE_SummaryResult_${CUR_BU || 'All'}_${W.sr.p.short.replace(/\W+/g,'')}_${srLang().toUpperCase()}.png`; document.body.appendChild(a); a.click(); a.remove(); } catch(e) { toast(String(e), { assertive: true }); }
+    b.disabled = false; });
+  $('#sr-pdf').addEventListener('click', () => { if (W.sr) srPrint(srMain()); });
+  $('#sr-deck').addEventListener('click', () => { if (W.sr) srPrint(srOverview() + srMain() + srMatrix() + srPareto()); });
+  window.addEventListener('resize', () => { if (PAGE === 'period' || PAGE === 'exec') lrScale(); });
+}
+
+function sbTrendSVG(ser, H1, TG){
+  const W0 = 640, H0 = 230, L = 40, R = 78, T = 12, B = 30, iw = W0-L-R, ih = H0-T-B;
+  const x = i => L + (ser.length===1 ? iw/2 : i*iw/(ser.length-1)), y = v => T + (100-v)/100*ih;
+  let g = '';
+  [0,50,100].forEach(v => g += `<line x1="${L}" x2="${W0-R}" y1="${y(v)}" y2="${y(v)}" stroke="#e8ecf2"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="#7a8698">${v}%</text>`);
+  ser.forEach((s,i)=> g += `<text x="${x(i)}" y="${H0-8}" text-anchor="middle" font-size="11" font-weight="${s.cur?700:400}" fill="${s.cur?'#1f2a44':'#7a8698'}">${esc(s.lab)}</text>`);
+  const labs = [];
+  const ref = (v, c, lab) => { if (v==null) return ''; labs.push({y:y(v), c, t:`${lab} ${Math.round(v)}%`}); return `<line x1="${L}" x2="${W0-R}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-dasharray="5 4" stroke-width="1.5"/>`; };
+  g += ref(H1, '#9aa3ae', 'H1') + ref(TG, '#1f2a44', 'Target');
+  const line = (key, c, mark) => {
+    let d = '', open = false, pts = '';
+    ser.forEach((s,i)=>{ const v = s[key]; if (v==null){ open=false; return; } d += (open?'L':'M')+x(i)+' '+y(v)+' '; open = true;
+      const X = x(i), Y = y(v), tt = `<title>${esc(s.lab)}: ${f1(v)}%</title>`;
+      pts += mark==='sq' ? `<rect x="${X-4.5}" y="${Y-4.5}" width="9" height="9" fill="${c}">${tt}</rect>` : mark==='dot' ? `<circle cx="${X}" cy="${Y}" r="5" fill="${c}" stroke="#fff" stroke-width="1.5">${tt}</circle>` : `<path d="M${X} ${Y-5.5}L${X+5.5} ${Y+4}L${X-5.5} ${Y+4}Z" fill="${c}">${tt}</path>`; });
+    return `<path d="${d}" fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"/>${pts}`;
+  };
+  g += line('ms', '#2e7d4f', 'tri') + line('eff', '#B5531C', 'dot') + line('nise', '#1A4593', 'sq');
+  const lastMs = [...ser].reverse().find(s=>s.ms!=null);
+  if (lastMs) labs.push({y:y(lastMs.ms), c:'#2e7d4f', t:`MS ${Math.round(lastMs.ms)}%`});
+  labs.sort((a,b)=>a.y-b.y).forEach((lb,i,arr)=>{ if (i && lb.y - arr[i-1].y < 13) lb.y = arr[i-1].y + 13; });
+  labs.forEach(lb => g += `<text x="${W0-R+6}" y="${lb.y+4}" font-size="11" font-weight="600" fill="${lb.c}">${lb.t}</text>`);
+  if (!ser.some(s=>s.nise!=null||s.eff!=null||s.ms!=null)) g += `<text x="${L+iw/2}" y="${T+ih/2}" text-anchor="middle" font-size="13" fill="#7a8698">ยังไม่มีข้อมูล</text>`;
+  return `<svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="แนวโน้มคะแนน NiSE, Eff และ Multiskill">${g}</svg>`;
+}
+
+function renderDetail(p, prev, uniq, type, sel){
+  const cur = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && inQ(a,p)), old = prev ? uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && inQ(a,prev)) : [];
+  const days = []; for (let d=p.from; d<=p.to; d=addD(d,1)) if (pd(d).getDay()!==0) days.push(d);
+  const lines = sel ? sel.slice() : [...new Set([...BL(), ...cur.map(a=>a.line).filter(inBU)])];
+  const lineStats = lines.map(l=>({l, a:avg(cur.filter(a=>a.line===l).map(a=>a.pct)), b:avg(old.filter(a=>a.line===l).map(a=>a.pct))}));
+  const lsel = $('#w-line'), keep = lsel.value;
+  lsel.innerHTML = `<option value="">ทุกไลน์ (เฉลี่ย)</option>` + lines.map(l=>`<option ${l===keep?'selected':''}>${esc(l)}</option>`).join('');
+  const pick = lsel.value;
+  const ser = days.map(d=>({d, v:avg(cur.filter(a=>a.date===d && (!pick || a.line===pick)).map(a=>a.pct))}));
+  $('#w-trend').innerHTML = cur.length ? trendSVG(ser) : '<div class="empty">ไม่มีข้อมูลในช่วงนี้</div>';
+  $('#w-heat').innerHTML = cur.length ? `<table><thead><tr><th>ไลน์</th>${days.map(d=>`<th class="n">${TH_D[pd(d).getDay()]}<br><span style="font-weight:400">${dShort(d)}</span></th>`).join('')}<th class="n">เฉลี่ย</th><th class="n">vs ก่อน</th></tr></thead><tbody>${
+    lineStats.slice().sort((a,b)=>(b.a??-1)-(a.a??-1)).map(x=>`<tr><td><b>${esc(x.l)}</b></td>${days.map(d=>{ const a = cur.find(y=>y.line===x.l&&y.date===d); return `<td class="n"><span class="cell ${cls(a?a.pct:null)}" style="min-width:${W.mode==='month'?'38px':'48px'}">${a?Math.round(a.pct):'–'}</span></td>`; }).join('')}<td class="n"><b>${x.a!=null?f1(x.a)+'%':'–'}</b></td><td class="n">${x.a!=null&&x.b!=null?arrow(x.a-x.b):'–'}</td></tr>`).join('')
+  }</tbody></table>` : '<div class="empty">ไม่มีข้อมูลในช่วงนี้</div>';
+  const lost = ITEMS.map(it=>({it, lost:0, n:0}));
+  cur.forEach(a=>a.scores.forEach((v,i)=>{ if (+v===0){ lost[i].lost++; lost[i].n++; } }));
+  const top = lost.filter(x=>x.lost).sort((a,b)=>b.lost-a.lost).slice(0,10), totalLost = lost.reduce((s,x)=>s+x.lost,0);
+  $('#w-pareto').innerHTML = top.length ? paretoSVG(top, totalLost) : '<div class="empty">ไม่มีข้อที่เสียคะแนน</div>';
+}
+
+/* =================== charts (SVG) =================== */
+function trendSVG(ser){
+  const W0 = 860, H0 = 260, L = 40, R = 14, T = 14, Bm = 34, iw = W0-L-R, ih = H0-T-Bm;
+  const vals = ser.filter(s=>s.v!=null).map(s=>s.v);
+  const lo = Math.max(0, Math.floor((Math.min(...vals, TARGET)-8)/10)*10), hi = 100;
+  const x = i => L + (ser.length===1 ? iw/2 : i*iw/(ser.length-1)), y = v => T + (hi-v)/(hi-lo)*ih;
+  let g = '';
+  for (let v=lo; v<=hi; v+=10) g += `<line x1="${L}" x2="${W0-R}" y1="${y(v)}" y2="${y(v)}" stroke="#e8ecf2"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="#7a8698">${v}</text>`;
+  g += `<line x1="${L}" x2="${W0-R}" y1="${y(TARGET)}" y2="${y(TARGET)}" stroke="#1f8a5b" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W0-R}" y="${y(TARGET)-5}" text-anchor="end" font-size="11" fill="#1f8a5b">เป้า ${TARGET}%</text>`;
+  const step = Math.ceil(ser.length/16);
+  ser.forEach((s,i)=>{ if (i%step===0) g += `<text x="${x(i)}" y="${H0-12}" text-anchor="middle" font-size="11" fill="#7a8698">${dShort(s.d)}</text>`; });
+  let path = '', open = false;
+  ser.forEach((s,i)=>{ if (s.v==null){ open=false; return; } path += (open?'L':'M')+x(i)+' '+y(s.v)+' '; open = true; });
+  g += `<path d="${path}" fill="none" stroke="#1A4593" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  ser.forEach((s,i)=>{ if (s.v==null) return; g += `<circle cx="${x(i)}" cy="${y(s.v)}" r="4.5" fill="#fff" stroke="${col(s.v)}" stroke-width="2.5"><title>${dTH(s.d)}: ${f1(s.v)}%</title></circle>`; if (ser.length<=8) g += `<text x="${x(i)}" y="${y(s.v)-10}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202e">${f1(s.v)}</text>`; });
+  return `<svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="แนวโน้มคะแนนรายวัน">${g}</svg>`;
+}
+function paretoSVG(top, totalLost){
+  const rowH = 30, W0 = 600, L = 250, R = 110, H0 = top.length*rowH+6, max = top[0].lost;
+  let g = '', cum = 0;
+  top.forEach((x,i)=>{
+    cum += x.lost; const y = i*rowH+4, w = (x.lost/max)*(W0-L-R);
+    const t = x.it.t.length > 30 ? x.it.t.slice(0,29)+'…' : x.it.t;
+    g += `<g><title>ข้อ ${x.it.no} ${esc(x.it.tt)}: ${esc(x.it.t)} · ไม่ผ่าน ${x.n} ครั้ง</title>
+      <text x="0" y="${y+17}" font-size="12" fill="#16202e"><tspan font-weight="600">${x.it.no}</tspan> ${esc(t)}</text>
+      <rect x="${L}" y="${y+5}" width="${Math.max(2,w)}" height="18" rx="4" fill="${i<3?'#1A4593':'#9fb4d9'}"/>
+      <text x="${L+w+6}" y="${y+18}" font-size="11.5" fill="#465467">${x.n}×</text><line x1="${W0-44}" x2="${W0-44}" y1="${y}" y2="${y+rowH}" stroke="#e3e8ef"/>
+      <text x="${W0}" y="${y+18}" font-size="11" text-anchor="end" fill="#7a8698">${Math.round(cum/totalLost*100)}%</text></g>`;
+  });
+  return `<svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="Pareto ข้อที่เสียคะแนน">${g}</svg><div class="legend"><span>ตัวเลขท้ายแถว = % สะสมของจำนวนครั้งที่ไม่ผ่านทั้งหมด (${totalLost} ครั้ง)</span></div>`;
+}
+
+/* =================== router & init =================== */
+const IMP_ON = false;   /* v7.2: BU ประเมินตนเอง · ปิดหน้า Improvement */
+const ADMIN_PAGES = ['line-model','auditors'];
+const PAGES = ['home','assess','daily','line','action','period','exec',...ADMIN_PAGES];
+/* วันที่ของหน้ารายงานใช้ร่วมกัน: เลือกวันในหน้าไหน หน้าอื่นก็เปิดวันเดียวกัน (Improvement / รายงาน / Line Result / Action Plan) */
+const RD_ID = { improve:'im-date', daily:'d-date', line:'lr-date', action:'ap-date' };
+let REPORT_DATE = '';
+let PAGE = null;
+function scrollActiveTabIntoView(){
+  const tabs = document.querySelector('.tabs');
+  const active = tabs.querySelector('[aria-current="page"]');
+  if (!active || tabs.scrollWidth <= tabs.clientWidth) return;
+  const tabsRect = tabs.getBoundingClientRect(), activeRect = active.getBoundingClientRect();
+  if (activeRect.left < tabsRect.left || activeRect.right > tabsRect.right) {
+    tabs.scrollBy({
+      left: activeRect.left - tabsRect.left - (tabs.clientWidth - activeRect.width) / 2,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    });
+  }
+}
+function route(force){
+  const want = force || location.hash.slice(1);
+  const p = PAGES.includes(want) && (!ADMIN_PAGES.includes(want) || isAdmin()) ? want : 'home';
+  PAGE = p;
+  PAGES.forEach(x=>$('#p-'+x).classList.toggle('on', x===p));
+  document.querySelectorAll('.tabs a').forEach(a=>a.setAttribute('aria-current', a.dataset.p===p ? 'page' : 'false'));
+  scrollActiveTabIntoView();
+  $('#bar').hidden = true;
+  if (!READY) return;
+  syncRoute(p);
+  if (RD_ID[p] && REPORT_DATE) $('#' + RD_ID[p]).value = REPORT_DATE;
+  if (p === 'home') renderHome();
+  if (p === 'assess') { fillLeader(); updateTotals(); }
+  if (p === 'daily') renderDaily();
+  if (p === 'period') renderPeriod();
+  if (p === 'exec') renderExec();
+  if (p === 'line') renderLR();
+  if (p === 'action') renderAP();
+  if (p === 'improve') renderIMP();
+  if (p === 'line-model') refreshLineModelsFromFile();
+  if (p === 'auditors') renderAuditorPage();
+}
+// Apps Script adds <base target="_top">, so plain #links would change the outer page: route in-page instead
+function syncRoute(p){ if (p === 'assess' && syncKeyNow()) syncStart(); else if (p !== 'assess') syncStop(); }
+function go(p){ try { history.replaceState(null, '', '#'+p); } catch(e) {} route(p); window.scrollTo(0,0); }
+function showErr(msg){ window.__showErr(msg); }
+function placeKT(){
+  const mob = window.matchMedia('(max-width:760px)').matches, root = document.querySelector(mob ? '.kt-mob' : '.kt-desk');
+  if (!root || placeKT.mode === mob) return; placeKT.mode = mob;
+  root.querySelectorAll('[data-slot]').forEach(td => { const el = document.getElementById(td.dataset.slot); if (el) td.appendChild(el); });
+}
+function setHH(){ document.documentElement.style.setProperty('--hh', document.querySelector('.hdr').offsetHeight+'px'); }
+let READY = false;
+async function init(){
+  window.__APP_OK = true;
+  $('#app-version').textContent = window.APP_VER;
+  updateThemeToggleLabel();
+  window.addEventListener('resize', () => { setHH(); placeKT(); scrollActiveTabIntoView(); });
+  placeKT();
+  setHH();
+  document.querySelectorAll('.tabs a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); go(a.dataset.p); }));
+  window.addEventListener('hashchange', () => route());
+  route();                                  // show the page shell right away
+  try {
+    const cfg = await call('getConfig');
+    DATA_LATEST_DATE = cfg.latestDate || '';
+    BASE_AUDS = cfg.auditors || [];
+    BUS = cfg.bus || [];
+    EXT_BU = cfg.ext || [];
+    (cfg.lines || []).forEach(x => {
+      const o = typeof x === 'string' ? {name:x} : x;
+      LINES.push(o.name);
+      LINFO[o.name] = o;
+    });
+    initAdminRegistry(cfg.lines || []);
+    $('#f-date').value = reportToday();
+    $('#d-date').value = reportToday();
+  } catch(e) {
+    showErr('โหลดข้อมูล Static ไม่ได้ – ' + (e.message || e));
+  }
+  try {
+    initAssess();
+    bindHome(); bindAdminPages(); applyLang();
+    $('#d-date').addEventListener('change', renderDaily);
+    bindDaily(); bindLR(); bindAP(); bindSR(); bindExec();
+    /* แถบเลือก BU บนหน้ารายงาน: ผลของ BU ใคร BU มัน */
+    buildBuBars();
+    $('#d-prev').addEventListener('click', ()=>{ let d = addD($('#d-date').value,-1); if (pd(d).getDay()===0) d = addD(d,-1); $('#d-date').value = d; renderDaily(); });
+    $('#d-next').addEventListener('click', ()=>{ let d = addD($('#d-date').value,1); if (pd(d).getDay()===0) d = addD(d,1); $('#d-date').value = d; renderDaily(); });
+    fillPeriods();
+    $('#w-mode').addEventListener('click', e=>{ const b = e.target.closest('button'); if (!b) return; W.mode = b.dataset.v; document.querySelectorAll('#w-mode button').forEach(x=>x.setAttribute('aria-pressed', String(x===b))); fillPeriods(); renderPeriod(); });
+    $('#w-period').addEventListener('change', renderPeriod);
+    $('#w-line').addEventListener('change', renderPeriod);
+    bindLinePicker();
+  } catch(e) { showErr(e.message || e); }
+  READY = true;
+  document.body.classList.remove('is-loading');
+  route(PAGE);
+}
+init();

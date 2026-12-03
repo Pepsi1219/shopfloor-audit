@@ -1,0 +1,215 @@
+(function (root) {
+  const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+  const FILE_PATTERN = /^[a-z0-9_-]+\.json$/i;
+
+  function isObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  function stableStringify(value) {
+    if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
+    if (isObject(value)) {
+      return '{' + Object.keys(value).sort().map(key =>
+        JSON.stringify(key) + ':' + stableStringify(value[key])
+      ).join(',') + '}';
+    }
+    return JSON.stringify(value);
+  }
+
+  function clone(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function validateDate(value, label) {
+    if (typeof value !== 'string' || !DATE_PATTERN.test(value)) {
+      throw new Error(label + ' must be a valid YYYY-MM-DD date');
+    }
+    const parsed = new Date(value + 'T00:00:00Z');
+    if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+      throw new Error(label + ' must be a valid YYYY-MM-DD date');
+    }
+  }
+
+  function validateRecord(record, file, index) {
+    const label = file + ' record ' + (index + 1);
+    if (!isObject(record)) throw new Error(label + ' must be a JSON object');
+    if (typeof record.id !== 'string' || !record.id.trim()) throw new Error(label + ' has no valid id');
+    validateDate(record.date, label + '.date');
+    if (typeof record.ts !== 'string' || !record.ts.trim()) throw new Error(label + ' has no valid ts');
+    if (typeof record.line !== 'string' || !record.line.trim()) throw new Error(label + ' has no valid line');
+    if (typeof record.auditor !== 'string' || !record.auditor.trim()) throw new Error(label + ' has no valid auditor');
+    if (typeof record.type !== 'string' || !record.type.trim()) throw new Error(label + ' has no valid type');
+    if (!Array.isArray(record.scores) || record.scores.length !== 73 ||
+        record.scores.some(score => score !== 0 && score !== 1)) {
+      throw new Error(label + '.scores must contain exactly 73 binary scores');
+    }
+    if (!isObject(record.notes)) throw new Error(label + '.notes must be an object');
+    if (!isObject(record.photos)) throw new Error(label + '.photos must be an object');
+    if (!isObject(record.k)) throw new Error(label + '.k must be an object');
+    if (record.acts != null && !isObject(record.acts)) throw new Error(label + '.acts must be an object');
+  }
+
+  function createDataReader(options) {
+    options = options || {};
+    const fetchJson = options.fetch || root.fetch.bind(root);
+    const manifestPath = options.manifestPath || 'data/manifest.json';
+    const lineConfigPath = options.lineConfigPath || 'data/line.json';
+    let snapshotPromise = null;
+
+    async function readJson(path) {
+      const response = await fetchJson(path, { cache: 'no-store' });
+      if (!response || !response.ok) {
+        const status = response && response.status ? ' (HTTP ' + response.status + ')' : '';
+        throw new Error('Unable to load ' + path + status);
+      }
+      try {
+        return await response.json();
+      } catch (error) {
+        throw new Error('Invalid JSON in ' + path + ': ' + error.message);
+      }
+    }
+
+    async function loadSnapshot() {
+      const manifest = await readJson(manifestPath);
+      if (!isObject(manifest) || !Array.isArray(manifest.files) || !manifest.files.length) {
+        throw new Error(manifestPath + ' must contain a non-empty files array');
+      }
+
+      const files = manifest.files;
+      if (files.some(file => typeof file !== 'string' || !FILE_PATTERN.test(file)) ||
+          new Set(files).size !== files.length) {
+        throw new Error(manifestPath + ' contains an invalid or duplicate filename');
+      }
+
+      const recordsById = new Map();
+      const firstSourceById = new Map();
+
+      for (const file of files) {
+        const rows = await readJson('data/' + file);
+        if (!Array.isArray(rows)) throw new Error('data/' + file + ' must contain a JSON array');
+
+        rows.forEach((record, index) => {
+          validateRecord(record, file, index);
+          if (record.type !== 'Self') return;
+          const previous = recordsById.get(record.id);
+          if (previous) {
+            if (stableStringify(previous) !== stableStringify(record)) {
+              throw new Error('Conflicting duplicate audit id in ' + firstSourceById.get(record.id) + ' and ' + file);
+            }
+            return;
+          }
+          recordsById.set(record.id, record);
+          firstSourceById.set(record.id, file);
+        });
+      }
+
+      return {
+        records: [...recordsById.values()],
+        sourceFiles: files.slice()
+      };
+    }
+
+    function load() {
+      if (!snapshotPromise) {
+        snapshotPromise = loadSnapshot().catch(error => {
+          snapshotPromise = null;
+          throw error;
+        });
+      }
+      return snapshotPromise.then(snapshot => ({
+        records: clone(snapshot.records),
+        sourceFiles: snapshot.sourceFiles.slice()
+      }));
+    }
+
+    async function getAudits(from, to) {
+      if (from != null) validateDate(from, 'from');
+      if (to != null) validateDate(to, 'to');
+      if (from != null && to != null && from > to) throw new Error('from must not be after to');
+      const { records } = await load();
+      return records.filter(record =>
+        (from == null || record.date >= from) &&
+        (to == null || record.date <= to)
+      );
+    }
+
+    async function getKPI(from, to) {
+      const records = await getAudits(from, to);
+      return records.map(record => ({
+        date: record.date,
+        line: record.line,
+        ts: record.ts,
+        eff: record.k.effA,
+        h1: record.k.h1,
+        ms: record.k.ms,
+        hc: record.k.hc
+      }));
+    }
+
+    async function getConfig() {
+      const [{ records }, lineModels] = await Promise.all([load(), readJson(lineConfigPath)]);
+      if (!Array.isArray(lineModels)) {
+        throw new Error(lineConfigPath + ' must contain a JSON array');
+      }
+      const seenLines = new Set();
+      const lines = lineModels.map((model, index) => {
+        const label = lineConfigPath + ' record ' + (index + 1);
+        if (!isObject(model)) throw new Error(label + ' must be a JSON object');
+        const bu = typeof model.bu === 'string' ? model.bu.trim().toUpperCase() : '';
+        const line = typeof model.line === 'string' ? model.line.trim() : '';
+        const leader = model.leader == null ? '' : model.leader;
+        if (!bu) throw new Error(label + ' has no valid bu');
+        if (!line) throw new Error(label + ' has no valid line');
+        if (typeof leader !== 'string') throw new Error(label + '.leader must be a string');
+        if (typeof model.active !== 'boolean') throw new Error(label + '.active must be a boolean');
+        const key = bu + ' ' + line.replace(/\s+/g, ' ').toUpperCase();
+        if (seenLines.has(key)) throw new Error(lineConfigPath + ' contains duplicate lines');
+        seenLines.add(key);
+        return {
+          name: bu + ' ' + line,
+          bu,
+          line,
+          leader,
+          h1: model.h1 ?? '',
+          active: model.active
+        };
+      });
+      const latestDate = records.reduce((latest, record) =>
+        record.date > latest ? record.date : latest, '');
+      return {
+        lines,
+        auditors: [],
+        bus: [...new Set(lines.map(line => line.bu).filter(Boolean))],
+        ext: [],
+        latestDate
+      };
+    }
+
+    async function getActions(date) {
+      validateDate(date, 'date');
+      const records = await getAudits(date, date);
+      const latestByKey = new Map();
+      records.forEach(record => {
+        Object.entries(record.acts || {}).forEach(([topic, action]) => {
+          const key = [date, record.line, topic].join('|');
+          const previous = latestByKey.get(key);
+          if (!previous || record.ts > previous.ts) {
+            latestByKey.set(key, {
+              ...action,
+              key,
+              ext: record.ext || '',
+              ts: record.ts
+            });
+          }
+        });
+      });
+      return [...latestByKey.values()].map(({ ts, ...action }) => action);
+    }
+
+    return Object.freeze({ load, getAudits, getKPI, getConfig, getActions });
+  }
+
+  const api = Object.freeze({ createDataReader });
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.NiseDataReader = api;
+})(typeof globalThis === 'undefined' ? this : globalThis);

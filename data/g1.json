@@ -3561,7 +3561,7 @@
       0
     ],
     "line": "NYG4 Line 05",
-    "auditor": "สมพร จันทร์งาม",
+    "auditor": "Somporn Junngarm",
     "k": {
       "qA": "",
       "effT": "",
@@ -4217,7 +4217,7 @@
       1
     ],
     "line": "NYG4 Line 17",
-    "auditor": "สมพร จันทร์งาม",
+    "auditor": "Somporn Junngarm",
     "k": {
       "qA": "",
       "effT": "",
@@ -4966,7 +4966,7 @@
       0
     ],
     "line": "NYG4 Line 05",
-    "auditor": "Somporn Channgam",
+    "auditor": "Somporn Junngarm",
     "k": {
       "effT": "",
       "qA": "",
@@ -5224,7 +5224,7 @@
       0
     ],
     "line": "NYG4 Line 17",
-    "auditor": "Somporn Channgam",
+    "auditor": "Somporn Junngarm",
     "k": {
       "qA": "",
       "effT": 0.62,
@@ -5458,7 +5458,7 @@
       1
     ],
     "line": "NYG3 Line 28",
-    "auditor": "เบน,น้ำ,นัท",
+    "auditor": "เบน",
     "k": {
       "qA": "89",
       "effT": "95",
@@ -5565,7 +5565,7 @@
       1
     ],
     "line": "NYG3 Line 08",
-    "auditor": "ต่าย พี่เล่ มาค",
+    "auditor": "ต่าย",
     "k": {
       "qA": "96",
       "effT": "73",
@@ -5670,7 +5670,7 @@
       1
     ],
     "line": "NYG3 Line 04",
-    "auditor": "JING&JANIE",
+    "auditor": "JING",
     "k": {
       "qA": "89",
       "effT": "77",
@@ -5886,7 +5886,7 @@
       1
     ],
     "line": "NYG3 Line 20",
-    "auditor": "Aew,Golf",
+    "auditor": "Aew",
     "k": {
       "effT": "68",
       "qA": "97",
@@ -5994,7 +5994,7 @@
       1
     ],
     "line": "NYG3 Line 05",
-    "auditor": "JING&JANIE, J&N, JING&NANNY",
+    "auditor": "JING",
     "k": {
       "qA": "95",
       "effT": "83",
@@ -6098,7 +6098,7 @@
       1
     ],
     "line": "NYG3 Line 26",
-    "auditor": "Aew,Golf",
+    "auditor": "Aew",
     "k": {
       "qA": "98",
       "effT": "83",
@@ -6206,7 +6206,7 @@
       1
     ],
     "line": "NYG3 Line 20",
-    "auditor": "Aew,Golf",
+    "auditor": "Aew",
     "k": {
       "effT": "69",
       "qA": "98",
@@ -6322,7 +6322,7 @@
       0
     ],
     "line": "NYG3 Line 04",
-    "auditor": "Aew,jing,golf, P’Jing/Jane",
+    "auditor": "Aew",
     "k": {
       "effT": "76",
       "qA": "92",
@@ -6521,7 +6521,7 @@
       1
     ],
     "line": "NYG3 Line 08",
-    "auditor": "แทน, ต่าย พี่เล่ มาค",
+    "auditor": "แทน",
     "k": {
       "qA": "95",
       "effT": "73",
@@ -6626,7 +6626,7 @@
       1
     ],
     "line": "NYG3 Line 12",
-    "auditor": "แทน, ต่าย พี่เล่ มาค, Aew,jing,golf",
+    "auditor": "แทน",
     "k": {
       "qA": "94",
       "effT": "80",
@@ -6752,7 +6752,7 @@
       1
     ],
     "line": "NYG3 Line 05",
-    "auditor": "พี่อิ๋ว,พี่จิ๊ง,พี่กอล์ฟ,น้องเจน, พี่อิ๋ว,น้องเเนนนี่, Aew,Golf",
+    "auditor": "พี่อิ๋ว",
     "k": {
       "effT": "83",
       "qA": "95",
@@ -6870,7 +6870,7 @@
       1
     ],
     "line": "NYG3 Line 28",
-    "auditor": "เบน,น้ำ,นัท",
+    "auditor": "เบน",
     "k": {
       "effT": "95",
       "qA": "89",
@@ -7005,7 +7005,7 @@
       1
     ],
     "line": "NYG3 Line 26",
-    "auditor": "Aew,Golf, Aew, Aew,jing,golf",
+    "auditor": "Aew",
     "k": {
       "effT": "92",
       "qA": "95",
@@ -7135,7 +7135,7 @@
       1
     ],
     "line": "NYG3 Line 20",
-    "auditor": "Aew,jing,golf, Aew",
+    "auditor": "Aew",
     "k": {
       "effT": "68",
       "qA": "97",
@@ -7246,7 +7246,7 @@
       1
     ],
     "line": "NYG3 Line 04",
-    "auditor": "JING&JANIE, Janie / P’Jing, Janie / P’Jing / P’AEW / P’Goft",
+    "auditor": "JING",
     "k": {
       "qA": "91",
       "effT": "78",
@@ -7389,7 +7389,7 @@
       1
     ],
     "line": "NYG3 Line 05",
-    "auditor": "พี่อิ๋ว,น้องเเนนนี่",
+    "auditor": "พี่อิ๋ว",
     "k": {
       "qA": "92",
       "effT": "83",
@@ -7500,7 +7500,7 @@
       1
     ],
     "line": "NYG3 Line 28",
-    "auditor": "เบน,น้ำ,นัท",
+    "auditor": "เบน",
     "k": {
       "qA": "89",
       "effT": "95",
@@ -7620,7 +7620,7 @@
       0
     ],
     "line": "NYG3 Line 08",
-    "auditor": "Mark, ต่าย พี่เล่ มาค, แทน",
+    "auditor": "Mark",
     "k": {
       "effT": "73",
       "qA": "96",
@@ -7852,7 +7852,7 @@
       1
     ],
     "line": "NYG3 Line 12",
-    "auditor": "Aew,jing,golf, แทน, แทน,พี่ต่าย,พี่เล่,พี่มาค",
+    "auditor": "Aew",
     "k": {
       "qA": "97",
       "effT": "80",
@@ -7989,7 +7989,7 @@
       1
     ],
     "line": "NYG3 Line 05",
-    "auditor": "พี่อิ๋ว,น้องเเนนนี่",
+    "auditor": "พี่อิ๋ว",
     "k": {
       "qA": "90",
       "effT": "83",
@@ -8587,7 +8587,7 @@
       0
     ],
     "line": "NYG3 Line 04",
-    "auditor": "Aew,jing,golf, JING&JANIE, JING&NANNY, JING&JANE, Janie / P’Jing",
+    "auditor": "Aew",
     "k": {
       "qA": "91",
       "effT": "77",
@@ -8731,7 +8731,7 @@
       1
     ],
     "line": "NYG3 Line 05",
-    "auditor": "น้องเเนนี่ พี่ก็อฟ พี่อิ๋ว",
+    "auditor": "น้องเเนนี่",
     "k": {
       "effT": "83",
       "qA": "92",
@@ -8839,7 +8839,7 @@
       1
     ],
     "line": "NYG3 Line 28",
-    "auditor": "ต่าย พี่เล่ มาค, ต่าย น้ำ เบน",
+    "auditor": "ต่าย",
     "k": {
       "effT": "95",
       "qA": "86",
@@ -8965,7 +8965,7 @@
       1
     ],
     "line": "NYG3 Line 12",
-    "auditor": "แทน,พี่ต่าย,พี่เล่,พี่มาค, พี่เล่",
+    "auditor": "แทน",
     "k": {
       "qA": "95",
       "effT": "80",
@@ -9081,7 +9081,7 @@
       1
     ],
     "line": "NYG3 Line 05",
-    "auditor": "น้องเเนนนี่  พี่อิ๋ว",
+    "auditor": "น้องเเนนนี่",
     "k": {
       "qA": "94",
       "effT": "50",
@@ -9196,7 +9196,7 @@
       1
     ],
     "line": "NYG3 Line 26",
-    "auditor": "Aew, Aew,Golf",
+    "auditor": "Aew",
     "k": {
       "qA": "98",
       "effT": "100",
@@ -9304,7 +9304,7 @@
       1
     ],
     "line": "NYG3 Line 12",
-    "auditor": "แทน,พี่ต่าย,พี่เล่,พี่มาค",
+    "auditor": "แทน",
     "k": {
       "effT": "80",
       "qA": "96",
@@ -9417,7 +9417,7 @@
       1
     ],
     "line": "NYG3 Line 28",
-    "auditor": "ต่าย น้ำ เบน, ต่าย น้ำ เบน นัท",
+    "auditor": "ต่าย",
     "k": {
       "effT": "95",
       "qA": "85",
@@ -9526,7 +9526,7 @@
       1
     ],
     "line": "NYG3 Line 04",
-    "auditor": "JING&JANE",
+    "auditor": "JING",
     "k": {
       "qA": "94",
       "effT": "80",
@@ -9660,7 +9660,7 @@
       1
     ],
     "line": "NYG3 Line 26",
-    "auditor": "Aew,Golf",
+    "auditor": "Aew",
     "k": {
       "qA": "98",
       "effT": "100",
@@ -9778,7 +9778,7 @@
       1
     ],
     "line": "NYG3 Line 20",
-    "auditor": "Aew,Golf",
+    "auditor": "Aew",
     "k": {
       "effT": "91",
       "qA": "99",
@@ -9898,7 +9898,7 @@
       1
     ],
     "line": "NYG3 Line 12",
-    "auditor": "แทน,พี่ต่าย,พี่เล่,พี่มาค",
+    "auditor": "แทน",
     "k": {
       "effT": "80",
       "qA": "93",
@@ -10015,7 +10015,7 @@
       1
     ],
     "line": "NYG3 Line 05",
-    "auditor": "น้องเเนนนี่  พี่อิ๋ว",
+    "auditor": "น้องเเนนนี่",
     "k": {
       "effT": "59",
       "qA": "93",
@@ -10120,7 +10120,7 @@
       1
     ],
     "line": "NYG3 Line 28",
-    "auditor": "เบน,น้ำ,นัท",
+    "auditor": "เบน",
     "k": {
       "qA": "97",
       "effT": "95",
@@ -10229,7 +10229,7 @@
       1
     ],
     "line": "NYG3 Line 26",
-    "auditor": "Aew,Golf",
+    "auditor": "Aew",
     "k": {
       "effT": "104",
       "qA": "97",
@@ -10356,7 +10356,7 @@
       1
     ],
     "line": "NYG3 Line 12",
-    "auditor": "Mark, แทน,พี่ต่าย,พี่เล่,พี่มาค",
+    "auditor": "Mark",
     "k": {
       "qA": "95",
       "effT": "80",
@@ -10465,7 +10465,7 @@
       1
     ],
     "line": "NYG3 Line 05",
-    "auditor": "Janie, น้องเเนนนี่  พี่อิ๋ว",
+    "auditor": "Janie",
     "k": {
       "qA": "96",
       "effT": "67",
@@ -10595,7 +10595,7 @@
       1
     ],
     "line": "NYG3 Line 28",
-    "auditor": "เบน,น้ำ,นัท",
+    "auditor": "เบน",
     "k": {
       "qA": "98",
       "effT": "95",
@@ -10707,7 +10707,7 @@
       1
     ],
     "line": "NYG3 Line 08",
-    "auditor": "แทน,พี่ต่าย,พี่เล่,พี่มาค",
+    "auditor": "แทน",
     "k": {
       "effT": "40",
       "qA": "97",
@@ -10814,7 +10814,7 @@
       0
     ],
     "line": "NYG3 Line 05",
-    "auditor": "Janie&nanie",
+    "auditor": "Janie",
     "k": {
       "qA": "93",
       "effT": "81",
@@ -10931,7 +10931,7 @@
       1
     ],
     "line": "NYG3 Line 12",
-    "auditor": "แทน,พี่ต่าย,พี่เล่,พี่มาค",
+    "auditor": "แทน",
     "k": {
       "effT": "80",
       "qA": "95",
@@ -11042,7 +11042,7 @@
       1
     ],
     "line": "NYG3 Line 26",
-    "auditor": "Aew,Golf",
+    "auditor": "Aew",
     "k": {
       "effT": "105",
       "qA": "98",
@@ -11147,7 +11147,7 @@
       1
     ],
     "line": "NYG3 Line 28",
-    "auditor": "เบน,น้ำ,นัท, เบน,น้ำ,นัท,ต่าย",
+    "auditor": "เบน",
     "k": {
       "effT": "95",
       "qA": "98",
@@ -11259,7 +11259,7 @@
       1
     ],
     "line": "NYG3 Line 12",
-    "auditor": "ต่าย น้ำ เบน นัท, ต่าย. แทน พี่เล่ มาร์ค",
+    "auditor": "ต่าย",
     "k": {
       "effT": "80",
       "qA": "85",
@@ -11360,7 +11360,7 @@
       1
     ],
     "line": "NYG3 Line 08",
-    "auditor": "ต่าย. แทน พี่เล่ มาร์ค",
+    "auditor": "ต่าย",
     "k": {
       "qA": "96",
       "effT": "55",
@@ -11461,7 +11461,7 @@
       1
     ],
     "line": "NYG3 Line 28",
-    "auditor": "พี่เล่,มาร์ค,ต่าย, แทน,พี่ต่าย,พี่เล่,พี่มาค, พี่เบน พี่น้ำ",
+    "auditor": "พี่เล่",
     "k": {
       "qA": "97",
       "effT": "95",
@@ -11566,7 +11566,7 @@
       1
     ],
     "line": "NYG3 Line 04",
-    "auditor": "Janie / Nanie, JING&JANIE",
+    "auditor": "Janie",
     "k": {
       "effT": "78",
       "qA": "93",
@@ -11681,7 +11681,7 @@
       1
     ],
     "line": "NYG3 Line 26",
-    "auditor": "Aew,Golf, Golf,P' NI,\n,\nGolf,\nP 'NI,Jib,, Golf,Jib,",
+    "auditor": "Aew",
     "k": {
       "qA": "98",
       "effT": "102",
@@ -11817,7 +11817,7 @@
       1
     ],
     "line": "NYG3 Line 05",
-    "auditor": "Janie / Nanie, Janie / Nanie /FA, น้องเเนนนี่  พี่อิ๋ว",
+    "auditor": "Janie",
     "k": {
       "effT": "91",
       "qA": "97",
@@ -11932,7 +11932,7 @@
       1
     ],
     "line": "NYG3 Line 20",
-    "auditor": "Golf,Jib,, Golf,Mai",
+    "auditor": "Golf",
     "k": {
       "qA": "99",
       "effT": "102",
@@ -12062,7 +12062,7 @@
       1
     ],
     "line": "NYG3 Line 26",
-    "auditor": "Golf,Mai",
+    "auditor": "Golf",
     "k": {
       "qA": "98",
       "effT": "100",
@@ -12204,7 +12204,7 @@
       1
     ],
     "line": "NYG3 Line 05",
-    "auditor": "Golf,Mai, น้องเเนนนี่  พี่อิ๋ว, น้องเเนนนี่  พี่อิ๋ว พี่อุ๊, น้องเเนนนี่  พี่อิ๋ว พี่อุ๊ พี่ฟา",
+    "auditor": "Golf",
     "k": {
       "effT": "102",
       "qA": "98",
@@ -12313,7 +12313,7 @@
       1
     ],
     "line": "NYG3 Line 12",
-    "auditor": "พี่เบน พี่น้ำ",
+    "auditor": "พี่เบน",
     "k": {
       "qA": "97",
       "effT": "80",
@@ -12421,7 +12421,7 @@
       1
     ],
     "line": "NYG3 Line 28",
-    "auditor": "พี่เบน พี่น้ำ, เบน,ต่าย,น้ำ,นะ, เบน,ต่าย,น้ำ,นัท",
+    "auditor": "พี่เบน",
     "k": {
       "effT": "95",
       "qA": "98",
@@ -12526,7 +12526,7 @@
       1
     ],
     "line": "NYG3 Line 08",
-    "auditor": "เบน,ต่าย,น้ำ,นัท, แทนคุณ พี่ต่าย พี่เล่",
+    "auditor": "เบน",
     "k": {
       "qA": "96",
       "effT": "60",
@@ -12631,7 +12631,7 @@
       1
     ],
     "line": "NYG3 Line 26",
-    "auditor": "IE:Aiw,Golf,Nanny  QA:Au,Poo SM: Est, IE:Aiw,Golf,Nanny  QA:Au,Poo,jip SM: Est, IE:Aiw,Golf,Nanny  QA:Au,Poo,jip SM: Est Csa:Nee zai, IE:Aiw,Golf,Nanny  QA:Au,Poo,jip SM: Est Csa:Nee zai :P,ni",
+    "auditor": "Aiw",
     "k": {
       "effT": "104",
       "qA": "98",
@@ -12761,7 +12761,7 @@
       1
     ],
     "line": "NYG3 Line 20",
-    "auditor": "IE:Aiw,Golf,Nanny  QA:Au,Poo,jip SM: Est Csa:Nee zai :P,ni",
+    "auditor": "Aiw",
     "k": {
       "qA": "99",
       "effT": "103",
@@ -12891,7 +12891,7 @@
       1
     ],
     "line": "NYG3 Line 05",
-    "auditor": "น้องเเนนนี่  พี่อิ๋ว พี่อุ๊ พี่ฟา, น้องเเนนนี่  พี่อิ๋ว พี่อุ๊ พี่ฟา พี่จิ๊ง",
+    "auditor": "น้องเเนนนี่",
     "k": {
       "qA": "98",
       "effT": "106",
@@ -13019,7 +13019,7 @@
       1
     ],
     "line": "NYG3 Line 04",
-    "auditor": "JING&JANE, JING&fa, JING&JANIE",
+    "auditor": "JING",
     "k": {
       "qA": "85",
       "effT": "55",
@@ -13141,7 +13141,7 @@
       1
     ],
     "line": "NYG3 Line 28",
-    "auditor": "เบน,น้ำ,นัท,ต่าย",
+    "auditor": "เบน",
     "k": {
       "effT": "80",
       "qA": "98",
@@ -13249,7 +13249,7 @@
       1
     ],
     "line": "NYG3 Line 12",
-    "auditor": "แทนคุณ พี่ต่าย พี่เล่",
+    "auditor": "แทนคุณ",
     "k": {
       "effT": "80",
       "qA": "97",
@@ -13358,7 +13358,7 @@
       1
     ],
     "line": "NYG3 Line 26",
-    "auditor": "IE:Aiw,Golf,Nanny  QA:Au,Poo,jip SM: Est Csa:Nee zai :P,ni, Aiw , Golf , Ni ,Min , Au",
+    "auditor": "Aiw",
     "k": {
       "effT": "101",
       "qA": "97",
@@ -13480,7 +13480,7 @@
       1
     ],
     "line": "NYG3 Line 05",
-    "auditor": "Aew,jing,golf, น้องเเนนนี่  พี่อิ๋ว พี่อุ๊ พี่ฟา พี่จิ๊ง",
+    "auditor": "Aew",
     "k": {
       "effT": "77",
       "qA": "97",

@@ -149,15 +149,17 @@
 
 
 <section class="page" id="p-daily">
-  <div class="bu-bar noprint"><span>BU</span><button type="button" data-bu="NYG1" aria-pressed="false">NYG1</button><button type="button" data-bu="NYG2" aria-pressed="false">NYG2</button><button type="button" data-bu="NYG3" aria-pressed="true">NYG3</button><button type="button" data-bu="NYG4" aria-pressed="false">NYG4</button><button type="button" data-bu="TRM" aria-pressed="false">TRM</button><button type="button" data-bu="EA" aria-pressed="false">EA</button><button type="button" data-bu="*" aria-pressed="false">ทุก BU</button></div><h1>รายงานผลประจำวัน</h1><p class="sub" id="d-sub">—</p>
-  <div class="dr-ctl noprint">
-    <button class="btn sm" id="d-prev" aria-label="วันก่อนหน้า">‹</button>
-    <input type="date" class="inp" id="d-date" style="width:auto">
-    <button class="btn sm" id="d-next" aria-label="วันถัดไป">›</button>
-    <button class="btn" id="d-today">วันนี้</button>
-    <button class="btn pri" id="d-pdf">Export PDF (ผลประจำวัน)</button>
+  <div class="bu-bar noprint"><span>BU</span><button type="button" data-bu="NYG1" aria-pressed="false">NYG1</button><button type="button" data-bu="NYG2" aria-pressed="false">NYG2</button><button type="button" data-bu="NYG3" aria-pressed="true">NYG3</button><button type="button" data-bu="NYG4" aria-pressed="false">NYG4</button><button type="button" data-bu="TRM" aria-pressed="false">TRM</button><button type="button" data-bu="EA" aria-pressed="false">EA</button><button type="button" data-bu="*" aria-pressed="false">ทุก BU</button></div><h1>รายงานผลประจำวัน</h1>
+  <div class="daily-toolbar">
+    <div class="seg dr-tabs noprint" id="d-tabs"><button type="button" data-v="sum" aria-pressed="true">Dairy Summary</button><button type="button" data-v="line" aria-pressed="false">PTP Summary</button></div>
+    <div class="dr-ctl noprint">
+      <button class="btn sm" id="d-prev" aria-label="วันก่อนหน้า">‹</button>
+      <input type="date" class="inp" id="d-date" style="width:auto">
+      <button class="btn sm" id="d-next" aria-label="วันถัดไป">›</button>
+      <button class="btn" id="d-today">วันนี้</button>
+      <button class="btn pri" id="d-pdf" aria-label="Export PDF" title="Export PDF"><svg class="d-pdf-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path><path d="M12 15V3"></path></svg><span class="d-pdf-label">Export PDF</span></button>
+    </div>
   </div>
-  <div class="seg dr-tabs noprint" id="d-tabs"><button type="button" data-v="sum" aria-pressed="true">ตารางสรุป (Daily review)</button><button type="button" data-v="line" aria-pressed="false">รายไลน์ · ใส่ PTP Actual</button></div>
   <div id="d-sum">
     <div class="kpis" id="d-kpis"><div class="empty">กำลังโหลด…</div></div>
     <div class="card">
@@ -172,14 +174,14 @@
 
 
 <section class="page" id="p-line">
-  <div class="bu-bar noprint"><span>BU</span><button type="button" data-bu="NYG1" aria-pressed="false">NYG1</button><button type="button" data-bu="NYG2" aria-pressed="false">NYG2</button><button type="button" data-bu="NYG3" aria-pressed="true">NYG3</button><button type="button" data-bu="NYG4" aria-pressed="false">NYG4</button><button type="button" data-bu="TRM" aria-pressed="false">TRM</button><button type="button" data-bu="EA" aria-pressed="false">EA</button><button type="button" data-bu="*" aria-pressed="false">ทุก BU</button></div><h1>Line Result</h1><p class="sub" id="lr-sub">ผลของไลน์ = ค่าเฉลี่ยของทุก auditor · ถ้ามี Improvement จะแสดง ก่อน → หลัง · Export เป็นรูป PNG 16:9 (วางใน PowerPoint ได้ทันที)</p>
+  <div class="bu-bar noprint"><span>BU</span><button type="button" data-bu="NYG1" aria-pressed="false">NYG1</button><button type="button" data-bu="NYG2" aria-pressed="false">NYG2</button><button type="button" data-bu="NYG3" aria-pressed="true">NYG3</button><button type="button" data-bu="NYG4" aria-pressed="false">NYG4</button><button type="button" data-bu="TRM" aria-pressed="false">TRM</button><button type="button" data-bu="EA" aria-pressed="false">EA</button><button type="button" data-bu="*" aria-pressed="false">ทุก BU</button></div><h1>Line Result</h1>
   <div class="dr-ctl noprint">
     <button class="btn sm" id="lr-prev" aria-label="วันก่อนหน้า">‹</button>
     <input type="date" class="inp" id="lr-date" style="width:auto">
     <button class="btn sm" id="lr-next" aria-label="วันถัดไป">›</button>
     <button class="btn" id="lr-today">วันนี้</button>
     <select class="inp" id="lr-line" style="width:auto"></select>
-    <button class="btn pri" id="lr-png">Export PNG (สไลด์ 16:9)</button>
+    <button class="btn pri" id="lr-png" aria-label="Export PNG" title="Export PNG"><svg class="lr-png-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path><path d="M12 15V3"></path></svg><span class="lr-png-label">Export PNG</span></button>
   </div>
   <div id="lr-slides"><div class="empty">กำลังโหลด…</div></div>
 </section>
@@ -198,7 +200,7 @@
 </section>
 
 <section class="page" id="p-action">
-  <div class="bu-bar noprint"><span>BU</span><button type="button" data-bu="NYG1" aria-pressed="false">NYG1</button><button type="button" data-bu="NYG2" aria-pressed="false">NYG2</button><button type="button" data-bu="NYG3" aria-pressed="true">NYG3</button><button type="button" data-bu="NYG4" aria-pressed="false">NYG4</button><button type="button" data-bu="TRM" aria-pressed="false">TRM</button><button type="button" data-bu="EA" aria-pressed="false">EA</button><button type="button" data-bu="*" aria-pressed="false">ทุก BU</button></div><h1>Action Plan</h1><p class="sub" id="ap-sub">พุธ 25 พ.ย. 2569 · ประเด็นจากทุก auditor ของแต่ละไลน์ พร้อมรูป Findings · กำหนดการแก้ไข ผู้รับผิดชอบ และกำหนดเสร็จ</p>
+  <div class="bu-bar noprint"><span>BU</span><button type="button" data-bu="NYG1" aria-pressed="false">NYG1</button><button type="button" data-bu="NYG2" aria-pressed="false">NYG2</button><button type="button" data-bu="NYG3" aria-pressed="true">NYG3</button><button type="button" data-bu="NYG4" aria-pressed="false">NYG4</button><button type="button" data-bu="TRM" aria-pressed="false">TRM</button><button type="button" data-bu="EA" aria-pressed="false">EA</button><button type="button" data-bu="*" aria-pressed="false">ทุก BU</button></div><h1>Action Plan</h1>
   <div class="dr-ctl noprint">
     <button class="btn sm" id="ap-prev" aria-label="วันก่อนหน้า">‹</button>
     <input type="date" class="inp" id="ap-date" style="width:auto">
@@ -206,7 +208,7 @@
     <button class="btn" id="ap-today">วันนี้</button>
     <select class="inp" id="ap-line" style="width:auto"><option value="">ทุกไลน์ (BU NYG4)</option><option value="NYG4 Line 05">NYG4 Line 05</option><option value="NYG4 Line 17">NYG4 Line 17</option></select>
     <select class="inp" id="ap-filter" style="width:auto"><option value="">ทุกสถานะ</option><option value="Open">Open</option><option value="In progress">In progress</option><option value="Done">Done</option><option value="photo">เฉพาะที่มีรูป</option></select>
-    <button class="btn pri" id="ap-pdf">Export PDF (Action Plan)</button>
+    <button class="btn pri" id="ap-pdf" aria-label="Export PDF" title="Export PDF"><svg class="ap-pdf-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path><path d="M12 15V3"></path></svg><span class="ap-pdf-label">Export PDF</span></button>
   </div>
   <div id="ap-body"><div class="empty">NYG4 Line 05: ยังไม่มีผลตรวจวันที่ 25/11/2026</div><div class="empty">NYG4 Line 17: ยังไม่มีผลตรวจวันที่ 25/11/2026</div></div>
 </section>

@@ -2081,7 +2081,13 @@ function bindHome(){
   });
   document.querySelector('.tabs').addEventListener('click', () => setMobileMenuOpen(false));
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && mobileMenuToggle.getAttribute('aria-expanded') === 'true') setMobileMenuOpen(false, true);
+    if (e.key !== 'Escape') return;
+    if (mobileMenuToggle.getAttribute('aria-expanded') === 'true') { setMobileMenuOpen(false, true); return; }
+    if (e.defaultPrevented || document.querySelector('.scrim')) return;
+    if (PAGE === 'assess') { e.preventDefault(); $('#as-back').click(); return; }
+    if ($('#h-lines').hidden) return;
+    e.preventDefault();
+    $('#bu-back').click();
   });
   window.addEventListener('resize', () => {
     if (window.innerWidth > 760) setMobileMenuOpen(false);
@@ -2189,6 +2195,15 @@ function lineDays(list){
   const g = new Map(); perAuditor(list).forEach(a => { const k = a.type + '|' + a.line + '|' + a.date; if (!g.has(k)) g.set(k, []); g.get(k).push(a); });
   return [...g.values()].map(avgAudit);
 }
+const LINE_RESULT_BU_ORDER = ['NYG1','NYG2','NYG3','NYG4','EA','TRM'];
+const lineResultBURank = line => {
+  const rank = LINE_RESULT_BU_ORDER.indexOf(buOf(line).toUpperCase());
+  return rank < 0 ? LINE_RESULT_BU_ORDER.length : rank;
+};
+const lineNumber = line => Number(line.match(/\bLine\s+(\d+)/i)?.[1] ?? Number.MAX_SAFE_INTEGER);
+function sortLinesByAudit(lines, submittedLines){
+  return lines.sort((a,b)=>Number(submittedLines.has(b))-Number(submittedLines.has(a)) || lineResultBURank(a)-lineResultBURank(b) || buOf(a).localeCompare(buOf(b),undefined,{numeric:true}) || lineNumber(a)-lineNumber(b) || a.localeCompare(b,undefined,{numeric:true}));
+}
 
 /* latest audit per line for a list */
 function latestBy(list, keyFn){ const m = new Map(); list.forEach(a => { const k = keyFn(a); const p = m.get(k); if (!p || a.ts > p.ts) m.set(k, a); }); return m; }
@@ -2220,7 +2235,6 @@ const phLinks = l => phList(l).map((u, k) => ` <a href="${esc(u)}" target="_blan
 const audLabel = a => buOf(a.line) || '';
 async function renderDaily(){
   const date = $('#d-date').value || reportToday(), type = AUDIT_TYPE; REPORT_DATE = date;
-  $('#d-sub').textContent = dTHF(date) + ' · Self Assessment · ผลของแต่ละ auditor และค่าเฉลี่ยของไลน์';
   ['#d-kpis','#d-table','#d-find'].forEach(s=>$(s).innerHTML = '<div class="empty">กำลังโหลด…</div>');
   $('#d-line').innerHTML = '<div class="empty">กำลังโหลด…</div>';
   let all;
@@ -2231,12 +2245,15 @@ async function renderDaily(){
   Object.assign(DR, { date, lines, groups, byId: new Map(list.map(a=>[a.id,a])) });
   const LA = lines.map(l => groups.get(l).length ? avgAudit(groups.get(l)) : null).filter(Boolean);
   const nRoster = lines.reduce((s,l)=>s+audsOf(l).length,0);
-  const ranked = list.filter(a=>a.pct!=null).sort((a,b)=>b.pct-a.pct), best = ranked[0], worst = ranked[ranked.length-1];
+  const lineExtremes = lines.map(line=>{
+    const scores=groups.get(line).filter(a=>a.pct!=null);
+    return {line,high:scores[0],low:scores[scores.length-1]};
+  }).filter(range=>range.high&&range.low);
   const nFail = list.reduce((s,a)=>s+a.scores.filter(v=>+v===0).length,0);
   $('#d-kpis').innerHTML = `
-    <div class="kpi"><div class="l">ผลไลน์ (เฉลี่ยทุก auditor)</div><div class="v" style="font-size:22px">${LA.length ? LA.map(a=>`${esc(a.line)} <span style="color:${col(a.pct)}">${f1(a.pct)}%</span>`).join('<br>') : '–'}</div><div class="s">ผ่านเป้า ${TARGET}%: ${LA.filter(a=>a.pct>=TARGET).length} / ${LA.length} ไลน์</div></div>
-    <div class="kpi"><div class="l">Auditor ส่งผลแล้ว</div><div class="v">${list.length}<span style="font-size:16px;color:var(--muted)"> / ${nRoster || '–'}</span></div><div class="s">${lines.map(l=>`${esc(l)} ${groups.get(l).length}${audsOf(l).length ? '/' + audsOf(l).length : ''}`).join(' · ')}</div></div>
-    <div class="kpi"><div class="l">Auditor สูงสุด / ต่ำสุด</div><div class="v">${best?f1(best.pct)+'%':'–'}<span style="font-size:16px;color:var(--muted)"> / ${worst?f1(worst.pct)+'%':'–'}</span></div><div class="s">${best?esc(best.auditor)+' · '+esc(worst.auditor):''}</div></div>
+    <div class="kpi"><div class="l">ผลไลน์ (เฉลี่ยทุก auditor)</div><div class="kpi-chart">${LA.length ? LA.map(a=>`<div class="kpi-chart-row" role="img" aria-label="${esc(a.line)} ${f1(a.pct)}%"><div class="kpi-chart-head"><span>${esc(a.line.match(/Line\s+\S+/i)?.[0]||a.line)}</span><b>${f1(a.pct)}%</b></div><div class="kpi-chart-track"><i style="width:${Math.max(0,Math.min(100,a.pct))}%;background:${col(a.pct)}"></i></div></div>`).join('') : '–'}</div><div class="s">ผ่านเป้า ${TARGET}%: ${LA.filter(a=>a.pct>=TARGET).length} / ${LA.length} ไลน์</div></div>
+    <div class="kpi"><div class="l">Auditor ส่งผลแล้ว</div><div class="v">${list.length}<span style="font-size:16px;color:var(--muted)"> / ${nRoster || '–'}</span></div><div class="kpi-lines">${lines.map(l=>{const submitted=groups.get(l).length>0, roster=audsOf(l).length, label=l.match(/Line\s+\S+/i)?.[0]||l;return `<span class="kpi-line${submitted?' is-submitted':''}" title="${esc(l)} · ${groups.get(l).length}/${roster||'–'} auditor ส่งผลแล้ว">${esc(label)}</span>`}).join('')}</div></div>
+    <div class="kpi"><div class="l">คะแนนสูงสุด / ต่ำสุดต่อไลน์</div><div class="kpi-ranges">${lineExtremes.length ? lineExtremes.map(({line,high,low})=>{const label=line.match(/Line\s+\S+/i)?.[0]||line;return `<div class="kpi-range"><b class="kpi-range-line">${esc(label)}</b><div class="kpi-range-item is-high" role="img" aria-label="${esc(line)} คะแนนสูงสุด ${f1(high.pct)}% โดย ${esc(high.auditor)}" title="${esc(high.auditor)} · ${f1(high.pct)}%"><span class="kpi-range-arrow" aria-hidden="true">↑</span><span class="kpi-range-kind">Max</span><span class="kpi-range-track"><i style="width:${Math.max(0,Math.min(100,high.pct))}%"></i></span><b>${f1(high.pct)}%</b></div><div class="kpi-range-item is-low" role="img" aria-label="${esc(line)} คะแนนต่ำสุด ${f1(low.pct)}% โดย ${esc(low.auditor)}" title="${esc(low.auditor)} · ${f1(low.pct)}%"><span class="kpi-range-arrow" aria-hidden="true">↓</span><span class="kpi-range-kind">Min</span><span class="kpi-range-track"><i style="width:${Math.max(0,Math.min(100,low.pct))}%"></i></span><b>${f1(low.pct)}%</b></div></div>`}).join('') : '–'}</div></div>
     <div class="kpi"><div class="l">เกณฑ์ที่ไม่ผ่าน (เฉลี่ยต่อคน)</div><div class="v">${list.length?f1(nFail/list.length):'–'}</div><div class="s">จาก ${ITEMS.length} เกณฑ์ · รวม ${nFail} จุด</div></div>`;
 
   const hc = (v, b) => v==null ? '<td class="n"><span class="cell c-none">–</span></td>' : `<td class="n"><span class="cell ${cls(v)}" ${b?'style="font-weight:700"':''}>${Math.round(v)}%</span></td>`;
@@ -2426,7 +2443,8 @@ async function renderLR(){
   let all, recs = [];
   try { [all, recs] = await Promise.all([audits(date, date), !IMP_ON ? [] : call('getImprove', date).catch(e => { toast('โหลดข้อมูล Improvement ไม่ได้: ' + String(e).replace(/^Error:\s*/, '') + ' (ตรวจว่าได้ Deploy Code.gs เวอร์ชันล่าสุดแล้ว)', { assertive: true }); return []; })]); } catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
   const list = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line)));
-  const lines = (sel.value ? [sel.value] : [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])]);
+  const submittedLines = new Set(list.map(a=>a.line));
+  const lines = sortLinesByAudit(sel.value ? [sel.value] : [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])], submittedLines);
   /* แต่ละไลน์: ถ้ามี Improvement → สไลด์ Before | After ก่อน แล้วตามด้วยสไลด์รายละเอียด */
   const html = lines.map(l => { const g = list.filter(a => a.line === l).sort((a,b)=>(b.pct??-1)-(a.pct??-1)), rec = (recs || []).find(r => r.line === l);
     if (!g.length) return `<div class="empty">${esc(l)}: ยังไม่มี auditor ส่งผลวันที่ ${esc(dmyFull(date))}</div>`;
@@ -2436,7 +2454,21 @@ async function renderLR(){
   const stat = lines.map(l => { const r = (recs || []).find(x => x.line === l); return `<span class="tag" style="${r ? 'background:var(--goodBg);color:var(--good)' : ''}">${esc(l)}: ${r ? `Improvement ✓ บันทึก ${esc(String(r.updated || '').slice(11) || r.updated || '')}` : 'ยังไม่มี Improvement วันนี้'}</span>`; }).join(' ');
   box.innerHTML = (IMP_ON ? `<div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:-6px">${stat}</div>` : '') + html; lrScale();
 }
-function lrScale(){ document.querySelectorAll('.sl-wrap').forEach(w => w.style.setProperty('--k', w.clientWidth / 1280)); }
+function lrScale(){
+  document.querySelectorAll('.sl-wrap').forEach(w => w.style.setProperty('--k', w.clientWidth / 1280));
+  const first = document.querySelector('#p-line.on #lr-slides>.sl-wrap');
+  if (!first) return;
+  const styles = getComputedStyle(first.parentElement);
+  const columns = Number(styles.getPropertyValue('--lr-columns')) || 1;
+  const gap = parseFloat(styles.columnGap) || 0;
+  const availableWidth = (first.parentElement.clientWidth - gap * (columns - 1)) / columns;
+  const availableHeight = Math.max(200, window.innerHeight - first.getBoundingClientRect().top - 16);
+  const scale = Math.min(availableWidth / 1280, availableHeight / 720);
+  document.querySelectorAll('#p-line.on #lr-slides>.sl-wrap').forEach(w => {
+    w.style.width = `${scale * 1280}px`;
+    w.style.setProperty('--k', scale);
+  });
+}
 
 /* ---- Export สไลด์เป็น PNG (2560×1440) · วาด HTML ลง SVG foreignObject แล้วแปลงเป็นรูป ---- */
 const NS_SVG = 'http:' + '/' + '/www.w3.org/2000/svg', NS_XHTML = 'http:' + '/' + '/www.w3.org/1999/xhtml';
@@ -2477,10 +2509,33 @@ async function slidePng(slide, scale = 2){
   const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0, cv.width, cv.height);
   return cv.toDataURL('image/png');
 }
+function previewPNG(){
+  const wraps = [...document.querySelectorAll('#lr-slides>.sl-wrap')].filter(w => w.querySelector('.slide'));
+  if (!wraps.length) { toast('ยังไม่มีสไลด์ให้ Export'); return; }
+  const el = document.createElement('div'); el.className = 'scrim lr-preview-scrim';
+  el.innerHTML = `<div class="modal lr-preview-modal" role="dialog" aria-modal="true" aria-labelledby="lr-preview-title"><div><h3 id="lr-preview-title">Preview Export PNG · ${wraps.length} สไลด์</h3><div class="sub" style="margin:0">ตรวจสอบสไลด์ก่อนยืนยันส่งออก</div></div><div class="lr-preview-list">${wraps.map((w,i)=>`<div class="lr-preview-item"><div class="lr-preview-frame" data-preview-index="${i}"></div><div class="lr-preview-label">${esc(w.dataset.line||`Slide ${i+1}`)}</div></div>`).join('')}</div><div class="lr-preview-actions"><button class="btn" data-a="cancel">ยกเลิก</button><button class="btn pri" data-a="confirm">ยืนยันและ Export PNG</button></div></div>`;
+  document.body.appendChild(el);
+  el.querySelectorAll('.lr-preview-frame').forEach((frame,i)=>{
+    const copy=wraps[i].querySelector('.slide').cloneNode(true);
+    copy.style.transform=`scale(${frame.clientWidth/1280})`;
+    copy.style.transformOrigin='top left';
+    copy.style.position='absolute';
+    frame.appendChild(copy);
+  });
+  const close=()=>{el.remove();document.removeEventListener('keydown',onKey);$('#lr-png').focus();};
+  const onKey=e=>{if(e.key==='Escape')close();};
+  document.addEventListener('keydown',onKey);
+  el.addEventListener('click',e=>{
+    if(e.target===el||e.target.closest('[data-a="cancel"]'))close();
+    else if(e.target.closest('[data-a="confirm"]')){close();exportPNG();}
+  });
+  el.querySelector('[data-a="confirm"]').focus();
+}
 async function exportPNG(){
   const wraps = [...document.querySelectorAll('#lr-slides .sl-wrap')];
   if (!wraps.length) { toast('ยังไม่มีสไลด์ให้ Export'); return; }
-  const btn = $('#lr-png'); btn.disabled = true; btn.textContent = 'กำลังสร้างรูป…';
+  const btn = $('#lr-png'), label = btn.querySelector('.lr-png-label');
+  btn.disabled = true; btn.setAttribute('aria-label','กำลังสร้างรูป…'); btn.title = 'กำลังสร้างรูป…'; label.textContent = 'กำลังสร้างรูป…';
   const out = [];
   try {
     for (const w of wraps) {
@@ -2488,7 +2543,7 @@ async function exportPNG(){
       out.push({ name, url: await slidePng(w.querySelector('.slide')) });
     }
   } catch(e) { toast(String(e), { assertive: true }); }
-  btn.disabled = false; btn.textContent = 'Export PNG (สไลด์ 16:9)';
+  btn.disabled = false; btn.setAttribute('aria-label','Export PNG'); btn.title = 'Export PNG'; label.textContent = 'Export PNG';
   if (!out.length) return;
   out.forEach(o => { try { const a = document.createElement('a'); a.href = o.url; a.download = o.name; document.body.appendChild(a); a.click(); a.remove(); } catch(e) {} });
    
@@ -2505,7 +2560,7 @@ function bindLR(){
   $('#lr-prev').addEventListener('click', () => { let d = addD($('#lr-date').value,-1); if (pd(d).getDay()===0) d = addD(d,-1); $('#lr-date').value = d; renderLR(); });
   $('#lr-next').addEventListener('click', () => { let d = addD($('#lr-date').value,1); if (pd(d).getDay()===0) d = addD(d,1); $('#lr-date').value = d; renderLR(); });
   window.addEventListener('resize', lrScale);
-  $('#lr-png').addEventListener('click', exportPNG);
+  $('#lr-png').addEventListener('click', previewPNG);
 }
 
 /* =================== PAGE : IMPROVEMENT =================== */
@@ -2665,8 +2720,8 @@ async function renderAP(){
    
   list.filter(a => a.ext).forEach(a => Object.entries(a.acts || {}).forEach(([no, x]) => { const k = apKey(date, a.line, no); AP.acts.set(k, {...x, key: k, ext: a.ext}); }));
   list.filter(a => a.ext).forEach(a => TOPICS.forEach(tp => { const k = apKey(date, a.line, tp.no); if (!AP.acts.has(k)) AP.acts.set(k, {key: k, ext: a.ext}); }));
-  const lines = sel.value ? [sel.value] : [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])];
-  $('#ap-sub').textContent = `${dTHF(date)} · ประเด็นจากทุก auditor ของแต่ละไลน์ พร้อมรูป Findings · กำหนดการแก้ไข ผู้รับผิดชอบ และกำหนดเสร็จ`;
+  const submittedLines = new Set(list.map(a=>a.line));
+  const lines = sortLinesByAudit(sel.value ? [sel.value] : [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])], submittedLines);
   const html = lines.map(l => {
     const g = list.filter(a => a.line === l);
     if (!g.length) return `<div class="empty">${esc(l)}: ยังไม่มีผลตรวจวันที่ ${esc(dmyFull(date))}</div>`;
@@ -2690,14 +2745,15 @@ function apItem(date, l, n, x){
   const ro = ' disabled';
   return `<div class="ap-i ro" data-ak="${esc(k)}" data-line="${esc(l)}" data-no="${x.tp.no}" data-issue="${esc(issue)}">
     <div><div class="hd"><span class="cd" style="background:${c.color}">${x.tp.code}</span><span class="nf">${x.n}/${n} คนให้ไม่ผ่าน</span><span>เฉลี่ย -${scN(Math.round(x.lost*100)/100)} คะแนน</span></div>
-      <h4>${esc(x.tp.sub)} · ${esc(x.tp.t)}</h4>${x.crit.map(cr => `<div class="x"><span>${esc(cr.it.t)} <b style="color:var(--bad)">(${cr.n})</b></span></div>`).join('')}
-      ${x.notes.filter(nt => nt.t).map(nt => `<div class="nt"><b>${esc(nt.by)}:</b> ${esc(nt.t)}</div>`).join('')}</div>
+      <h4><button type="button" class="ap-detail-trigger" data-ap-detail aria-haspopup="dialog" aria-label="ดูรายละเอียด ${esc(x.tp.sub)} · ${esc(x.tp.t)}">${esc(x.tp.sub)} · ${esc(x.tp.t)}</button></h4>
+      <template class="ap-detail-template">${x.crit.map(cr => `<div class="ap-detail-item"><span>${esc(cr.it.t)}</span><b>(${cr.n})</b></div>`).join('')}${x.notes.filter(nt => nt.t).map(nt => `<div class="ap-detail-note"><b>${esc(nt.by)}:</b> ${esc(nt.t)}</div>`).join('')}</template>
+    </div>
     <div class="ap-col"><h5>Finding</h5><div class="ap-ph">${x.ph.length ? x.ph.map((p, i) => `<button type="button" data-ph="${esc(p.u)}" data-cap="${esc(x.tp.code + ' · ' + p.by)}" style="background-image:url('${esc(photoSrc(p.u, 400))}')" aria-label="รูป ${i+1}"><span>${esc(p.by)}</span></button>`).join('') : '<span class="none">ไม่มีรูป</span>'}</div></div>
     <div class="ap-col af"><h5>หลังแก้</h5><div class="ap-ph">${afterHTML(a.after, x.tp.code, true)}</div>${a.ext && a.note ? `<div class="nt" style="font-size:12.5px;margin-top:4px">${esc(a.note)}</div>` : ''}</div>
-    <div class="ap-f"><textarea data-f="action" placeholder="แนวทางแก้ไข / Action"${ro}>${esc(a.action || '')}</textarea>
-      <div class="row"><input data-f="owner" placeholder="ผู้รับผิดชอบ" value="${esc(a.owner || '')}"${ro}><input type="date" data-f="due" value="${esc(a.due || '')}" title="กำหนดเสร็จ"${ro}></div>
-      <div class="row"><select data-f="status" data-st="${esc(st)}"${ro}>${['Open','In progress','Done'].map(o => `<option${o===st?' selected':''}>${o}</option>`).join('')}</select></div>
-      <div class="sv">${a.ext ? `แก้ Action ที่ WEB ${esc(a.ext)} · ` : ''}${a.updated ? `อัปเดต ${esc(a.updated)}${a.by ? ' · ' + esc(a.by) : ''}` : ''}</div></div>
+    <div class="ap-f ap-action"><textarea data-f="action" placeholder="แนวทางแก้ไข / Action"${ro}>${esc(a.action || '')}</textarea>
+      <div class="sv">${a.updated ? `อัปเดต ${esc(a.updated)}${a.by ? ' · ' + esc(a.by) : ''}` : ''}</div></div>
+    <div class="ap-f ap-owner"><div class="row"><input data-f="owner" placeholder="ผู้รับผิดชอบ" value="${esc(a.owner || '')}"${ro}><input type="date" data-f="due" value="${esc(a.due || '')}" title="กำหนดเสร็จ"${ro}></div></div>
+    <div class="ap-f ap-status"><div class="row"><select data-f="status" data-st="${esc(st)}"${ro}>${['Open','In progress','Done'].map(o => `<option${o===st?' selected':''}>${o}</option>`).join('')}</select></div></div>
   </div>`;
 }
 /* รูปหลังแก้ (สูงสุด 5 รูป) */
@@ -2722,6 +2778,21 @@ function apZoom(u, cap){
   document.body.appendChild(el);
   el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-a="close"]')) el.remove(); });
 }
+function apDetail(button){
+  const row = button.closest('.ap-i'), template = row && row.querySelector('.ap-detail-template');
+  if (!template) return;
+  const el = document.createElement('div'); el.className = 'scrim ap-detail-scrim';
+  el.innerHTML = `<div class="modal ap-detail-modal" role="dialog" aria-modal="true" aria-labelledby="ap-detail-title">
+    <div class="ap-detail-head"><h3 id="ap-detail-title">${esc(button.textContent.trim())}</h3><button type="button" class="btn sm" data-a="close" aria-label="ปิด">×</button></div>
+    <div class="ap-detail-list"></div></div>`;
+  el.querySelector('.ap-detail-list').appendChild(template.content.cloneNode(true));
+  document.body.appendChild(el);
+  const close = () => { el.remove(); document.removeEventListener('keydown', onKey); if (button.isConnected) button.focus(); };
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-a="close"]')) close(); });
+  document.addEventListener('keydown', onKey);
+  el.querySelector('[data-a="close"]').focus();
+}
 function bindAP(){
   $('#ap-date').value = reportToday();
   ['ap-date','ap-line','ap-filter'].forEach(id => $('#'+id).addEventListener('change', renderAP));
@@ -2729,6 +2800,8 @@ function bindAP(){
   $('#ap-prev').addEventListener('click', () => { let d = addD($('#ap-date').value,-1); if (pd(d).getDay()===0) d = addD(d,-1); $('#ap-date').value = d; renderAP(); });
   $('#ap-next').addEventListener('click', () => { let d = addD($('#ap-date').value,1); if (pd(d).getDay()===0) d = addD(d,1); $('#ap-date').value = d; renderAP(); });
   $('#ap-body').addEventListener('click', e => {
+    const detail = e.target.closest('[data-ap-detail]');
+    if (detail) { apDetail(detail); return; }
     const b = e.target.closest('[data-ph]');
     if (b) apZoom(b.dataset.ph, b.dataset.cap);
   });

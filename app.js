@@ -1843,7 +1843,7 @@ function openAdminModalError(form, message){
 }
 function buildBuBars(){
   if (isVer(CUR_BU) && !isAdmin()) setBU('');
-  [...(IMP_ON ? ['p-improve'] : []),'p-daily','p-line','p-action','p-period'].forEach(id => {
+  [...(IMP_ON ? ['p-improve'] : []),'p-daily','p-line','p-action','p-exec'].forEach(id => {
     const sec = $('#' + id); if (!sec) return; let bar = sec.querySelector(':scope > .bu-bar');
     if (!bar) { bar = document.createElement('div'); bar.className = 'bu-bar noprint'; sec.insertBefore(bar, sec.firstElementChild); }
     if (!bar.dataset.bound) {
@@ -1975,7 +1975,7 @@ function setLang(l){
   ITEMS.forEach((_,i) => setScore(i, S.scores[i]));
   Object.entries(S.notes).forEach(([k,v]) => { const inp = document.querySelector(`[data-note="${k}"]`); if (inp) inp.value = v; });
   S.photos = {}; Object.entries(photos).forEach(([no,d]) => setPhoto(+no, d));
-  applyLang(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP(); if (PAGE === 'period') renderSR();
+  applyLang(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP(); if (PAGE === 'period') renderSR(); if (PAGE === 'exec') renderExec();
 }
 const BU_COL = { NYG1:'#1A4593', NYG2:'#127A86', NYG3:'#9A6A00', NYG4:'#5A3EA0', TRM:'#B5531C', EA:'#2E7D4E', CENTER:'#5B6B82' };
 async function renderBUs(){
@@ -2270,7 +2270,7 @@ async function renderDaily(){
   }
   const chartPageCount = Math.max(1, Math.ceil(LA.length / DAILY_KPI_CHART_PAGE_SIZE));
   dailyKpiChartPage = Math.min(dailyKpiChartPage, chartPageCount - 1);
-  const nRoster = lines.reduce((s,l)=>s+audsOf(l).length,0);
+  const submittedLineCount = lines.reduce((count,line)=>count+(groups.get(line).length>0?1:0),0);
   const lineExtremes = lines.map(line=>{
     const scores=groups.get(line).filter(a=>a.pct!=null);
     return {line,high:scores[0],low:scores[scores.length-1]};
@@ -2304,7 +2304,7 @@ async function renderDaily(){
       const submitted=groups.get(l).length>0, roster=audsOf(l).length, label=l.match(/Line\s+\S+/i)?.[0]||l;
       return `<span class="kpi-line${submitted?' is-submitted':''}" title="${esc(l)} · ${groups.get(l).length}/${roster||'–'} auditor ส่งผลแล้ว">${esc(label)}</span>`;
     }).join('');
-    return `<div class="kpi" id="auditor-results-kpi"><div class="l">Auditor ส่งผลแล้ว</div><div class="v">${list.length}<span style="font-size:16px;color:var(--muted)"> / ${nRoster || '–'}</span></div><div class="kpi-lines">${items}</div>${pager}</div>`;
+    return `<div class="kpi" id="auditor-results-kpi"><div class="l">ไลน์ที่ส่งผลแล้ว</div><div class="v">${submittedLineCount}<span style="font-size:16px;color:var(--muted)"> / ${lines.length || '–'}</span></div><div class="kpi-lines">${items}</div>${pager}</div>`;
   };
   renderDailyAuditorKpiPage = () => {
     const card = $('#auditor-results-kpi');
@@ -3150,23 +3150,46 @@ function srPareto(){
   return srWrap(`${top(ST('pt'))}<div class="sr-full">${t.length ? `<table class="sr-mx sm"><thead><tr><th>#</th><th>${esc(ST('crit'))}</th><th>${esc(ST('cat'))}</th><th>${esc(ST('fails'))}</th><th>${esc(ST('nl'))}</th></tr></thead><tbody>${body}</tbody></table>` : `<div class="empty">${esc(ST('none'))}</div>`}</div>${srFoot()}`, 'Top10');
 }
 /* =================== Executive Summary (Admin · ทุก BU) =================== */
-const EX = { mode: 'week', list: [] };
+const EX = { mode: 'week', list: [], rankPage: 0, rankRows: [], rankPrev: '', s1: '', s2: '', s3: '', s4Template: '', html: '' };
+const EX_RANK_PAGE_SIZE = 15;
 const EXL = {
   th:{t1:'Executive Summary',t2:'คะแนน BU × หมวด และประเด็นหลัก',t3:'แนวโน้มคะแนน NiSE ราย BU',t4:'อันดับ Model line ทุก BU',nise:'คะแนน NiSE เฉลี่ยทั้งบริษัท',passS:'ไลน์ผ่าน',pass:'ไลน์ที่ผ่าน (≥ 90%)',asm:'ผลประเมิน',eff:'Eff vs H1',ms:'Multi-skill',lines:'ไลน์',times:'ครั้ง',vs:'เทียบ {p}',days:'วันที่ประเมิน',top:'Top 5 ประเด็นที่พบมากทั้งบริษัท',fail:'ไม่ผ่าน {n} ครั้ง · {b} BU',bu:'BU',line:'ไลน์',leader:'หัวหน้าไลน์',res:'Result',ok:'ผ่าน',ng:'ไม่ผ่าน',nod:'ไม่มีข้อมูล',foot:'NiSE Assessment · Self Assessment · ผ่าน ≥ 90%',cat:'หมวด',avg:'เฉลี่ย',none:'ยังไม่มีผลประเมินในช่วงนี้'},
   en:{t1:'Executive Summary',t2:'BU × Category score and key issues',t3:'NiSE score trend by BU',t4:'Model line ranking (all BU)',nise:'Company NiSE score',passS:'Lines pass',pass:'Lines passing (≥ 90%)',asm:'Assessments',eff:'Eff vs H1',ms:'Multi-skill',lines:'lines',times:'times',vs:'vs {p}',days:'Days assessed',top:'Top 5 issues company-wide',fail:'Failed {n} times · {b} BU',bu:'BU',line:'Line',leader:'Line leader',res:'Result',ok:'Pass',ng:'Fail',nod:'No data',foot:'NiSE Assessment · Self Assessment · Pass ≥ 90%',cat:'Category',avg:'Average',none:'No assessments in this period'}
 };
-const XT = (k, o) => { let t = EXL[$('#ex-lang').value || 'th'][k] || EXL.th[k]; if (o) Object.keys(o).forEach(x => t = t.split('{'+x+'}').join(o[x])); return t; };
+const exLang = () => LANG === 'en' ? 'en' : 'th';
+const XT = (k, o) => { let t = EXL[exLang()][k] || EXL.th[k]; if (o) Object.keys(o).forEach(x => t = t.split('{'+x+'}').join(o[x])); return t; };
 function exFill(){ EX.list = periods(EX.mode); $('#ex-period').innerHTML = EX.list.slice(0, EX.mode==='week'?26:12).map((p,i)=>`<option value="${i}">${p.label}</option>`).join(''); }
 const exArrow = d => d == null || isNaN(d) ? '<span style="color:#9aa5b5">–</span>' : `<span class="${d>=0?'ex-up':'ex-dn'}">${d>=0?'▲ +':'▼ −'}${f1(Math.abs(d))}</span>`;
+function renderExecRank(){
+  const rows = EX.rankRows, pageCount = Math.max(1, Math.ceil(rows.length / EX_RANK_PAGE_SIZE));
+  EX.rankPage = Math.max(0, Math.min(EX.rankPage, pageCount - 1));
+  const start = EX.rankPage * EX_RANK_PAGE_SIZE;
+  const body = rows.slice(start, start + EX_RANK_PAGE_SIZE).map((x,i) => {
+    const rank = start + i;
+    return `<tr${rank<3?' style="background:#f3faf5"':rank>=rows.length-3&&rows.length>5?' style="background:#fff5f5"':''}><td><b>${rank+1}</b></td><td><span class="ct ex4-rank-badge" style="background:${BU_COL[x.bu]||'#5B6B82'};color:#fff;border-radius:5px;padding:1px 8px;font-size:12px;font-weight:700">${esc(x.bu)}</span></td><td class="l">${esc(lineLab(x.l))}</td><td>${esc(LINFO[x.l]?.leader || '–')}</td><td style="font-weight:700;color:${col(x.a)}">${f1(x.a)}%</td><td>${x.b!=null?exArrow(x.a-x.b):'–'}</td><td>${x.eff!=null?f1(x.eff)+'%':'–'}</td><td>${x.h1!=null?f1(x.h1)+'%':'–'}</td><td>${x.ms?f1(x.ms.pct)+'%':'–'}</td><td><span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(XT(x.a>=TARGET?'ok':'ng'))}</span></td></tr>`;
+  }).join('') || `<tr><td colspan="10">${esc(XT('none'))}</td></tr>`;
+  const range = rows.length ? `แสดง ${start+1}–${Math.min(start+EX_RANK_PAGE_SIZE,rows.length)} จาก ${rows.length} ไลน์` : '';
+  const pager = pageCount > 1 ? `<div class="heat-page-controls">
+    <button type="button" class="btn sm" data-ex-rank-page="-1"${EX.rankPage===0?' disabled':''}>ก่อนหน้า</button>
+    <span class="heat-page-number">หน้า ${EX.rankPage+1} / ${pageCount}</span>
+    <button type="button" class="btn sm" data-ex-rank-page="1"${EX.rankPage===pageCount-1?' disabled':''}>ถัดไป</button>
+  </div>` : '';
+  const content = `<table class="sr-mx sm ex4-rank-table"><thead><tr><th>#</th><th>${esc(XT('bu'))}</th><th>${esc(XT('line'))}</th><th>${esc(XT('leader'))}</th><th>NiSE</th><th>${esc(XT('vs',{p:EX.rankPrev||'–'}))}</th><th>Eff</th><th>H1</th><th>MS</th><th>${esc(XT('res'))}</th></tr></thead><tbody>${body}</tbody></table><nav class="heat-pagination" aria-label="เปลี่ยนหน้าอันดับไลน์"><span>${range}</span>${pager}</nav>`;
+  const container = $('#ex4-rank-container');
+  if (container) container.innerHTML = content;
+  EX.s4 = EX.s4Template.replace('<div class="sr-full" id="ex4-rank-container"></div>', `<div class="sr-full" id="ex4-rank-container">${content}</div>`);
+  EX.html = EX.s1 + EX.s2 + EX.s3 + EX.s4;
+}
 async function renderExec(){
+  EX.rankPage = 0;
   if (!EX.list.length) exFill();
   const idx = +$('#ex-period').value || 0, p = EX.list[idx], prev = EX.list[idx+1], tq = EX.list.slice(idx, idx + (EX.mode==='week'?8:6)).reverse();
   const box = $('#ex-body'); box.innerHTML = '<div class="empty">กำลังโหลด…</div>';
   let all, kp; try { [all, kp] = await Promise.all([audits(tq[0].from, p.to), kpis(tq[0].from, p.to)]); } catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
-  const okA = a => OK_TYPE(a.type) && buOf(a.line) && !isVer(buOf(a.line));
+  const okA = a => OK_TYPE(a.type) && buOf(a.line) && (CUR_BU ? buOf(a.line) === CUR_BU : !isVer(buOf(a.line)));
   const T = lineDays(all.filter(okA)), cur = T.filter(a=>inQ(a,p)), old = prev ? T.filter(a=>inQ(a,prev)) : [];
   const rawP = perAuditor(all.filter(a => okA(a) && inQ(a,p)));
-  const bus = buList().filter(b => !isVer(b)), lines = LINES.filter(l => buOf(l) && !isVer(buOf(l)));
+  const bus = buList().filter(b => CUR_BU ? b === CUR_BU : !isVer(b)), lines = LINES.filter(l => buOf(l) && (CUR_BU ? buOf(l) === CUR_BU : !isVer(buOf(l))));
   const effL = l => { const k = kp.filter(r => r.line === l && inQ(r,p)).map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number); return k.length ? avg(k) : avg(rawP.filter(a=>a.line===l).map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v))); };
   const LS = lines.map(l => { const a = avg(cur.filter(x=>x.line===l).map(x=>x.pct)), b = avg(old.filter(x=>x.line===l).map(x=>x.pct));
     return { l, bu: buOf(l), a, b, n: cur.filter(x=>x.line===l).length, eff: effL(l), h1: h1Of(l, rawP), ms: msA(rawP.filter(x=>x.line===l)) || msOf(kp.filter(r=>r.line===l && inQ(r,p))) }; });
@@ -3177,7 +3200,8 @@ async function renderExec(){
   const A = avg(cur.map(x=>x.pct)), AO = avg(old.map(x=>x.pct)), had = LS.filter(x=>x.a!=null), MS = msA(rawP);
   const E = avg(had.map(x=>x.eff).filter(v=>v!=null)), H1 = avg(had.map(x=>x.h1).filter(v=>v>0));
   $('#ex-sub').textContent = `${p.head} · ${bus.length} BU · ${had.length}/${lines.length} ไลน์มีผลประเมิน · ${rawP.length} ครั้ง`;
-  const top = (k) => `<div class="s-top"><div class="s-brand">${(document.querySelector('.logo .nyg')||{}).src?`<img src="${document.querySelector('.logo .nyg').src}" alt="">`:''}<div><small>${esc(XT(k))}</small><b>NiSE Assessment · All BU</b></div></div><div class="s-meta"><b>${esc(p.head)}</b><span>${had.length}/${lines.length} ${esc(XT('lines'))} · ${rawP.length} ${esc(XT('asm'))}</span></div></div>`;
+  $('#ex-scope').textContent = `· ${CUR_BU || (LANG === 'en' ? 'All BU' : 'ทุก BU')} · ${LANG === 'en' ? 'For executive presentation' : 'สำหรับนำเสนอผู้บริหาร'}`;
+  const top = (k) => `<div class="s-top"><div class="s-brand">${(document.querySelector('.logo .nyg')||{}).src?`<img src="${document.querySelector('.logo .nyg').src}" alt="">`:''}<div><small>${esc(XT(k))}</small><b>NiSE Assessment · ${CUR_BU || (LANG === 'en' ? 'All BU' : 'ทุก BU')}</b></div></div><div class="s-meta"><b>${esc(p.head)}</b><span>${had.length}/${lines.length} ${esc(XT('lines'))} · ${rawP.length} ${esc(XT('asm'))}</span></div></div>`;
   const foot = `<div class="s-foot"><span>${esc(XT('foot'))}</span><span>Nanyang Textile Group</span></div>`;
   const wrap = (h, n) => `<div class="sl-wrap" data-name="${n}"><div class="slide">${h}</div></div>`;
   const pc = v => v == null ? '–' : f1(v) + '%';
@@ -3199,8 +3223,8 @@ async function renderExec(){
   const s2 = wrap(`${top('t2')}<div class="sr-body" style="grid-template-columns:1.35fr 1fr"><div class="sr-box"><table class="sr-mx ex-hm"><thead><tr><th>${esc(XT('bu'))}</th>${CATS.map(c=>`<th>${esc(c.key)}</th>`).join('')}<th>NiSE</th></tr></thead><tbody>
       ${BS.map(x => `<tr><td class="l"><b>${esc(x.b)}</b></td>${CATS.map(c=>`<td>${cell(x.cat[c.key])}</td>`).join('')}<td class="cv" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</td></tr>`).join('')}
       <tr><td class="l"><b>${esc(XT('avg'))}</b></td>${CATS.map(c=>`<td>${cell(avg(cur.map(a=>a.hit[c.key])))}</td>`).join('')}<td class="cv">${pc(A)}</td></tr></tbody></table>
-      <div class="ex-lg">${CATS.map(c=>`<span><i style="background:${CAT_COL[c.key]}"></i>${esc(c.key)} = ${esc(inLang($('#ex-lang').value, () => tCat(c)[0]))}</span>`).join('')}</div></div>
-    <div class="sr-box"><h4>${esc(XT('top'))}</h4><div class="sr-fx">${tf.length ? tf.map((x,i) => { const L = inLang($('#ex-lang').value, () => tTopic(x.tp.no, x.tp.t, x.tp.sub, ITEMS.slice(x.tp.first, x.tp.first + x.tp.n).map(i=>i.t)));
+      <div class="ex-lg">${CATS.map(c=>`<span><i style="background:${CAT_COL[c.key]}"></i>${esc(c.key)} = ${esc(inLang(srLang(), () => tCat(c)[0]))}</span>`).join('')}</div></div>
+    <div class="sr-box"><h4>${esc(XT('top'))}</h4><div class="sr-fx">${tf.length ? tf.map((x,i) => { const L = inLang(srLang(), () => tTopic(x.tp.no, x.tp.t, x.tp.sub, ITEMS.slice(x.tp.first, x.tp.first + x.tp.n).map(i=>i.t)));
         return `<div class="sr-fi"><span class="no" style="background:${['#C62828','#E36C0A','#d49a2a','#1A4593','#5B6B82'][i]}">${i+1}</span><div class="bd"><div class="tt"><b>${x.tp.no}. ${esc(L[0])}</b><span class="ct" style="background:${CAT_COL[x.tp.cat]}">${esc(x.tp.cat)}</span></div><div class="mt">${esc(L[1])} · ${esc(XT('fail',{n:x.n,b:x.b.size}))} (${[...x.b].map(esc).join(', ')})</div></div></div>`; }).join('') : `<div class="empty">${esc(XT('none'))}</div>`}</div></div></div>${foot}`, 'Exec2');
   
   const allV = []; const W3 = 1150, H3 = 450, x0 = 60, y0 = 16, pw = W3 - x0 - 30, ph = H3 - y0 - 44;
@@ -3215,15 +3239,26 @@ async function renderExec(){
   const s3 = wrap(`${top('t3')}<div class="sr-full"><svg xmlns="${NS_SVG}" viewBox="0 0 ${W3} ${H3}" width="${W3}" height="${H3}" style="display:block;margin:0 auto;width:${W3}px;height:${H3}px;max-width:none;overflow:visible">${grid}${xl}${ln}</svg>${xh}
     <div class="ex-lg" style="justify-content:center;font-size:14px;margin-top:14px">${series.map(sr => `<span><i style="background:${sr.c};width:22px"></i><b>${esc(sr.b)}</b> ${sr.v[sr.v.length-1] != null ? f1(sr.v[sr.v.length-1]) + '%' : '–'}</span>`).join('')}</div></div>${foot}`, 'Exec3');
   
-  const rk = LS.filter(x=>x.a!=null).sort((a,b)=>b.a-a.a), shown = rk.length > 14 ? [...rk.slice(0,7), null, ...rk.slice(-6)] : rk;
-  const s4 = wrap(`${top('t4')}<div class="sr-full"><table class="sr-mx sm"><thead><tr><th>#</th><th>${esc(XT('bu'))}</th><th>${esc(XT('line'))} / ${esc(XT('leader'))}</th><th>NiSE</th><th>${esc(XT('vs',{p:prev?prev.short:'–'}))}</th><th>Eff</th><th>H1</th><th>MS</th><th>${esc(XT('res'))}</th></tr></thead><tbody>
-    ${shown.map(x => x == null ? `<tr><td colspan="9" style="color:#9aa5b5">⋯</td></tr>` : `<tr${rk.indexOf(x)<3?' style="background:#f3faf5"':rk.indexOf(x)>=rk.length-3&&rk.length>5?' style="background:#fff5f5"':''}><td><b>${rk.indexOf(x)+1}</b></td><td><span class="ct" style="background:${BU_COL[x.bu]||'#5B6B82'};color:#fff;border-radius:5px;padding:1px 8px;font-size:12px;font-weight:700">${esc(x.bu)}</span></td><td class="l"><b>${esc(lineLab(x.l))}</b><small>${esc(LINFO[x.l]?.leader || '–')}</small></td><td style="font-weight:700;color:${col(x.a)}">${pc(x.a)}</td><td>${x.b!=null?exArrow(x.a-x.b):'–'}</td><td>${pc(x.eff)}</td><td>${pc(x.h1)}</td><td>${x.ms?pc(x.ms.pct):'–'}</td><td><span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(XT(x.a>=TARGET?'ok':'ng'))}</span></td></tr>`).join('')}
-    ${rk.length ? '' : `<tr><td colspan="9">${esc(XT('none'))}</td></tr>`}</tbody></table></div>${foot}`, 'Exec4');
-  EX.html = s1 + s2 + s3 + s4; box.innerHTML = EX.html; lrScale();
+  EX.rankRows = LS.filter(x=>x.a!=null).sort((a,b)=>b.a-a.a);
+  EX.rankPrev = prev ? prev.short : '';
+  EX.s1 = s1;
+  EX.s2 = s2;
+  EX.s3 = s3;
+  EX.s4Template = wrap(`${top('t4')}<div class="sr-full" id="ex4-rank-container"></div>${foot}`, 'Exec4');
+  box.innerHTML = EX.s1 + EX.s2 + EX.s3 + EX.s4Template;
+  renderExecRank();
+  lrScale();
 }
 function bindExec(){
   $('#ex-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; EX.mode = b.dataset.v; $('#ex-mode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); exFill(); renderExec(); });
-  $('#ex-period').addEventListener('change', renderExec); $('#ex-lang').addEventListener('change', renderExec);
+  $('#ex-period').addEventListener('change', renderExec);
+  $('#ex-body').addEventListener('click', e => {
+    const button = e.target.closest('[data-ex-rank-page]');
+    if (!button || button.disabled) return;
+    EX.rankPage += Number(button.dataset.exRankPage);
+    renderExecRank();
+    lrScale();
+  });
   $('#ex-pdf').addEventListener('click', () => { if (EX.html) srPrint(EX.html, true); });
   $('#ex-png').addEventListener('click', async () => { const b = $('#ex-png'); b.disabled = true;
     try { const ss = [...document.querySelectorAll('#ex-body .slide')]; for (let i = 0; i < ss.length; i++) { const url = await slidePng(ss[i]); const a = document.createElement('a'); a.href = url; a.download = `NiSE_Executive_${(EX.list[+$('#ex-period').value||0]||{}).short||''}_${i+1}.png`.replace(/\s+/g,''); document.body.appendChild(a); a.click(); a.remove(); await new Promise(r => setTimeout(r, 400)); } } catch(e) { toast(String(e), { assertive: true }); }
@@ -3313,8 +3348,8 @@ function renderDetail(p, prev, uniq, type){
   renderHeatmap(lineStats, days, cur);
   const lost = ITEMS.map(it=>({it, lost:0, n:0}));
   cur.forEach(a=>a.scores.forEach((v,i)=>{ if (+v===0){ lost[i].lost++; lost[i].n++; } }));
-  const top = lost.filter(x=>x.lost).sort((a,b)=>b.lost-a.lost).slice(0,10), totalLost = lost.reduce((s,x)=>s+x.lost,0);
-  $('#w-pareto').innerHTML = top.length ? paretoSVG(top, totalLost) : '<div class="empty">ไม่มีข้อที่เสียคะแนน</div>';
+  const top = lost.filter(x=>x.lost).sort((a,b)=>b.lost-a.lost).slice(0,10);
+  $('#w-pareto').innerHTML = top.length ? paretoSVG(top) : '<div class="empty">ไม่มีข้อที่เสียคะแนน</div>';
 }
 
 /* =================== charts (SVG) =================== */
@@ -3334,12 +3369,13 @@ function trendSVG(ser){
   ser.forEach((s,i)=>{ if (s.v==null) return; g += `<circle cx="${x(i)}" cy="${y(s.v)}" r="4.5" fill="#fff" stroke="${col(s.v)}" stroke-width="2.5"><title>${dTH(s.d)}: ${f1(s.v)}%</title></circle>`; if (ser.length<=8) g += `<text x="${x(i)}" y="${y(s.v)-10}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202e">${f1(s.v)}</text>`; });
   return `<svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="แนวโน้มคะแนนรายวัน">${g}</svg>`;
 }
-function paretoSVG(top, totalLost){
+function paretoSVG(top){
   const W0 = 1000, H0 = 300, L = 58, R = 58, T = 22, B = 78;
   const plotW = W0-L-R, plotH = H0-T-B, baseY = T+plotH, slotW = plotW/top.length;
-  const barW = Math.min(48, slotW*.58), max = top[0].lost;
+  const barW = Math.min(48, slotW*.58), max = Math.ceil(top[0].lost/10)*10;
+  const totalTopLost = top.reduce((sum,x)=>sum+x.lost,0);
   let grid = '', bars = '', markers = '', line = '', cum = 0;
-  [0,25,50,75,100].forEach(p=>{
+  [0,20,40,60,80,100].forEach(p=>{
     const y = baseY-(p/100)*plotH;
     grid += `<line x1="${L}" x2="${W0-R}" y1="${y}" y2="${y}" stroke="${p===0?'#cfd7e2':'#e8ecf2'}"/>
       <text x="${L-10}" y="${y+4}" text-anchor="end" font-size="11" fill="#7a8698">${Math.round(max*p/100)}</text>
@@ -3348,7 +3384,7 @@ function paretoSVG(top, totalLost){
   top.forEach((x,i)=>{
     cum += x.lost;
     const cx = L+slotW*(i+.5), barH = (x.lost/max)*plotH, y = baseY-barH;
-    const pct = Math.round(cum/totalLost*100), py = baseY-(cum/totalLost)*plotH;
+    const pct = Math.round(cum/totalTopLost*100), py = baseY-(cum/totalTopLost)*plotH;
     const label = x.it.t.length > 12 ? x.it.t.slice(0,11)+'…' : x.it.t;
     bars += `<g><title>ข้อ ${x.it.no} ${esc(x.it.tt)}: ${esc(x.it.t)} · ไม่ผ่าน ${x.n} ครั้ง</title>
       <rect x="${cx-barW/2}" y="${y}" width="${barW}" height="${barH}" rx="5" fill="${i<3?'#1A4593':'#9fb4d9'}"/>
@@ -3362,7 +3398,7 @@ function paretoSVG(top, totalLost){
   return `<svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="กราฟ Pareto แนวตั้ง ข้อที่ไม่ผ่าน">
     ${grid}${bars}<path d="${line}" fill="none" stroke="#d88919" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${markers}</svg>
     <div class="legend"><span><i style="background:#1A4593"></i>จำนวนครั้งที่ไม่ผ่าน</span>
-    <span><i style="height:2px;background:#d88919;vertical-align:middle;border-radius:0"></i>% สะสมจากทั้งหมด (${totalLost} ครั้ง)</span></div>`;
+    <span><i style="height:2px;background:#d88919;vertical-align:middle;border-radius:0"></i>% สะสมจาก Top ${top.length} (${totalTopLost} ครั้ง)</span></div>`;
 }
 
 /* =================== router & init =================== */

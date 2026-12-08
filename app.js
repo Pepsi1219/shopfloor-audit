@@ -1975,7 +1975,7 @@ function setLang(l){
   ITEMS.forEach((_,i) => setScore(i, S.scores[i]));
   Object.entries(S.notes).forEach(([k,v]) => { const inp = document.querySelector(`[data-note="${k}"]`); if (inp) inp.value = v; });
   S.photos = {}; Object.entries(photos).forEach(([no,d]) => setPhoto(+no, d));
-  applyLang(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP();
+  applyLang(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP(); if (PAGE === 'period') renderSR();
 }
 const BU_COL = { NYG1:'#1A4593', NYG2:'#127A86', NYG3:'#9A6A00', NYG4:'#5A3EA0', TRM:'#B5531C', EA:'#2E7D4E', CENTER:'#5B6B82' };
 async function renderBUs(){
@@ -1994,7 +1994,14 @@ function pickBU(b){ if (!lineModelsForBU(b, true).length) { toast('BU นี้�
 async function renderHome(){
   if (!$('#h-bu').hidden) return renderBUs();
   const date = $('#f-date').value || reportToday(), box = $('#lcards');
-  const lines = lineModelsForBU(CUR_BU, true).map(lineModelName);
+  const lines = lineModelsForBU(CUR_BU, true)
+    .slice()
+    .sort((a, b) => {
+      const aNumber = Number((a.line.match(/\d+/) || [])[0]);
+      const bNumber = Number((b.line.match(/\d+/) || [])[0]);
+      return aNumber - bNumber || a.line.localeCompare(b.line);
+    })
+    .map(lineModelName);
   if (!lines.length) { box.innerHTML = '<div class="empty">ยังไม่มี Line ที่เปิด Active ใน BU นี้</div>'; return; }
   let done = new Map();
   try { lineDays((await audits(date, date)).filter(a => inBU(a.line))).forEach(a => done.set(a.line, a)); }
@@ -2214,6 +2221,10 @@ const TH_DF = ['อาทิตย์','จันทร์','อังคาร'
 const dTHF = s => { const d = pd(s); return `${TH_DF[d.getDay()]} ${d.getDate()} ${TH_M[d.getMonth()]} ${d.getFullYear()+543}`; };
 const scN = n => Number.isInteger(n) ? String(n) : f2(n);
 const DR = { tab: 'sum', byId: new Map(), groups: new Map(), lines: [] };
+const DAILY_KPI_CHART_PAGE_SIZE = 5;
+const DAILY_AUDITOR_KPI_PAGE_SIZE = 10;
+let dailyKpiChartPage = 0, dailyKpiChartPageKey = '', renderDailyKpiChartPage = null;
+let dailyAuditorKpiPage = 0, dailyAuditorKpiPageKey = '', renderDailyAuditorKpiPage = null;
 /* หัวข้อที่เสียคะแนนของ audit หนึ่ง: [{tp, sc, lost, fails:[ข้อความเกณฑ์], note, photo}] */
 function lostTopics(a, catKey){
   return TOPICS.filter(tp => !catKey || tp.cat === catKey).map(tp => {
@@ -2241,19 +2252,84 @@ async function renderDaily(){
   try { all = await audits(date, date); } catch(e) { $('#d-table').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
   const list = perAuditor(all.filter(a=>OK_TYPE(a.type) && inBU(a.line)));
   const lines = [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])];
+  const kpiLines = lines.slice().sort((a,b)=>lineNumber(a)-lineNumber(b)||lineResultBURank(a)-lineResultBURank(b)||a.localeCompare(b,undefined,{numeric:true}));
   const groups = new Map(lines.map(l => [l, list.filter(a => a.line === l).sort((a,b)=>(b.pct??-1)-(a.pct??-1))]));
   Object.assign(DR, { date, lines, groups, byId: new Map(list.map(a=>[a.id,a])) });
-  const LA = lines.map(l => groups.get(l).length ? avgAudit(groups.get(l)) : null).filter(Boolean);
+  const auditorPageKey = `${date}|${CUR_BU}`;
+  if (dailyAuditorKpiPageKey !== auditorPageKey) {
+    dailyAuditorKpiPageKey = auditorPageKey;
+    dailyAuditorKpiPage = 0;
+  }
+  const auditorPageCount = Math.max(1, Math.ceil(kpiLines.length / DAILY_AUDITOR_KPI_PAGE_SIZE));
+  dailyAuditorKpiPage = Math.min(dailyAuditorKpiPage, auditorPageCount - 1);
+  const LA = kpiLines.map(l => groups.get(l).length ? avgAudit(groups.get(l)) : null).filter(Boolean);
+  const chartPageKey = `${date}|${CUR_BU}`;
+  if (dailyKpiChartPageKey !== chartPageKey) {
+    dailyKpiChartPageKey = chartPageKey;
+    dailyKpiChartPage = 0;
+  }
+  const chartPageCount = Math.max(1, Math.ceil(LA.length / DAILY_KPI_CHART_PAGE_SIZE));
+  dailyKpiChartPage = Math.min(dailyKpiChartPage, chartPageCount - 1);
   const nRoster = lines.reduce((s,l)=>s+audsOf(l).length,0);
   const lineExtremes = lines.map(line=>{
     const scores=groups.get(line).filter(a=>a.pct!=null);
     return {line,high:scores[0],low:scores[scores.length-1]};
   }).filter(range=>range.high&&range.low);
+  const extremesByLine = new Map(lineExtremes.map(range=>[range.line,range]));
   const nFail = list.reduce((s,a)=>s+a.scores.filter(v=>+v===0).length,0);
+  const lineAverageChart = a => {
+    const label=a.line.match(/Line\s+\S+/i)?.[0]||a.line, extremes=extremesByLine.get(a.line);
+    const hasRange=extremes && extremes.low.pct!==extremes.high.pct;
+    const minPct=extremes?Math.max(0,Math.min(100,extremes.low.pct)):0;
+    const maxPct=extremes?Math.max(0,Math.min(100,extremes.high.pct)):0;
+    const details=extremes ? (hasRange
+      ? ` คะแนนต่ำสุด ${f1(extremes.low.pct)}% โดย ${extremes.low.auditor} คะแนนสูงสุด ${f1(extremes.high.pct)}% โดย ${extremes.high.auditor}`
+      : ` คะแนนสูงสุด ${f1(extremes.high.pct)}% โดย ${extremes.high.auditor}`) : '';
+    const minMarker=hasRange ? `<span class="kpi-range-marker is-low" title="ต่ำสุด · ${esc(extremes.low.auditor)} · ${f1(extremes.low.pct)}%" style="left:${minPct}%"></span>` : '';
+    const maxMarker=extremes ? `<span class="kpi-range-marker is-high" title="สูงสุด · ${esc(extremes.high.auditor)} · ${f1(extremes.high.pct)}%" style="left:${maxPct}%"></span>` : '';
+    return `<div class="kpi-chart-row" role="img" aria-label="${esc(a.line)} คะแนนเฉลี่ย ${f1(a.pct)}%${esc(details)}"><div class="kpi-chart-head"><span>${esc(label)}</span><b>${f1(a.pct)}%</b></div><div class="kpi-chart-track"><i style="width:${Math.max(0,Math.min(100,a.pct))}%;background:${col(a.pct)}"></i>${minMarker}${maxMarker}</div></div>`;
+  };
+  const renderAuditorKpiCard = () => {
+    const start = dailyAuditorKpiPage * DAILY_AUDITOR_KPI_PAGE_SIZE;
+    const pageLines = kpiLines.slice(start, start + DAILY_AUDITOR_KPI_PAGE_SIZE);
+    const pager = auditorPageCount > 1 ? `<nav class="kpi-line-pagination noprint" aria-label="เปลี่ยนหน้ารายชื่อไลน์">
+      <div class="kpi-chart-page-controls">
+        <button type="button" class="btn sm" data-auditor-kpi-page="${dailyAuditorKpiPage - 1}"${dailyAuditorKpiPage === 0 ? ' disabled' : ''}>ก่อนหน้า</button>
+        <span class="kpi-chart-page-number">หน้า ${dailyAuditorKpiPage + 1} / ${auditorPageCount}</span>
+        <button type="button" class="btn sm" data-auditor-kpi-page="${dailyAuditorKpiPage + 1}"${dailyAuditorKpiPage === auditorPageCount - 1 ? ' disabled' : ''}>ถัดไป</button>
+      </div>
+      <span class="kpi-line-page-info">แสดง ${start + 1}–${Math.min(start + DAILY_AUDITOR_KPI_PAGE_SIZE, kpiLines.length)} จาก ${kpiLines.length} ไลน์</span>
+    </nav>` : '<div class="kpi-line-pagination-placeholder noprint" aria-hidden="true"></div>';
+    const items = pageLines.map(l=>{
+      const submitted=groups.get(l).length>0, roster=audsOf(l).length, label=l.match(/Line\s+\S+/i)?.[0]||l;
+      return `<span class="kpi-line${submitted?' is-submitted':''}" title="${esc(l)} · ${groups.get(l).length}/${roster||'–'} auditor ส่งผลแล้ว">${esc(label)}</span>`;
+    }).join('');
+    return `<div class="kpi" id="auditor-results-kpi"><div class="l">Auditor ส่งผลแล้ว</div><div class="v">${list.length}<span style="font-size:16px;color:var(--muted)"> / ${nRoster || '–'}</span></div><div class="kpi-lines">${items}</div>${pager}</div>`;
+  };
+  renderDailyAuditorKpiPage = () => {
+    const card = $('#auditor-results-kpi');
+    if (card) card.outerHTML = renderAuditorKpiCard();
+  };
+  const renderLineAverageCard = () => {
+    const start = dailyKpiChartPage * DAILY_KPI_CHART_PAGE_SIZE;
+    const pageLines = LA.slice(start, start + DAILY_KPI_CHART_PAGE_SIZE);
+    const pager = chartPageCount > 1 ? `<nav class="kpi-chart-pagination noprint" aria-label="เปลี่ยนหน้าไลน์">
+      <span>แสดง ${start + 1}–${Math.min(start + DAILY_KPI_CHART_PAGE_SIZE, LA.length)} จาก ${LA.length} ไลน์</span>
+      <div class="kpi-chart-page-controls">
+        <button type="button" class="btn sm" data-daily-chart-page="${dailyKpiChartPage - 1}"${dailyKpiChartPage === 0 ? ' disabled' : ''}>ก่อนหน้า</button>
+        <span class="kpi-chart-page-number">หน้า ${dailyKpiChartPage + 1} / ${chartPageCount}</span>
+        <button type="button" class="btn sm" data-daily-chart-page="${dailyKpiChartPage + 1}"${dailyKpiChartPage === chartPageCount - 1 ? ' disabled' : ''}>ถัดไป</button>
+      </div>
+    </nav>` : '<div class="kpi-chart-pagination-placeholder noprint" aria-hidden="true"></div>';
+    return `<div class="kpi" id="daily-line-kpi"><div class="l">ผลไลน์ (เฉลี่ยทุก auditor)</div><div class="kpi-chart">${pageLines.length ? pageLines.map(lineAverageChart).join('') : '–'}</div>${pager}</div>`;
+  };
+  renderDailyKpiChartPage = () => {
+    const card = $('#daily-line-kpi');
+    if (card) card.outerHTML = renderLineAverageCard();
+  };
   $('#d-kpis').innerHTML = `
-    <div class="kpi"><div class="l">ผลไลน์ (เฉลี่ยทุก auditor)</div><div class="kpi-chart">${LA.length ? LA.map(a=>`<div class="kpi-chart-row" role="img" aria-label="${esc(a.line)} ${f1(a.pct)}%"><div class="kpi-chart-head"><span>${esc(a.line.match(/Line\s+\S+/i)?.[0]||a.line)}</span><b>${f1(a.pct)}%</b></div><div class="kpi-chart-track"><i style="width:${Math.max(0,Math.min(100,a.pct))}%;background:${col(a.pct)}"></i></div></div>`).join('') : '–'}</div><div class="s">ผ่านเป้า ${TARGET}%: ${LA.filter(a=>a.pct>=TARGET).length} / ${LA.length} ไลน์</div></div>
-    <div class="kpi"><div class="l">Auditor ส่งผลแล้ว</div><div class="v">${list.length}<span style="font-size:16px;color:var(--muted)"> / ${nRoster || '–'}</span></div><div class="kpi-lines">${lines.map(l=>{const submitted=groups.get(l).length>0, roster=audsOf(l).length, label=l.match(/Line\s+\S+/i)?.[0]||l;return `<span class="kpi-line${submitted?' is-submitted':''}" title="${esc(l)} · ${groups.get(l).length}/${roster||'–'} auditor ส่งผลแล้ว">${esc(label)}</span>`}).join('')}</div></div>
-    <div class="kpi"><div class="l">คะแนนสูงสุด / ต่ำสุดต่อไลน์</div><div class="kpi-ranges">${lineExtremes.length ? lineExtremes.map(({line,high,low})=>{const label=line.match(/Line\s+\S+/i)?.[0]||line;return `<div class="kpi-range"><b class="kpi-range-line">${esc(label)}</b><div class="kpi-range-item is-high" role="img" aria-label="${esc(line)} คะแนนสูงสุด ${f1(high.pct)}% โดย ${esc(high.auditor)}" title="${esc(high.auditor)} · ${f1(high.pct)}%"><span class="kpi-range-arrow" aria-hidden="true">↑</span><span class="kpi-range-kind">Max</span><span class="kpi-range-track"><i style="width:${Math.max(0,Math.min(100,high.pct))}%"></i></span><b>${f1(high.pct)}%</b></div><div class="kpi-range-item is-low" role="img" aria-label="${esc(line)} คะแนนต่ำสุด ${f1(low.pct)}% โดย ${esc(low.auditor)}" title="${esc(low.auditor)} · ${f1(low.pct)}%"><span class="kpi-range-arrow" aria-hidden="true">↓</span><span class="kpi-range-kind">Min</span><span class="kpi-range-track"><i style="width:${Math.max(0,Math.min(100,low.pct))}%"></i></span><b>${f1(low.pct)}%</b></div></div>`}).join('') : '–'}</div></div>
+    ${renderAuditorKpiCard()}
+    ${renderLineAverageCard()}
     <div class="kpi"><div class="l">เกณฑ์ที่ไม่ผ่าน (เฉลี่ยต่อคน)</div><div class="v">${list.length?f1(nFail/list.length):'–'}</div><div class="s">จาก ${ITEMS.length} เกณฑ์ · รวม ${nFail} จุด</div></div>`;
 
   const hc = (v, b) => v==null ? '<td class="n"><span class="cell c-none">–</span></td>' : `<td class="n"><span class="cell ${cls(v)}" ${b?'style="font-weight:700"':''}>${Math.round(v)}%</span></td>`;
@@ -2816,6 +2892,18 @@ function bindDaily(){
   $('#d-tabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; DR.tab = b.dataset.v;
     $('#d-tabs').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed', String(x===b))); $('#d-sum').hidden = DR.tab !== 'sum'; $('#d-line').hidden = DR.tab !== 'line'; });
   $('#p-daily').addEventListener('click', e => {
+    const auditorPage = e.target.closest('[data-auditor-kpi-page]');
+    if (auditorPage) {
+      dailyAuditorKpiPage = Number(auditorPage.dataset.auditorKpiPage);
+      if (renderDailyAuditorKpiPage) renderDailyAuditorKpiPage();
+      return;
+    }
+    const chartPage = e.target.closest('[data-daily-chart-page]');
+    if (chartPage) {
+      dailyKpiChartPage = Number(chartPage.dataset.dailyChartPage);
+      if (renderDailyKpiChartPage) renderDailyKpiChartPage();
+      return;
+    }
     const k = e.target.closest('[data-kpil]'); if (k) { const g = DR.groups.get(k.dataset.kpil); if (g && g.length) kpiModal(g); return; }
     const r = e.target.closest('[data-lr]'); if (r) { $('#lr-date').value = DR.date; $('#lr-line').value = r.dataset.lr; go('line'); return; }
     const c = e.target.closest('[data-da]'); if (c) drModal(c.dataset.da, c.dataset.dc || null);
@@ -2871,36 +2959,65 @@ function photoUrl(v){
 }
 const arrow = (d, unit='') => d == null ? '' : `<span class="${d>=0?'up':'down'}">${d>=0?'▲':'▼'}${f1(Math.abs(d))}${unit}</span>`;
 
-/* ---- line picker (Summary) ---- */
-function pickedLines(){ const s = store.get('nise-sum-lines', null); if (!Array.isArray(s) || !s.length) return null; const v = s.filter(l=>BL().includes(l)); return v.length ? v : null; }
-function lpLabel(){ const s = pickedLines(); $('#lp-btn').textContent = 'ไลน์: ' + (!s ? 'ทั้งหมด' : s.length <= 3 ? s.join(', ') : s.length + ' ไลน์') + ' ▾'; }
-function lpOpen(open){
-  const pop = $('#lp-pop'), btn = $('#lp-btn');
-  if (!open) { pop.hidden = true; btn.setAttribute('aria-expanded','false'); return; }
-  const s = pickedLines();
-  pop.innerHTML = `<div class="lp-act"><button type="button" class="btn sm" data-lp="all">ทุกไลน์</button><button type="button" class="btn sm" data-lp="none">ล้าง</button><button type="button" class="btn sm pri" data-lp="ok" style="margin-left:auto">ตกลง</button></div>` +
-    BL().map(l=>`<label><input type="checkbox" value="${esc(l)}" ${!s || s.includes(l) ? 'checked' : ''}>${esc(l)}${LINFO[l]?.leader?` <small style="color:var(--muted)">${esc(LINFO[l].leader)}</small>`:''}</label>`).join('');
-  pop.hidden = false; btn.setAttribute('aria-expanded','true');
-}
-function bindLinePicker(){
-  $('#lp-btn').addEventListener('click', e => { e.stopPropagation(); lpOpen($('#lp-pop').hidden); });
-  $('#lp-pop').addEventListener('click', e => {
-    e.stopPropagation();
-    const a = e.target.closest('[data-lp]')?.dataset.lp; if (!a) return;
-    const boxes = [...$('#lp-pop').querySelectorAll('input')];
-    if (a === 'all') boxes.forEach(b=>b.checked=true);
-    if (a === 'none') boxes.forEach(b=>b.checked=false);
-    if (a === 'ok') {
-      const v = boxes.filter(b=>b.checked).map(b=>b.value);
-      store.set('nise-sum-lines', v.length && v.length < BL().length ? v : null);
-      lpOpen(false); lpLabel(); renderPeriod();
-    }
+const SB_RANK_PAGE_SIZE = 7;
+let sbRankPage = 0;
+function renderSBRank(st){
+  const pageCount = Math.ceil(st.length/SB_RANK_PAGE_SIZE);
+  sbRankPage = Math.min(sbRankPage, Math.max(0, pageCount-1));
+  const start = sbRankPage*SB_RANK_PAGE_SIZE;
+  const rows = st.slice(start, start+SB_RANK_PAGE_SIZE).map((x,i)=>{
+    const lv = level(x.a);
+    const ms = x.ms ? `<b>${f1(x.ms.pct)}%</b><small>${x.ms.ms}/${x.ms.hc} คน · ${x.ms.pct>=MS_TARGET?`<span class="ok-t">✓ ≥ ${MS_TARGET}%</span>`:`<span class="ng-t">✗ &lt; ${MS_TARGET}%</span>`}</small>` : `<b>–</b><small>ไม่มีข้อมูล</small>`;
+    const ef = `<b>${x.eff!=null?f1(x.eff)+'%':'–'}</b><small>${x.h1?`H1 ${f1(x.h1)}% `+(x.eff!=null?arrow(x.eff-x.h1):'–'):'ไม่มี H1'}</small>`;
+    return `<tr><td class="rk">${start+i+1}</td><td><div class="who">${avatar(x.l)}<div><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader||'–')}</small></div></div></td><td class="sc-big">${x.a!=null?f1(x.a):'–'}<small>${x.a!=null&&x.b!=null?arrow(x.a-x.b):x.n?`${x.n} ครั้ง`:'–'}</small></td><td>${lv?`<span class="lvl lvl-${lv}">${lv}</span>`:'<span class="lvl lvl-none">ยังไม่ประเมิน</span>'}</td><td class="rt">${ms}</td><td class="rt">${ef}</td></tr>`;
+  }).join('');
+  const range = st.length ? `แสดง ${start+1}–${Math.min(start+SB_RANK_PAGE_SIZE,st.length)} จาก ${st.length} ไลน์` : 'ไม่มีไลน์';
+  const pager = pageCount > 1 ? `<div class="sb-rank-pages">
+    <button type="button" class="btn sm" data-sb-rank-page="-1" ${sbRankPage===0?'disabled':''}>ก่อนหน้า</button>
+    <span class="sb-rank-page-no">หน้า ${sbRankPage+1} / ${pageCount}</span>
+    <button type="button" class="btn sm" data-sb-rank-page="1" ${sbRankPage===pageCount-1?'disabled':''}>ถัดไป</button>
+  </div>` : '';
+  $('#sb-rank').innerHTML = `<table><thead><tr><th class="n">#</th><th>อันดับไลน์ / หัวหน้าไลน์</th><th class="n">คะแนนเฉลี่ย</th><th>Result</th><th class="rt">Multiskill</th><th class="rt">Eff vs H1</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="sb-rank-footer"><span>${range}</span>${pager}</div>`;
+  $('#sb-rank').querySelectorAll('[data-sb-rank-page]').forEach(button=>{
+    button.addEventListener('click',()=>{
+      sbRankPage += Number(button.dataset.sbRankPage);
+      renderSBRank(st);
+    });
   });
-  document.addEventListener('click', () => { if (!$('#lp-pop').hidden) lpOpen(false); });
-  lpLabel();
+}
+
+function mountPeriodTrendRow(){
+  const dailyCard = $('#w-trend').closest('.card');
+  const weeklyCard = $('#sb-trend').closest('.sb-card');
+  let row = $('#period-trend-row');
+  if (!row) {
+    row = document.createElement('div');
+    row.id = 'period-trend-row';
+    row.className = 'period-trend-row';
+    dailyCard.parentElement.insertBefore(row, dailyCard);
+  }
+  weeklyCard.classList.add('period-week-trend');
+  row.append(dailyCard, weeklyCard);
+}
+
+function mountPeriodSummaryHeatRow(){
+  const summarySlide = $('#sr-slide');
+  const heatCard = $('#w-heat').closest('.card');
+  let row = $('#period-summary-heat-row');
+  if (!row) {
+    row = document.createElement('div');
+    row.id = 'period-summary-heat-row';
+    row.className = 'period-summary-heat-row';
+    summarySlide.parentElement.insertBefore(row, summarySlide);
+  }
+  row.append(summarySlide, heatCard);
 }
 
 async function renderPeriod(){
+  sbRankPage = 0;
+  mountPeriodTrendRow();
+  mountPeriodSummaryHeatRow();
   const idx = +$('#w-period').value || 0, p = W.list[idx], prev = W.list[idx+1];
   const span = W.mode==='week' ? 8 : 6, tq = W.list.slice(idx, idx+span).reverse();
   const type = AUDIT_TYPE, today = reportToday();
@@ -2908,24 +3025,20 @@ async function renderPeriod(){
   ['#sb-rank','#sb-trend','#sb-kpis','#sb-cat','#sb-grade','#w-trend','#w-heat','#w-pareto'].forEach(s=>$(s).innerHTML='<div class="empty">กำลังโหลด…</div>');
   let all, kp;
   try { [all, kp] = await Promise.all([audits(tq[0].from, p.to), kpis(tq[0].from, p.to)]); } catch(e) { $('#sb-rank').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
-  const sel = pickedLines(), keep = x => !sel || sel.includes(x.line);
-  const uniq = lineDays(all).filter(keep);
-  kp = kp.filter(keep);
+  const uniq = lineDays(all);
   const T = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line));
   const cur = T.filter(a=>inQ(a,p)), old = prev ? T.filter(a=>inQ(a,prev)) : [];
   const kCur = kp.filter(r=>inQ(r,p)), kOld = prev ? kp.filter(r=>inQ(r,prev)) : [];
-  const lines = sel ? sel.slice() : [...new Set([...BL(), ...cur.map(a=>a.line).filter(inBU)])];
+  const lines = [...new Set([...BL(), ...cur.map(a=>a.line).filter(inBU)])];
   const effOf = (kr, ar) => { const k = kr.map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number); return k.length ? avg(k) : avg(ar.map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v))); };
   /* H1 / Multi-skill: ค่าที่กรอกในหัวตารางประเมิน (ล่าสุดของไลน์) → ถ้าไม่มีใช้ชีต Lines / LineKPI */
-  const rawP = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && keep(a) && inQ(a,p)));
+  const rawP = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && inQ(a,p)));
   const H1 = avg(lines.map(l=>h1Of(l, rawP)).filter(v=>v>0)), TG = avg(lines.map(l=>LINFO[l]?.target).filter(v=>v>0));
 
   // ---- header
   $('#sb-pill').textContent = W.mode==='week' ? 'Weekly Summary' : 'Monthly Summary';
   $('#sb-bu').textContent = ' : ' + (CUR_BU || 'ทุก BU');
-  $('#sb-sub').textContent = `${CUR_BU?'BU '+CUR_BU+' · ':''}${sel?'เลือก ':''}ไลน์ ${lines.length} ไลน์${sel?' ('+sel.join(', ')+')':''} · ผลประเมิน ${cur.length} ครั้ง · Self Assessment`;
-  $('#sb-wk').textContent = p.head;
-  const n = new Date(); $('#sb-made').textContent = `สร้างเมื่อ ${n.getDate()}/${n.getMonth()+1}/${n.getFullYear()+543}`;
+  $('#sb-sub').textContent = `${CUR_BU?'BU '+CUR_BU+' · ':''}ไลน์ ${lines.length} ไลน์ · ผลประเมิน ${cur.length} ครั้ง · Self Assessment`;
 
   // ---- ranking
   const st = lines.map(l => {
@@ -2933,12 +3046,7 @@ async function renderPeriod(){
     const kr = kCur.filter(r=>r.line===l), eff = effOf(kr, cur.filter(x=>x.line===l));
     return {l, a, b, n:cur.filter(x=>x.line===l).length, ms: msA(rawP.filter(x=>x.line===l)) || msOf(kr), eff, h1: h1Of(l, rawP)};
   }).sort((x,y)=> (y.a ?? -1) - (x.a ?? -1) || x.l.localeCompare(y.l));
-  $('#sb-rank').innerHTML = `<table><thead><tr><th class="n">#</th><th>อันดับไลน์ / หัวหน้าไลน์</th><th class="n">คะแนนเฉลี่ย</th><th>Result</th><th class="rt">Multiskill</th><th class="rt">Eff vs H1</th></tr></thead><tbody>${st.map((x,i)=>{
-    const lv = level(x.a);
-    const ms = x.ms ? `<b>${f1(x.ms.pct)}%</b><small>${x.ms.ms}/${x.ms.hc} คน · ${x.ms.pct>=MS_TARGET?`<span class="ok-t">✓ ≥ ${MS_TARGET}%</span>`:`<span class="ng-t">✗ &lt; ${MS_TARGET}%</span>`}</small>` : `<b>–</b><small>ไม่มีข้อมูล</small>`;
-    const ef = `<b>${x.eff!=null?f1(x.eff)+'%':'–'}</b><small>${x.h1?`H1 ${f1(x.h1)}% `+(x.eff!=null?arrow(x.eff-x.h1):'–'):'ไม่มี H1'}</small>`;
-    return `<tr><td class="rk">${i+1}</td><td><div class="who">${avatar(x.l)}<div><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader||'–')}</small></div></div></td><td class="sc-big">${x.a!=null?f1(x.a):'–'}<small>${x.a!=null&&x.b!=null?arrow(x.a-x.b):x.n?`${x.n} ครั้ง`:'–'}</small></td><td>${lv?`<span class="lvl lvl-${lv}">${lv}</span>`:'<span class="lvl lvl-none">ยังไม่ประเมิน</span>'}</td><td class="rt">${ms}</td><td class="rt">${ef}</td></tr>`;
-  }).join('')}</tbody></table>`;
+  renderSBRank(st);
 
   // ---- KPI tiles
   const A = avg(cur.map(a=>a.pct)), B = avg(old.map(a=>a.pct));
@@ -2960,12 +3068,12 @@ async function renderPeriod(){
 
   // ---- trend (8 weeks / 6 months)
   $('#sb-trend-t').textContent = W.mode==='week' ? `รายสัปดาห์ (${tq.length} สัปดาห์)` : `รายเดือน (${tq.length} เดือน)`;
-  const tser = tq.map(q => { const kq = kp.filter(r=>inQ(r,q)); const m = msA(perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && keep(a) && inQ(a,q)))) || msOf(kq); return {lab:q.short, cur:q===p, nise:avg(T.filter(a=>inQ(a,q)).map(a=>a.pct)), eff:effOf(kq, T.filter(a=>inQ(a,q))), ms:m?m.pct:null}; });
+  const tser = tq.map(q => { const kq = kp.filter(r=>inQ(r,q)); const m = msA(perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && inQ(a,q)))) || msOf(kq); return {lab:q.short, cur:q===p, nise:avg(T.filter(a=>inQ(a,q)).map(a=>a.pct)), eff:effOf(kq, T.filter(a=>inQ(a,q))), ms:m?m.pct:null}; });
   $('#sb-trend').innerHTML = sbTrendSVG(tser, H1, TG);
 
-  W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && keep(a) && inQ(a,prev))) : [], A, E, H1, MS: msA(rawP) || msOf(kCur) };
+  W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && inQ(a,prev))) : [], A, E, H1, MS: msA(rawP) || msOf(kCur) };
   renderSR();
-  renderDetail(p, prev, uniq, type, sel);
+  renderDetail(p, prev, uniq, type);
 }
 
 /* =================== Summary Result (สไลด์นำเสนอ 16:9 · 4 ภาษา) =================== */
@@ -2978,9 +3086,9 @@ const SRL = {
   vi:{wk:'Tổng kết tuần',mo:'Tổng kết tháng',catT:'Kết quả theo mục',wkW:'(cả tuần)',moW:'(cả tháng)',cat:'Mục',score:'Điểm',vs:'So với {p}',fails:'Không đạt',status:'Trạng thái',ok:'Đạt',wt:'Theo dõi',ng:'Không đạt',fixT:'Cần khắc phục trước',times:'Không đạt {n} lần',lines:'{n} chuyền',most:'Nhiều nhất: {l}',note:'Ghi chú: {t}',urge:'Cần ưu tiên',best:'Tốt nhất',meta:'{n} chuyền · {a} lượt đánh giá',noData:'Chưa có kết quả trong kỳ này',none:'Không có tiêu chí không đạt',foot:'Trạng thái: Đạt ≥ 90% · Theo dõi 75–89% · Không đạt < 75% · ▲▼ so với kỳ trước',all:'Tất cả BU',kN:'Điểm NiSE TB',kE:'Eff vs H1',kM:'Đa kỹ năng',people:'người',ovT:'Tổng quan',mxT:'Điểm theo chuyền × mục',line:'Chuyền / Tổ trưởng',res:'Kết quả',pt:'Top 10 tiêu chí không đạt',crit:'Tiêu chí con',nl:'Chuyền'},
   lo:{wk:'ສະຫຼຸບຜົນປະຈຳອາທິດ',mo:'ສະຫຼຸບຜົນປະຈຳເດືອນ',catT:'ຜົນຕາມໝວດ',wkW:'(ທັງອາທິດ)',moW:'(ທັງເດືອນ)',cat:'ໝວດ',score:'ຄະແນນ',vs:'ທຽບ {p}',fails:'ບໍ່ຜ່ານ',status:'ສະຖານະ',ok:'ຜ່ານ',wt:'ເຝົ້າລະວັງ',ng:'ບໍ່ຜ່ານ',fixT:'ຈຸດທີ່ຕ້ອງແກ້ກ່ອນ',times:'ບໍ່ຜ່ານ {n} ຄັ້ງ',lines:'{n} ສາຍ',most:'ພົບຫຼາຍສຸດ: {l}',note:'ໝາຍເຫດ: {t}',urge:'ໝວດທີ່ຕ້ອງເລັ່ງ',best:'ດີທີ່ສຸດ',meta:'{n} ສາຍ · ຜົນປະເມີນ {a} ຄັ້ງ',noData:'ຍັງບໍ່ມີຜົນປະເມີນໃນຊ່ວງນີ້',none:'ບໍ່ມີຂໍ້ທີ່ບໍ່ຜ່ານ',foot:'ສະຖານະ: ຜ່ານ ≥ 90% · ເຝົ້າລະວັງ 75–89% · ບໍ່ຜ່ານ < 75% · ▲▼ ທຽບຊ່ວງກ່ອນ',all:'ທຸກ BU',kN:'ຄະແນນ NiSE ສະເລ່ຍ',kE:'Eff vs H1',kM:'ຫຼາຍທັກສະ',people:'ຄົນ',ovT:'ພາບລວມ',mxT:'ຄະແນນຕາມສາຍ × ໝວດ',line:'ສາຍ / ຫົວໜ້າສາຍ',res:'ຜົນ',pt:'Top 10 ເກນທີ່ບໍ່ຜ່ານ',crit:'ເກນຍ່ອຍ',nl:'ສາຍ'}
 };
-const srLang = () => ($('#sr-lang') && $('#sr-lang').value) || 'th';
+const srLang = () => ['th','en','vi','lo'].includes(LANG) ? LANG : 'th';
 const ST = (k, o) => { let t = (SRL[srLang()] || SRL.th)[k] || SRL.th[k] || k; if (o) Object.keys(o).forEach(x => t = t.split('{'+x+'}').join(o[x])); return t; };
-/* วาดด้วยภาษาที่เลือกในสไลด์ (ชื่อหมวด / หัวข้อ / เกณฑ์ย่อย) โดยไม่เปลี่ยนภาษาของแอป */
+/* Use the app language for the slide, while localizing category and item labels. */
 function inLang(l, fn){ const keep = LANG; LANG = l; try { return fn(); } finally { LANG = keep; } }
 const catLab = c => inLang(srLang(), () => tCat(c)[0]);
 const topicLab = tp => inLang(srLang(), () => tTopic(tp.no, tp.t, tp.sub, ITEMS.slice(tp.first, tp.first + tp.n).map(i => i.t)));
@@ -3129,8 +3237,6 @@ function srPrint(html, executive = false){
   window.addEventListener('afterprint', done); setTimeout(() => window.print(), 300);
 }
 function bindSR(){
-  try { const v = localStorage.getItem('nise-sr-lang'); if (v) $('#sr-lang').value = v; else $('#sr-lang').value = LANG; } catch(e) {}
-  $('#sr-lang').addEventListener('change', () => { try { localStorage.setItem('nise-sr-lang', $('#sr-lang').value); } catch(e) {} renderSR(); });
   $('#sr-png').addEventListener('click', async () => { const s = document.querySelector('#sr-slide .slide'); if (!s) return; const b = $('#sr-png'); b.disabled = true;
     try { const url = await slidePng(s); const a = document.createElement('a'); a.href = url; a.download = `NiSE_SummaryResult_${CUR_BU || 'All'}_${W.sr.p.short.replace(/\W+/g,'')}_${srLang().toUpperCase()}.png`; document.body.appendChild(a); a.click(); a.remove(); } catch(e) { toast(String(e), { assertive: true }); }
     b.disabled = false; });
@@ -3164,19 +3270,47 @@ function sbTrendSVG(ser, H1, TG){
   return `<svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="แนวโน้มคะแนน NiSE, Eff และ Multiskill">${g}</svg>`;
 }
 
-function renderDetail(p, prev, uniq, type, sel){
+const HEAT_PAGE_SIZE = 8;
+let heatPage = 0;
+function renderHeatmap(lineStats, days, cur){
+  if (!cur.length) {
+    $('#w-heat').innerHTML = '<div class="empty">ไม่มีข้อมูลในช่วงนี้</div>';
+    return;
+  }
+  const rows = lineStats.slice().sort((a,b)=>(b.a??-1)-(a.a??-1));
+  const pageCount = Math.ceil(rows.length/HEAT_PAGE_SIZE);
+  heatPage = Math.min(heatPage, Math.max(0,pageCount-1));
+  const start = heatPage*HEAT_PAGE_SIZE;
+  const table = `<table><thead><tr><th>ไลน์</th>${days.map(d=>`<th class="n">${TH_D[pd(d).getDay()]}<br><span style="font-weight:400">${dShort(d)}</span></th>`).join('')}<th class="n">เฉลี่ย</th><th class="n">vs ก่อน</th></tr></thead><tbody>${
+    rows.slice(start,start+HEAT_PAGE_SIZE).map(x=>`<tr><td><b>${esc(x.l)}</b></td>${days.map(d=>{ const a = cur.find(y=>y.line===x.l&&y.date===d); return `<td class="n"><span class="cell ${cls(a?a.pct:null)}" style="min-width:${W.mode==='month'?'38px':'48px'}">${a?Math.round(a.pct):'–'}</span></td>`; }).join('')}<td class="n"><b>${x.a!=null?f1(x.a)+'%':'–'}</b></td><td class="n">${x.a!=null&&x.b!=null?arrow(x.a-x.b):'–'}</td></tr>`).join('')
+  }</tbody></table>`;
+  const range = `แสดง ${start+1}–${Math.min(start+HEAT_PAGE_SIZE,rows.length)} จาก ${rows.length} ไลน์`;
+  const pager = pageCount > 1 ? `<div class="heat-page-controls">
+    <button type="button" class="btn sm" data-heat-page="-1" ${heatPage===0?'disabled':''}>ก่อนหน้า</button>
+    <span class="heat-page-number">หน้า ${heatPage+1} / ${pageCount}</span>
+    <button type="button" class="btn sm" data-heat-page="1" ${heatPage===pageCount-1?'disabled':''}>ถัดไป</button>
+  </div>` : '';
+  $('#w-heat').innerHTML = `${table}<div class="heat-pagination"><span>${range}</span>${pager}</div>`;
+  $('#w-heat').querySelectorAll('[data-heat-page]').forEach(button=>{
+    button.addEventListener('click',()=>{
+      heatPage += Number(button.dataset.heatPage);
+      renderHeatmap(lineStats, days, cur);
+    });
+  });
+}
+
+function renderDetail(p, prev, uniq, type){
+  heatPage = 0;
   const cur = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && inQ(a,p)), old = prev ? uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && inQ(a,prev)) : [];
   const days = []; for (let d=p.from; d<=p.to; d=addD(d,1)) if (pd(d).getDay()!==0) days.push(d);
-  const lines = sel ? sel.slice() : [...new Set([...BL(), ...cur.map(a=>a.line).filter(inBU)])];
+  const lines = [...new Set([...BL(), ...cur.map(a=>a.line).filter(inBU)])];
   const lineStats = lines.map(l=>({l, a:avg(cur.filter(a=>a.line===l).map(a=>a.pct)), b:avg(old.filter(a=>a.line===l).map(a=>a.pct))}));
   const lsel = $('#w-line'), keep = lsel.value;
   lsel.innerHTML = `<option value="">ทุกไลน์ (เฉลี่ย)</option>` + lines.map(l=>`<option ${l===keep?'selected':''}>${esc(l)}</option>`).join('');
   const pick = lsel.value;
   const ser = days.map(d=>({d, v:avg(cur.filter(a=>a.date===d && (!pick || a.line===pick)).map(a=>a.pct))}));
   $('#w-trend').innerHTML = cur.length ? trendSVG(ser) : '<div class="empty">ไม่มีข้อมูลในช่วงนี้</div>';
-  $('#w-heat').innerHTML = cur.length ? `<table><thead><tr><th>ไลน์</th>${days.map(d=>`<th class="n">${TH_D[pd(d).getDay()]}<br><span style="font-weight:400">${dShort(d)}</span></th>`).join('')}<th class="n">เฉลี่ย</th><th class="n">vs ก่อน</th></tr></thead><tbody>${
-    lineStats.slice().sort((a,b)=>(b.a??-1)-(a.a??-1)).map(x=>`<tr><td><b>${esc(x.l)}</b></td>${days.map(d=>{ const a = cur.find(y=>y.line===x.l&&y.date===d); return `<td class="n"><span class="cell ${cls(a?a.pct:null)}" style="min-width:${W.mode==='month'?'38px':'48px'}">${a?Math.round(a.pct):'–'}</span></td>`; }).join('')}<td class="n"><b>${x.a!=null?f1(x.a)+'%':'–'}</b></td><td class="n">${x.a!=null&&x.b!=null?arrow(x.a-x.b):'–'}</td></tr>`).join('')
-  }</tbody></table>` : '<div class="empty">ไม่มีข้อมูลในช่วงนี้</div>';
+  renderHeatmap(lineStats, days, cur);
   const lost = ITEMS.map(it=>({it, lost:0, n:0}));
   cur.forEach(a=>a.scores.forEach((v,i)=>{ if (+v===0){ lost[i].lost++; lost[i].n++; } }));
   const top = lost.filter(x=>x.lost).sort((a,b)=>b.lost-a.lost).slice(0,10), totalLost = lost.reduce((s,x)=>s+x.lost,0);
@@ -3201,18 +3335,34 @@ function trendSVG(ser){
   return `<svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="แนวโน้มคะแนนรายวัน">${g}</svg>`;
 }
 function paretoSVG(top, totalLost){
-  const rowH = 30, W0 = 600, L = 250, R = 110, H0 = top.length*rowH+6, max = top[0].lost;
-  let g = '', cum = 0;
-  top.forEach((x,i)=>{
-    cum += x.lost; const y = i*rowH+4, w = (x.lost/max)*(W0-L-R);
-    const t = x.it.t.length > 30 ? x.it.t.slice(0,29)+'…' : x.it.t;
-    g += `<g><title>ข้อ ${x.it.no} ${esc(x.it.tt)}: ${esc(x.it.t)} · ไม่ผ่าน ${x.n} ครั้ง</title>
-      <text x="0" y="${y+17}" font-size="12" fill="#16202e"><tspan font-weight="600">${x.it.no}</tspan> ${esc(t)}</text>
-      <rect x="${L}" y="${y+5}" width="${Math.max(2,w)}" height="18" rx="4" fill="${i<3?'#1A4593':'#9fb4d9'}"/>
-      <text x="${L+w+6}" y="${y+18}" font-size="11.5" fill="#465467">${x.n}×</text><line x1="${W0-44}" x2="${W0-44}" y1="${y}" y2="${y+rowH}" stroke="#e3e8ef"/>
-      <text x="${W0}" y="${y+18}" font-size="11" text-anchor="end" fill="#7a8698">${Math.round(cum/totalLost*100)}%</text></g>`;
+  const W0 = 1000, H0 = 300, L = 58, R = 58, T = 22, B = 78;
+  const plotW = W0-L-R, plotH = H0-T-B, baseY = T+plotH, slotW = plotW/top.length;
+  const barW = Math.min(48, slotW*.58), max = top[0].lost;
+  let grid = '', bars = '', markers = '', line = '', cum = 0;
+  [0,25,50,75,100].forEach(p=>{
+    const y = baseY-(p/100)*plotH;
+    grid += `<line x1="${L}" x2="${W0-R}" y1="${y}" y2="${y}" stroke="${p===0?'#cfd7e2':'#e8ecf2'}"/>
+      <text x="${L-10}" y="${y+4}" text-anchor="end" font-size="11" fill="#7a8698">${Math.round(max*p/100)}</text>
+      <text x="${W0-R+10}" y="${y+4}" font-size="11" fill="#7a8698">${p}%</text>`;
   });
-  return `<svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="Pareto ข้อที่เสียคะแนน">${g}</svg><div class="legend"><span>ตัวเลขท้ายแถว = % สะสมของจำนวนครั้งที่ไม่ผ่านทั้งหมด (${totalLost} ครั้ง)</span></div>`;
+  top.forEach((x,i)=>{
+    cum += x.lost;
+    const cx = L+slotW*(i+.5), barH = (x.lost/max)*plotH, y = baseY-barH;
+    const pct = Math.round(cum/totalLost*100), py = baseY-(cum/totalLost)*plotH;
+    const label = x.it.t.length > 12 ? x.it.t.slice(0,11)+'…' : x.it.t;
+    bars += `<g><title>ข้อ ${x.it.no} ${esc(x.it.tt)}: ${esc(x.it.t)} · ไม่ผ่าน ${x.n} ครั้ง</title>
+      <rect x="${cx-barW/2}" y="${y}" width="${barW}" height="${barH}" rx="5" fill="${i<3?'#1A4593':'#9fb4d9'}"/>
+      <text x="${cx}" y="${y-7}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#465467">${x.n}</text>
+      <text x="${cx}" y="${baseY+20}" text-anchor="middle" font-size="11" font-weight="600" fill="#16202e">${esc(x.it.no)}</text>
+      <text x="${cx}" y="${baseY+38}" text-anchor="middle" font-size="10.5" fill="#7a8698">${esc(label)}</text></g>`;
+    line += `${i?'L':'M'}${cx} ${py} `;
+    markers += `<g aria-hidden="true"><circle cx="${cx}" cy="${py}" r="3.5" fill="#fff" stroke="#d88919" stroke-width="2"/>
+      <text x="${cx}" y="${Math.max(T+12,py-9)}" text-anchor="middle" font-size="10" fill="#a86a0c">${pct}%</text></g>`;
+  });
+  return `<svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="กราฟ Pareto แนวตั้ง ข้อที่ไม่ผ่าน">
+    ${grid}${bars}<path d="${line}" fill="none" stroke="#d88919" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${markers}</svg>
+    <div class="legend"><span><i style="background:#1A4593"></i>จำนวนครั้งที่ไม่ผ่าน</span>
+    <span><i style="height:2px;background:#d88919;vertical-align:middle;border-radius:0"></i>% สะสมจากทั้งหมด (${totalLost} ครั้ง)</span></div>`;
 }
 
 /* =================== router & init =================== */
@@ -3321,7 +3471,6 @@ async function init(){
     $('#w-mode').addEventListener('click', e=>{ const b = e.target.closest('button'); if (!b) return; W.mode = b.dataset.v; document.querySelectorAll('#w-mode button').forEach(x=>x.setAttribute('aria-pressed', String(x===b))); fillPeriods(); renderPeriod(); });
     $('#w-period').addEventListener('change', renderPeriod);
     $('#w-line').addEventListener('change', renderPeriod);
-    bindLinePicker();
   } catch(e) { showErr(e.message || e); }
   READY = true;
   document.body.classList.remove('is-loading');

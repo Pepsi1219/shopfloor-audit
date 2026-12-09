@@ -1031,6 +1031,36 @@ const ymd = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const currentDate = () => ymd(new Date());
 const pd = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); };
 const addD = (s,n) => { const d = pd(s); d.setDate(d.getDate()+n); return ymd(d); };
+const dateControlText = value => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+  return match ? `${match[3]}/${match[2]}/${Number(match[1])+543}` : '--/--/----';
+};
+function syncDateControl(id){
+  const input = $('#'+id), display = input.closest('[data-date-control]')?.querySelector('[data-date-display]');
+  if (display) display.textContent = dateControlText(input.value);
+}
+function bindDateControls(){
+  document.querySelectorAll('[data-date-control]').forEach(control => {
+    const input = control.querySelector('input[type="date"]');
+    const sync = () => syncDateControl(input.id);
+    input.addEventListener('input', sync);
+    input.addEventListener('change', sync);
+    control.addEventListener('click', e => {
+      const step = e.target.closest('[data-date-step]');
+      if (step && control.contains(step)) {
+        const amount = Number(step.dataset.dateStep);
+        if (!Number.isInteger(amount) || amount === 0) return;
+        input.value = addD(input.value || reportToday(), amount);
+        sync();
+        input.dispatchEvent(new Event('change', {bubbles:true}));
+      } else if (e.target !== input) {
+        if (typeof input.showPicker === 'function') input.showPicker();
+        else { input.focus(); input.click(); }
+      }
+    });
+    sync();
+  });
+}
 const TH_M = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 const TH_D = ['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
 const dTH = s => { const d = pd(s); return `${TH_D[d.getDay()]} ${d.getDate()} ${TH_M[d.getMonth()]} ${d.getFullYear()+543}`; };
@@ -1975,7 +2005,7 @@ function setLang(l){
   ITEMS.forEach((_,i) => setScore(i, S.scores[i]));
   Object.entries(S.notes).forEach(([k,v]) => { const inp = document.querySelector(`[data-note="${k}"]`); if (inp) inp.value = v; });
   S.photos = {}; Object.entries(photos).forEach(([no,d]) => setPhoto(+no, d));
-  applyLang(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP(); if (PAGE === 'period') renderSR(); if (PAGE === 'exec') renderExec();
+  applyLang(); syncPeriodBUFilter(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP(); if (PAGE === 'period') renderSR(); if (PAGE === 'exec') renderExec();
 }
 const BU_COL = { NYG1:'#1A4593', NYG2:'#127A86', NYG3:'#9A6A00', NYG4:'#5A3EA0', TRM:'#B5531C', EA:'#2E7D4E', CENTER:'#5B6B82' };
 async function renderBUs(){
@@ -2250,6 +2280,7 @@ const phLinks = l => phList(l).map((u, k) => ` <a href="${esc(u)}" target="_blan
 const audLabel = a => buOf(a.line) || '';
 async function renderDaily(){
   const date = $('#d-date').value || reportToday(), type = AUDIT_TYPE; REPORT_DATE = date;
+  syncDateControl('d-date');
   ['#d-kpis','#d-table','#d-find'].forEach(s=>$(s).innerHTML = '<div class="empty">กำลังโหลด…</div>');
   ['#d-table-pagination','#d-find-pagination'].forEach(s=>$(s).innerHTML = '');
   $('#d-line').innerHTML = '<div class="empty">กำลังโหลด…</div>';
@@ -2360,14 +2391,14 @@ async function renderDaily(){
       const g = groups.get(l), A = g.length ? avgAudit(g) : null, roster = audsOf(l);
       const lineParts = l.match(/^(.*?)\s+(Line\s+\S+)$/i), displayLine = lineParts ? `${esc(lineParts[1])}<br><span style="font-weight:400">${esc(lineParts[2])}</span>` : esc(l);
       body += A ? `<tr class="lrow"><td><b>${displayLine}</b></td>${CATS.map(c=>hc(A.hit[c.key], 1)).join('')}<td class="n"><span style="font-size:12.5px;color:var(--muted)">${f1(A.procPct)}%</span></td>${hc(A.effHit,1)}${hc(A.qHit,1)}${hc(A.ptpHit,1)}<td>${mbar(A.pct)}</td><td class="n"><span class="lvl lvl-${A.grade}">${A.grade}</span></td></tr>`
-            : `<tr class="lrow"><td><b>${displayLine}</b></td>${CATS.map(()=>hc(null)).join('')}<td class="n">–</td>${hc(null)}${hc(null)}${hc(null)}<td></td><td class="n"><span class="tag">ยังไม่ตรวจ</span></td></tr>`;
+            : `<tr class="lrow"><td><b>${displayLine}</b></td>${CATS.map(()=>hc(null)).join('')}<td class="n">–</td>${hc(null)}${hc(null)}${hc(null)}<td></td><td class="n"></td></tr>`;
       g.forEach(a => {
         const parts = a.auditor.trim().split(/\s+/), displayAuditor = parts.length > 1 ? `${parts[0]} ...` : a.auditor;
         body += `<tr class="arow"><td><button type="button" class="dline" data-da="${esc(a.id)}" title="${esc(a.auditor)}">${esc(displayAuditor)}</button></td>${CATS.map(c=>`<td class="n"><button type="button" class="dcell" data-da="${esc(a.id)}" data-dc="${c.key}" title="${esc(c.name)} · ${scN(a.cats[c.key])} / ${c.max} · กดดูข้อที่ไม่ผ่าน"><span class="cell ${cls(a.hit[c.key])}">${Math.round(a.hit[c.key])}%</span></button></td>`).join('')}<td class="n"><span style="font-size:12.5px;color:var(--muted)">${f1(a.procPct)}%</span></td>${hc(a.effHit)}${hc(a.qHit)}${hc(a.ptpHit)}<td>${a.pct!=null?mbar(a.pct):'–'}${a.pendingKPI?'<span class="tag" style="background:#fff5d1;color:#7a5600">รอ Actual</span>':''}</td><td class="n">${a.grade?`<span class="lvl lvl-${a.grade}">${a.grade}</span>`:''}</td></tr>`;
       });
       roster.filter(r => !g.some(a => a.auditor.trim().toLowerCase() === r.name.toLowerCase())).forEach(r => {
         const parts = r.name.trim().split(/\s+/), displayName = parts.length > 1 ? `${parts[0]} ...` : r.name;
-        body += `<tr class="arow off"><td><span class="dline off" title="${esc(r.name)}">${esc(displayName)}</span></td><td colspan="${CATS.length+5}" style="color:var(--muted);font-size:12.5px">ยังไม่ส่งผล</td><td class="n"><span class="tag">ยังไม่ตรวจ</span></td></tr>`;
+        body += `<tr class="arow off"><td><span class="dline off" title="${esc(r.name)}">${esc(displayName)}</span></td><td colspan="${CATS.length+5}" style="color:var(--muted);font-size:12.5px">ยังไม่ส่งผล</td><td class="n"></td></tr>`;
       });
     });
     $('#d-table').innerHTML = `<table class="dtab">${head}<tbody>${body}</tbody></table>`;
@@ -2550,10 +2581,78 @@ function baSlide(st, date, rec){
     <div class="s-foot"><span>${mi.facil ? 'Shopfloor facilitators: <b>' + esc(mi.facil) + '</b>' : ''}</span><span>Line score = average of all auditors · Total = Eff×15% + Quality×15% + PTP×20% + Process×50%</span></div>
   </div></div>`;
 }
+const linePickerConfig = prefix => ({ picker:`${prefix}-line-picker`, select:`${prefix}-line`, trigger:`${prefix}-line-trigger`, label:`${prefix}-line-label`, menu:`${prefix}-line-menu` });
+const LR_LINE_PICKER = linePickerConfig('lr'), AP_LINE_PICKER = linePickerConfig('ap');
+function syncLinePicker(config){
+  const select = $('#'+config.select), label = $('#'+config.label), menu = $('#'+config.menu);
+  label.textContent = select.selectedOptions[0]?.textContent || 'ทุกไลน์';
+  menu.innerHTML = [...select.options].map(option =>
+    `<div class="line-filter-option" role="option" data-line-picker-option="${esc(option.value)}" aria-selected="${option.selected}" tabindex="${option.selected?'0':'-1'}">${esc(option.textContent)}</div>`
+  ).join('');
+}
+function setLinePickerOpen(config, open, focusSelected = false){
+  const trigger = $('#'+config.trigger), menu = $('#'+config.menu);
+  trigger.setAttribute('aria-expanded', String(open));
+  menu.hidden = !open;
+  if (open && focusSelected) (menu.querySelector('[aria-selected="true"]') || menu.firstElementChild)?.focus();
+}
+function chooseLinePickerOption(config, option){
+  const select = $('#'+config.select), value = option.getAttribute('data-line-picker-option');
+  if (value === null) return;
+  select.value = value;
+  syncLinePicker(config);
+  setLinePickerOpen(config, false);
+  $('#'+config.trigger).focus();
+  select.dispatchEvent(new Event('change', {bubbles:true}));
+}
+function bindLinePicker(config){
+  const picker = $('#'+config.picker), trigger = $('#'+config.trigger), menu = $('#'+config.menu);
+  syncLinePicker(config);
+  trigger.addEventListener('click', () => setLinePickerOpen(config, menu.hidden, true));
+  trigger.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setLinePickerOpen(config, true, true);
+    }
+  });
+  menu.addEventListener('click', e => {
+    const option = e.target.closest('[data-line-picker-option]');
+    if (option) chooseLinePickerOption(config, option);
+  });
+  menu.addEventListener('keydown', e => {
+    const options = [...menu.querySelectorAll('[data-line-picker-option]')];
+    const current = options.indexOf(e.target.closest('[data-line-picker-option]'));
+    let next = current;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setLinePickerOpen(config, false);
+      trigger.focus();
+    } else if (e.key === 'ArrowDown' && options.length) next = (Math.max(current, 0) + 1) % options.length;
+    else if (e.key === 'ArrowUp' && options.length) next = current <= 0 ? options.length - 1 : current - 1;
+    else if (e.key === 'Home' && options.length) next = 0;
+    else if (e.key === 'End' && options.length) next = options.length - 1;
+    else if ((e.key === 'Enter' || e.key === ' ') && current >= 0) {
+      e.preventDefault();
+      chooseLinePickerOption(config, options[current]);
+      return;
+    } else return;
+    e.preventDefault();
+    options.forEach((option, index) => { option.tabIndex = index === next ? 0 : -1; });
+    options[next]?.focus();
+  });
+  picker.addEventListener('focusout', e => {
+    if (!picker.contains(e.relatedTarget)) setLinePickerOpen(config, false);
+  });
+  document.addEventListener('click', e => {
+    if (!picker.contains(e.target)) setLinePickerOpen(config, false);
+  });
+}
 async function renderLR(){
   const date = $('#lr-date').value || reportToday(), box = $('#lr-slides'); REPORT_DATE = date;
+  syncDateControl('lr-date');
   const sel = $('#lr-line');
   { const v = sel.value; sel.innerHTML = `<option value="">ทุกไลน์${CUR_BU ? ' (BU ' + esc(CUR_BU) + ')' : ''}</option>` + BL().map(l=>`<option value="${esc(l)}">${esc(l)}</option>`).join(''); sel.value = BL().includes(v) ? v : ''; }
+  syncLinePicker(LR_LINE_PICKER);
   box.innerHTML = '<div class="empty">กำลังโหลด…</div>';
   let all, recs = [];
   try { [all, recs] = await Promise.all([audits(date, date), !IMP_ON ? [] : call('getImprove', date).catch(e => { toast('โหลดข้อมูล Improvement ไม่ได้: ' + String(e).replace(/^Error:\s*/, '') + ' (ตรวจว่าได้ Deploy Code.gs เวอร์ชันล่าสุดแล้ว)', { assertive: true }); return []; })]); } catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
@@ -2569,8 +2668,22 @@ async function renderLR(){
   const stat = lines.map(l => { const r = (recs || []).find(x => x.line === l); return `<span class="tag" style="${r ? 'background:var(--goodBg);color:var(--good)' : ''}">${esc(l)}: ${r ? `Improvement ✓ บันทึก ${esc(String(r.updated || '').slice(11) || r.updated || '')}` : 'ยังไม่มี Improvement วันนี้'}</span>`; }).join(' ');
   box.innerHTML = (IMP_ON ? `<div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:-6px">${stat}</div>` : '') + html; lrScale();
 }
+const slideScaleObserver = typeof ResizeObserver === 'function'
+  ? new ResizeObserver(entries => entries.forEach(({target}) => target.style.setProperty('--k', target.clientWidth / 1280)))
+  : null;
+const observedSlideWraps = new Set();
 function lrScale(){
-  document.querySelectorAll('.sl-wrap').forEach(w => w.style.setProperty('--k', w.clientWidth / 1280));
+  const wraps = [...document.querySelectorAll('.sl-wrap')];
+  if (slideScaleObserver) observedSlideWraps.forEach(w => {
+    if (!w.isConnected) { slideScaleObserver.unobserve(w); observedSlideWraps.delete(w); }
+  });
+  wraps.forEach(w => {
+    w.style.setProperty('--k', w.clientWidth / 1280);
+    if (slideScaleObserver && !observedSlideWraps.has(w)) {
+      slideScaleObserver.observe(w);
+      observedSlideWraps.add(w);
+    }
+  });
   const first = document.querySelector('#p-line.on #lr-slides>.sl-wrap');
   if (!first) return;
   const styles = getComputedStyle(first.parentElement);
@@ -2669,11 +2782,10 @@ async function exportPNG(){
 }
 function bindLR(){
   $('#lr-date').value = reportToday();
+  syncDateControl('lr-date');
   $('#lr-date').addEventListener('change', renderLR);
   $('#lr-line').addEventListener('change', renderLR);
-  $('#lr-today').addEventListener('click', () => { $('#lr-date').value = reportToday(); renderLR(); });
-  $('#lr-prev').addEventListener('click', () => { let d = addD($('#lr-date').value,-1); if (pd(d).getDay()===0) d = addD(d,-1); $('#lr-date').value = d; renderLR(); });
-  $('#lr-next').addEventListener('click', () => { let d = addD($('#lr-date').value,1); if (pd(d).getDay()===0) d = addD(d,1); $('#lr-date').value = d; renderLR(); });
+  bindLinePicker(LR_LINE_PICKER);
   window.addEventListener('resize', lrScale);
   $('#lr-png').addEventListener('click', previewPNG);
 }
@@ -2684,6 +2796,7 @@ function bindLR(){
 const IMP = { date:'', line:'', g:[], rate:[], items:{}, notes:{}, photos:{}, rec:null, dirty:false, camNo:0 };
 async function renderIMP(){
   const date = $('#im-date').value || ymd(new Date()), body = $('#im-body'); REPORT_DATE = date;
+  syncDateControl('im-date');
   if (!IMP.line || !BL().includes(IMP.line)) IMP.line = BL()[0] || '';
   if (!IMP.line) { $('#im-lines').innerHTML = ''; body.innerHTML = '<div class="empty">BU นี้ยังไม่มีไลน์ · ตั้งค่าในชีต Lines คอลัมน์ BU</div>'; return; }
   $('#im-lines').innerHTML = BL().map(l => `<button type="button" data-v="${esc(l)}" aria-pressed="${l===IMP.line}">${esc(l)}</button>`).join('');
@@ -2793,11 +2906,10 @@ async function saveIMP(){
 }
 function bindIMP(){
   $('#im-date').value = ymd(new Date());
+  syncDateControl('im-date');
   const reload = () => { if (IMP.dirty && !window.confirm('มีการแก้ไขที่ยังไม่บันทึก · ออกจากหน้านี้โดยไม่บันทึก?')) return false; renderIMP(); return true; };
   $('#im-date').addEventListener('change', reload);
   $('#im-today').addEventListener('click', () => { $('#im-date').value = ymd(new Date()); reload(); });
-  $('#im-prev').addEventListener('click', () => { let d = addD($('#im-date').value,-1); if (pd(d).getDay()===0) d = addD(d,-1); $('#im-date').value = d; reload(); });
-  $('#im-next').addEventListener('click', () => { let d = addD($('#im-date').value,1); if (pd(d).getDay()===0) d = addD(d,1); $('#im-date').value = d; reload(); });
   $('#im-lines').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === IMP.line) return; const prev = IMP.line; IMP.line = b.dataset.v; if (!reload()) IMP.line = prev; });
   const body = $('#im-body');
   body.addEventListener('click', e => {
@@ -2826,7 +2938,9 @@ const AP = { acts: new Map(), timers: {} };
 const apKey = (date, line, no) => [date, line, no].join('|');
 async function renderAP(){
   const date = $('#ap-date').value || reportToday(); REPORT_DATE = date; const box = $('#ap-body'), sel = $('#ap-line'), flt = $('#ap-filter').value;
+  syncDateControl('ap-date');
   { const v = sel.value; sel.innerHTML = `<option value="">ทุกไลน์${CUR_BU ? ' (BU ' + esc(CUR_BU) + ')' : ''}</option>` + BL().map(l=>`<option value="${esc(l)}">${esc(l)}</option>`).join(''); sel.value = BL().includes(v) ? v : ''; }
+  syncLinePicker(AP_LINE_PICKER);
   box.innerHTML = '<div class="empty">กำลังโหลด…</div>';
   let all, acts;
   try { [all, acts] = await Promise.all([audits(date, date), call('getActions', date)]); } catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
@@ -2910,10 +3024,9 @@ function apDetail(button){
 }
 function bindAP(){
   $('#ap-date').value = reportToday();
+  syncDateControl('ap-date');
+  bindLinePicker(AP_LINE_PICKER);
   ['ap-date','ap-line','ap-filter'].forEach(id => $('#'+id).addEventListener('change', renderAP));
-  $('#ap-today').addEventListener('click', () => { $('#ap-date').value = reportToday(); renderAP(); });
-  $('#ap-prev').addEventListener('click', () => { let d = addD($('#ap-date').value,-1); if (pd(d).getDay()===0) d = addD(d,-1); $('#ap-date').value = d; renderAP(); });
-  $('#ap-next').addEventListener('click', () => { let d = addD($('#ap-date').value,1); if (pd(d).getDay()===0) d = addD(d,1); $('#ap-date').value = d; renderAP(); });
   $('#ap-body').addEventListener('click', e => {
     const detail = e.target.closest('[data-ap-detail]');
     if (detail) { apDetail(detail); return; }
@@ -2959,7 +3072,6 @@ function bindDaily(){
     const r = e.target.closest('[data-lr]'); if (r) { $('#lr-date').value = DR.date; $('#lr-line').value = r.dataset.lr; go('line'); return; }
     const c = e.target.closest('[data-da]'); if (c) drModal(c.dataset.da, c.dataset.dc || null);
   });
-  $('#d-today').addEventListener('click', () => { $('#d-date').value = reportToday(); renderDaily(); });
   $('#d-pdf').addEventListener('click', () => {
     const t = document.title; document.title = 'NiSE ผลประจำวัน ' + ($('#d-date').value || reportToday());
     if (renderDailyTablePage) renderDailyTablePage(true);
@@ -2984,20 +3096,112 @@ function gapTable(rows){
 }
 
 /* =================== PAGE 3 : WEEK / MONTH SUMMARY =================== */
-const W = { mode: 'week' };
+const W = { mode: 'week', selectedDate: '', draftDate: '' };
 const MS_TARGET = 35;
 const kpiCache = {};
 function kpis(from, to){ const k = from+'|'+to; if (!kpiCache[k]) kpiCache[k] = call('getKPI', from, to); return kpiCache[k]; }
 const dmy = s => { const d = pd(s); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}`; };
-function periods(mode){
-  const t = reportToday(), out = [];
-  if (mode === 'week') { let m = monday(t); for (let i=0;i<34;i++){ const e = addD(m,6), sat = addD(m,5); out.push({from:m, to:e, short:`Ww.${isoWeek(m)}`, label:`Ww.${isoWeek(m)} · ${dmy(m)}–${dmy(sat)}`, head:`Ww.${isoWeek(m)} · ${dmy(m)} – ${dmy(sat)}/${pd(sat).getFullYear()}`}); m = addD(m,-7); } }
-  else { const d = pd(t); d.setDate(1); for (let i=0;i<18;i++){ const y = d.getFullYear(), mo = d.getMonth(); const from = ymd(new Date(y,mo,1)), to = ymd(new Date(y,mo+1,0)); out.push({from, to, short:`${TH_M[mo]}`, label:`${TH_M[mo]} ${y+543}`, head:`${TH_M[mo]} ${y+543} · ${dmy(from)} – ${dmy(to)}`}); d.setMonth(mo-1); } }
+function periods(mode, anchor = reportToday()){
+  const out = [];
+  if (mode === 'week') { let m = monday(anchor); for (let i=0;i<34;i++){ const e = addD(m,6), year = pd(e).getFullYear()+543, range = pd(m).getFullYear() === pd(e).getFullYear() ? `${dmy(m)}–${dmy(e)}/${year}` : `${dmy(m)}/${pd(m).getFullYear()+543}–${dmy(e)}/${year}`; out.push({from:m, to:e, short:`Ww.${isoWeek(m)}`, label:`Ww.${isoWeek(m)} · ${dmy(m)}–${dmy(e)}`, head:`Ww.${isoWeek(m)} · ${range}`}); m = addD(m,-7); } }
+  else { const d = pd(anchor); d.setDate(1); for (let i=0;i<18;i++){ const y = d.getFullYear(), mo = d.getMonth(); const from = ymd(new Date(y,mo,1)), to = ymd(new Date(y,mo+1,0)); out.push({from, to, short:`${TH_M[mo]}`, label:`${TH_M[mo]} ${y+543}`, head:`${TH_M[mo]} ${y+543} · ${dmy(from)} – ${dmy(to)}`}); d.setMonth(mo-1); } }
   return out;
 }
 function fillPeriods(){
-  W.list = periods(W.mode);
+  if (W.mode === 'week' && !W.selectedDate) W.selectedDate = reportToday();
+  W.list = periods(W.mode, W.mode === 'week' ? W.selectedDate : reportToday());
   $('#w-period').innerHTML = W.list.slice(0, W.mode==='week'?26:12).map((p,i)=>`<option value="${i}">${p.label}</option>`).join('');
+  $('#w-period').value = '0';
+  $('#w-period').hidden = W.mode === 'week';
+  $('#w-week-picker').hidden = W.mode !== 'week';
+  if (W.mode !== 'week') closeWeekMenu('w');
+  else renderWeekPicker('w', W);
+}
+const weekRangeText = from => {
+  const to = addD(from,6), start = pd(from), end = pd(to);
+  const range = start.getFullYear() === end.getFullYear() ? `${dmy(from)}–${dmy(to)}/${end.getFullYear()+543}` : `${dmy(from)}/${start.getFullYear()+543}–${dmy(to)}/${end.getFullYear()+543}`;
+  return `Ww.${isoWeek(from)} · ${range}`;
+};
+const weekFullDate = value => {
+  const d = pd(value), year = d.getFullYear()+543;
+  if (LANG === 'en') return `${['January','February','March','April','May','June','July','August','September','October','November','December'][d.getMonth()]} ${d.getDate()}, ${year}`;
+  return `${d.getDate()} ${['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'][d.getMonth()]} ${year}`;
+};
+function renderWeekPicker(prefix,state){
+  const el = name => $(`#${prefix}-week-${name}`);
+  const from = monday(state.selectedDate || reportToday());
+  el('label').textContent = weekRangeText(from);
+  const menu = el('menu');
+  if (menu.hidden) return;
+  const draftFrom = monday(state.draftDate || state.selectedDate || reportToday());
+  const draftTo = addD(draftFrom,6);
+  const english = LANG === 'en';
+  const weekdays = english ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : ['จ.','อ.','พ.','พฤ.','ศ.','ส.','อา.'];
+  el('menu-title').textContent = `${english?'Week':'สัปดาห์ที่'} ${isoWeek(draftFrom)} (${dmy(draftFrom)}–${dmy(draftTo)}/${pd(draftTo).getFullYear()+543})`;
+  el('hint').textContent = `${english?'Week':'สัปดาห์ที่'} ${isoWeek(draftFrom)}: ${weekFullDate(draftFrom)} – ${weekFullDate(draftTo)}`;
+  el('today').querySelector('span').textContent = english ? 'Today' : 'วันนี้';
+  el('apply').querySelector('span:last-child').textContent = english ? 'Select Week' : 'เลือกสัปดาห์';
+  const firstDay = english ? ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'] : ['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
+  el('days').innerHTML = Array.from({length:7},(_,i)=>{
+    const date = addD(draftFrom,i), d = pd(date), selected = date === state.draftDate, today = date === reportToday();
+    const month = english ? ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()] : TH_M[d.getMonth()];
+    const year = d.getFullYear()+543;
+    return `<button type="button" class="week-period-day${selected?' is-selected':''}${today?' is-today':''}" data-week-date="${date}" aria-pressed="${selected}" aria-label="${firstDay[d.getDay()]}, ${weekFullDate(date)}"><span class="week-period-day-name">${weekdays[i]}</span><b>${d.getDate()}</b><span class="week-period-day-month">${month} ${year}</span></button>`;
+  }).join('');
+  if (!menu.hidden) positionWeekMenu(prefix);
+}
+function positionWeekMenu(prefix){
+  const menu = $(`#${prefix}-week-menu`), trigger = $(`#${prefix}-week-trigger`);
+  if (menu.hidden) return;
+  const rect = trigger.getBoundingClientRect(), width = Math.min(760, window.innerWidth - 24);
+  menu.style.width = `${width}px`;
+  menu.style.left = `${Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))}px`;
+  menu.style.top = `${Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - menu.offsetHeight - 12))}px`;
+}
+function closeWeekMenu(prefix){
+  const menu = $(`#${prefix}-week-menu`), picker = $(`#${prefix}-week-picker`);
+  menu.hidden = true;
+  if (menu.parentElement !== picker) picker.appendChild(menu);
+  $(`#${prefix}-week-open`).setAttribute('aria-expanded','false');
+}
+function openWeekMenu(prefix,state){
+  const menu = $(`#${prefix}-week-menu`);
+  document.body.appendChild(menu);
+  state.draftDate = state.selectedDate || reportToday();
+  menu.hidden = false;
+  $(`#${prefix}-week-open`).setAttribute('aria-expanded','true');
+  renderWeekPicker(prefix,state);
+  const selected = $(`#${prefix}-week-days [aria-pressed="true"]`);
+  if (selected) selected.focus();
+}
+function commitWeek(prefix,state,date,refresh){
+  state.selectedDate = date;
+  closeWeekMenu(prefix);
+  refresh();
+}
+function shiftWeek(prefix,state,amount,refresh){
+  state.selectedDate = addD(state.selectedDate || reportToday(), amount*7);
+  if (!$(`#${prefix}-week-menu`).hidden) state.draftDate = state.selectedDate;
+  refresh();
+}
+function bindWeekPicker(prefix,state,refresh){
+  const el = name => $(`#${prefix}-week-${name}`);
+  const picker = el('picker'), menu = el('menu');
+  el('prev').addEventListener('click',()=>shiftWeek(prefix,state,-1,refresh));
+  el('next').addEventListener('click',()=>shiftWeek(prefix,state,1,refresh));
+  el('open').addEventListener('click',()=>menu.hidden ? openWeekMenu(prefix,state) : closeWeekMenu(prefix));
+  el('today').addEventListener('click',()=>commitWeek(prefix,state,reportToday(),refresh));
+  el('apply').addEventListener('click',()=>commitWeek(prefix,state,state.draftDate || state.selectedDate || reportToday(),refresh));
+  menu.addEventListener('click',e=>{
+    const step = e.target.closest('[data-week-menu-step]');
+    if (step) { state.draftDate = addD(state.draftDate || state.selectedDate || reportToday(), Number(step.dataset.weekMenuStep)*7); renderWeekPicker(prefix,state); return; }
+    const day = e.target.closest('[data-week-date]');
+    if (day && menu.contains(day)) { state.draftDate = day.dataset.weekDate; renderWeekPicker(prefix,state); const selected = $(`#${prefix}-week-days [aria-pressed="true"]`); if (selected) selected.focus(); }
+  });
+  document.addEventListener('click',e=>{ if (!picker.contains(e.target) && !menu.contains(e.target)) closeWeekMenu(prefix); });
+  document.addEventListener('keydown',e=>{ if (e.key === 'Escape' && !menu.hidden) { closeWeekMenu(prefix); el('open').focus(); } });
+  window.addEventListener('resize',()=>positionWeekMenu(prefix));
+  window.addEventListener('scroll',()=>positionWeekMenu(prefix),true);
 }
 const inQ = (x,q) => x.date >= q.from && x.date <= q.to;
 function msOf(rows){ // latest headcount row per line in the period → % multiskill
@@ -3049,7 +3253,15 @@ function renderSBRank(st){
 }
 
 function mountPeriodTrendRow(){
-  const dailyCard = $('#w-trend').closest('.card');
+  let dailyCard = $('#w-trend')?.closest('.card');
+  if (!dailyCard) {
+    const lineFilter = $('#w-line');
+    dailyCard = lineFilter?.closest('.card');
+  }
+  if (dailyCard && !$('#w-trend')) {
+    dailyCard.innerHTML = `<div class="card-h"><div><h2>แนวโน้มคะแนนรายวัน</h2></div><select class="inp" id="w-line" style="width:auto"></select></div><div class="chart" id="w-trend"></div>`;
+  }
+  if (!$('#w-trend')) return;
   const weeklyCard = $('#sb-trend').closest('.sb-card');
   let row = $('#period-trend-row');
   if (!row) {
@@ -3060,6 +3272,28 @@ function mountPeriodTrendRow(){
   }
   weeklyCard.classList.add('period-week-trend');
   row.append(dailyCard, weeklyCard);
+
+  const dailyChart = dailyCard.querySelector('#w-trend');
+  if (dailyChart && !dailyCard.querySelector('.trend-note')) {
+    dailyChart.insertAdjacentHTML('afterend', '<div class="trend-footer-legend"><p class="note trend-note">เส้นประ = เกณฑ์ผ่าน 90%</p></div>');
+  }
+  if (!weeklyCard.querySelector('.sb-legend')) {
+    weeklyCard.insertAdjacentHTML('beforeend', '<div class="sb-legend"><span><i class="lg sq" style="background:var(--s-nise)"></i>คะแนน NiSE</span><span><i class="lg dot" style="background:var(--s-eff)"></i>Eff</span><span><i class="lg tri"></i>Multiskill</span><span><i class="lg dash" style="border-color:#9aa3ae"></i>H1</span><span><i class="lg dash" style="border-color:#1f2a44"></i>Target</span></div>');
+  }
+}
+
+function syncPeriodBUFilter(){
+  const sel = $('#w-line');
+  if (!sel) return;
+  sel.innerHTML = `<option value="">${esc(T('allBU'))}</option>` + buList().map(b=>`<option value="${esc(b)}"${CUR_BU===b?' selected':''}>${esc(buName(b))}</option>`).join('');
+  sel.value = CUR_BU || '';
+  if (!sel.dataset.bound) {
+    sel.dataset.bound = 'true';
+    sel.addEventListener('change', () => {
+      setBU(sel.value);
+      renderPeriod();
+    });
+  }
 }
 
 function mountPeriodSummaryHeatRow(){
@@ -3079,6 +3313,7 @@ async function renderPeriod(){
   sbRankPage = 0;
   mountPeriodTrendRow();
   mountPeriodSummaryHeatRow();
+  syncPeriodBUFilter();
   const idx = +$('#w-period').value || 0, p = W.list[idx], prev = W.list[idx+1];
   const span = W.mode==='week' ? 8 : 6, tq = W.list.slice(idx, idx+span).reverse();
   const type = AUDIT_TYPE, today = reportToday();
@@ -3243,7 +3478,7 @@ function srPareto(){
   return srWrap(`${top(ST('pt'))}<div class="sr-full">${t.length ? `<table class="sr-mx sm"><thead><tr><th>#</th><th>${esc(ST('crit'))}</th><th>${esc(ST('cat'))}</th><th>${esc(ST('fails'))}</th><th>${esc(ST('nl'))}</th></tr></thead><tbody>${body}</tbody></table>` : `<div class="empty">${esc(ST('none'))}</div>`}</div>${srFoot()}`, 'Top10');
 }
 /* =================== Executive Summary (Admin · ทุก BU) =================== */
-const EX = { mode: 'week', list: [], rankPage: 0, rankRows: [], rankPrev: '', s1: '', s2: '', s3: '', s4Template: '', html: '' };
+const EX = { mode: 'week', selectedDate: '', draftDate: '', list: [], rankPage: 0, rankRows: [], rankPrev: '', s1: '', s2: '', s3: '', s4Template: '', html: '' };
 const EX_RANK_PAGE_SIZE = 15;
 const EXL = {
   th:{t1:'Executive Summary',t2:'คะแนน BU × หมวด และประเด็นหลัก',t3:'แนวโน้มคะแนน NiSE ราย BU',t4:'อันดับ Model line ทุก BU',nise:'คะแนน NiSE เฉลี่ยทั้งบริษัท',passS:'ไลน์ผ่าน',pass:'ไลน์ที่ผ่าน (≥ 90%)',asm:'ผลประเมิน',eff:'Eff vs H1',ms:'Multi-skill',lines:'ไลน์',times:'ครั้ง',vs:'เทียบ {p}',days:'วันที่ประเมิน',top:'Top 5 ประเด็นที่พบมากทั้งบริษัท',fail:'ไม่ผ่าน {n} ครั้ง · {b} BU',bu:'BU',line:'ไลน์',leader:'หัวหน้าไลน์',res:'Result',ok:'ผ่าน',ng:'ไม่ผ่าน',nod:'ไม่มีข้อมูล',foot:'NiSE Assessment · Self Assessment · ผ่าน ≥ 90%',cat:'หมวด',avg:'เฉลี่ย',none:'ยังไม่มีผลประเมินในช่วงนี้'},
@@ -3251,7 +3486,16 @@ const EXL = {
 };
 const exLang = () => LANG === 'en' ? 'en' : 'th';
 const XT = (k, o) => { let t = EXL[exLang()][k] || EXL.th[k]; if (o) Object.keys(o).forEach(x => t = t.split('{'+x+'}').join(o[x])); return t; };
-function exFill(){ EX.list = periods(EX.mode); $('#ex-period').innerHTML = EX.list.slice(0, EX.mode==='week'?26:12).map((p,i)=>`<option value="${i}">${p.label}</option>`).join(''); }
+function exFill(){
+  if (EX.mode === 'week' && !EX.selectedDate) EX.selectedDate = reportToday();
+  EX.list = periods(EX.mode, EX.mode === 'week' ? EX.selectedDate : reportToday());
+  $('#ex-period').innerHTML = EX.list.slice(0, EX.mode==='week'?26:12).map((p,i)=>`<option value="${i}">${p.label}</option>`).join('');
+  $('#ex-period').value = '0';
+  $('#ex-period').hidden = EX.mode === 'week';
+  $('#ex-week-picker').hidden = EX.mode !== 'week';
+  if (EX.mode !== 'week') closeWeekMenu('ex');
+  else renderWeekPicker('ex', EX);
+}
 const exArrow = d => d == null || isNaN(d) ? '<span style="color:#9aa5b5">–</span>' : `<span class="${d>=0?'ex-up':'ex-dn'}">${d>=0?'▲ +':'▼ −'}${f1(Math.abs(d))}</span>`;
 function renderExecRank(){
   const rows = EX.rankRows, pageCount = Math.max(1, Math.ceil(rows.length / EX_RANK_PAGE_SIZE));
@@ -3259,7 +3503,8 @@ function renderExecRank(){
   const start = EX.rankPage * EX_RANK_PAGE_SIZE;
   const body = rows.slice(start, start + EX_RANK_PAGE_SIZE).map((x,i) => {
     const rank = start + i;
-    return `<tr${rank<3?' style="background:#f3faf5"':rank>=rows.length-3&&rows.length>5?' style="background:#fff5f5"':''}><td><b>${rank+1}</b></td><td><span class="ct ex4-rank-badge" style="background:${BU_COL[x.bu]||'#5B6B82'};color:#fff;border-radius:5px;padding:1px 8px;font-size:12px;font-weight:700">${esc(x.bu)}</span></td><td class="l">${esc(lineLab(x.l))}</td><td>${esc(LINFO[x.l]?.leader || '–')}</td><td style="font-weight:700;color:${col(x.a)}">${f1(x.a)}%</td><td>${x.b!=null?exArrow(x.a-x.b):'–'}</td><td>${x.eff!=null?f1(x.eff)+'%':'–'}</td><td>${x.h1!=null?f1(x.h1)+'%':'–'}</td><td>${x.ms?f1(x.ms.pct)+'%':'–'}</td><td><span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(XT(x.a>=TARGET?'ok':'ng'))}</span></td></tr>`;
+    const rowClass = rank < 3 ? 'ex4-top-rank' : rank >= rows.length-3 && rows.length > 5 ? 'ex4-bottom-rank' : '';
+    return `<tr${rowClass?` class="${rowClass}"`:''}><td><b>${rank+1}</b></td><td><span class="ct ex4-rank-badge" style="background:${BU_COL[x.bu]||'#5B6B82'};color:#fff;border-radius:5px;padding:1px 8px;font-size:12px;font-weight:700">${esc(x.bu)}</span></td><td class="l">${esc(lineLab(x.l))}</td><td>${esc(LINFO[x.l]?.leader || '–')}</td><td style="font-weight:700;color:${col(x.a)}">${f1(x.a)}%</td><td>${x.b!=null?exArrow(x.a-x.b):'–'}</td><td>${x.eff!=null?f1(x.eff)+'%':'–'}</td><td>${x.h1!=null?f1(x.h1)+'%':'–'}</td><td>${x.ms?f1(x.ms.pct)+'%':'–'}</td><td><span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(XT(x.a>=TARGET?'ok':'ng'))}</span></td></tr>`;
   }).join('') || `<tr><td colspan="10">${esc(XT('none'))}</td></tr>`;
   const range = rows.length ? `แสดง ${start+1}–${Math.min(start+EX_RANK_PAGE_SIZE,rows.length)} จาก ${rows.length} ไลน์` : '';
   const pager = pageCount > 1 ? `<div class="heat-page-controls">
@@ -3293,7 +3538,6 @@ async function renderExec(){
   const A = avg(cur.map(x=>x.pct)), AO = avg(old.map(x=>x.pct)), had = LS.filter(x=>x.a!=null), MS = msA(rawP);
   const E = avg(had.map(x=>x.eff).filter(v=>v!=null)), H1 = avg(had.map(x=>x.h1).filter(v=>v>0));
   $('#ex-sub').textContent = `${p.head} · ${bus.length} BU · ${had.length}/${lines.length} ไลน์มีผลประเมิน · ${rawP.length} ครั้ง`;
-  $('#ex-scope').textContent = `· ${CUR_BU || (LANG === 'en' ? 'All BU' : 'ทุก BU')} · ${LANG === 'en' ? 'For executive presentation' : 'สำหรับนำเสนอผู้บริหาร'}`;
   const top = (k) => `<div class="s-top"><div class="s-brand">${(document.querySelector('.logo .nyg')||{}).src?`<img src="${document.querySelector('.logo .nyg').src}" alt="">`:''}<div><small>${esc(XT(k))}</small><b>NiSE Assessment · ${CUR_BU || (LANG === 'en' ? 'All BU' : 'ทุก BU')}</b></div></div><div class="s-meta"><b>${esc(p.head)}</b><span>${had.length}/${lines.length} ${esc(XT('lines'))} · ${rawP.length} ${esc(XT('asm'))}</span></div></div>`;
   const foot = `<div class="s-foot"><span>${esc(XT('foot'))}</span><span>Nanyang Textile Group</span></div>`;
   const wrap = (h, n) => `<div class="sl-wrap" data-name="${n}"><div class="slide">${h}</div></div>`;
@@ -3309,7 +3553,7 @@ async function renderExec(){
     </div>
     <div class="ex-bu" style="--n:${bus.length}">${BS.map(x => `<div class="ex-bc${x.a==null?' na':''}" style="--c:${BU_COL[x.b] || '#5B6B82'}"><h4>${esc(x.b)}</h4>
       <div class="v" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</div><div class="d">${x.a!=null&&x.o!=null ? exArrow(x.a-x.o) : '&nbsp;'}</div>
-      <ul><li>${esc(XT('passS'))}<b>${x.pass}/${x.ls.length}</b></li><li>${esc(XT('asm'))}<b>${x.n}</b></li><li>Eff<b>${pc(x.eff)}</b></li><li>H1<b>${pc(x.h1)}</b></li><li>MS<b>${x.ms ? pc(x.ms.pct) : '–'}</b></li></ul></div>`).join('')}</div>${foot}`, 'Exec1');
+      <ul><li>${esc(XT('passS'))}<b>${x.pass}/${x.ls.length}</b></li><li>${esc(XT('asm'))}<b>${x.n}</b></li><li>Efficiency<b>${pc(x.eff)}</b></li><li>H1<b>${pc(x.h1)}</b></li><li>Multi Skill<b>${x.ms ? pc(x.ms.pct) : '–'}</b></li></ul></div>`).join('')}</div>${foot}`, 'Exec1');
   
   const cell = v => v == null ? '–' : `<span class="cl" style="background:${v>=TARGET?'#e6f4ec':v>=MIDLINE?'#fff6e0':'#fdecec'};color:${col(v)}">${Math.round(v)}</span>`;
   const tf = TOPICS.map(tp => { let n = 0; const b = new Set(); rawP.forEach(a => { let f = 0; for (let i = tp.first; i < tp.first + tp.n; i++) if (+a.scores[i] === 0) f++; if (f) { n += f; b.add(buOf(a.line)); } }); return {tp, n, b}; }).filter(x=>x.n).sort((a,b)=>b.n-a.n).slice(0,5);
@@ -3325,8 +3569,8 @@ async function renderExec(){
   const yMin = Math.max(0, Math.min(80, Math.floor(((allV.length ? Math.min(...allV) : 60) - 5) / 10) * 10)), yMax = 100;
   const X = i => x0 + (tq.length < 2 ? pw/2 : i * pw / (tq.length - 1)), Y = v => y0 + ph - (Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin) * ph;
   const series = BS.map(x => ({ b: x.b, c: BU_COL[x.b] || '#5B6B82', v: tq.map(q => avg(T.filter(a => buOf(a.line) === x.b && inQ(a,q)).map(a=>a.pct))) }));
-  const grid = [...Array((yMax - yMin) / 5 + 1)].map((_, i) => yMin + i * 5).map(v => `<line x1="${x0}" x2="${x0+pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===TARGET?'#2E7D4E':'#e3e8f0'}" stroke-width="${v===TARGET?2:1}" ${v===TARGET?'stroke-dasharray="6 4"':''}/><text x="${x0-8}" y="${Y(v)+4}" font-size="12" text-anchor="end" fill="#6b778c">${v}%</text>`).join('');
-  const xl = '', xh = `<div style="position:relative;width:${W3}px;height:24px;margin:2px auto 0">${tq.map((q,i) => `<span style="position:absolute;left:${X(i)}px;transform:translateX(-50%);font-size:15px;font-weight:600;color:#4a5670;white-space:nowrap">${esc(q.short)}</span>`).join('')}</div>`;
+  const grid = [...Array((yMax - yMin) / 5 + 1)].map((_, i) => yMin + i * 5).map(v => `<line class="${v===TARGET?'ex3-target':'ex3-grid'}" x1="${x0}" x2="${x0+pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===TARGET?'#2E7D4E':'#e3e8f0'}" stroke-width="${v===TARGET?2:1}" ${v===TARGET?'stroke-dasharray="6 4"':''}/><text class="ex3-axis-label" x="${x0-8}" y="${Y(v)+4}" font-size="12" text-anchor="end" fill="#6b778c">${v}%</text>`).join('');
+  const xl = '', xh = `<div style="position:relative;width:${W3}px;height:24px;margin:2px auto 0">${tq.map((q,i) => `<span class="ex3-period" style="position:absolute;left:${X(i)}px;transform:translateX(-50%);font-size:15px;font-weight:600;white-space:nowrap">${esc(q.short)}</span>`).join('')}</div>`;
   const ln = series.map(sr => { const pts = sr.v.map((v,i) => v == null ? null : [X(i), Y(v)]); let d = '', on = false; pts.forEach(pt => { if (!pt) { on = false; return; } d += (on ? 'L' : 'M') + pt[0].toFixed(1) + ' ' + pt[1].toFixed(1) + ' '; on = true; });
     return `<path d="${d}" fill="none" stroke="${sr.c}" stroke-width="3"/>` + pts.map(pt => pt ? `<circle cx="${pt[0]}" cy="${pt[1]}" r="4.5" fill="#fff" stroke="${sr.c}" stroke-width="2.5"/>` : '').join(''); }).join('');
   const s3 = wrap(`${top('t3')}<div class="sr-full"><svg xmlns="${NS_SVG}" viewBox="0 0 ${W3} ${H3}" width="${W3}" height="${H3}" style="display:block;margin:0 auto;width:${W3}px;height:${H3}px;max-width:none;overflow:visible">${grid}${xl}${ln}</svg>${xh}
@@ -3343,6 +3587,8 @@ async function renderExec(){
   lrScale();
 }
 function bindExec(){
+  bindWeekPicker('ex', EX, ()=>{ exFill(); renderExec(); });
+  exFill();
   $('#ex-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; EX.mode = b.dataset.v; $('#ex-mode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); exFill(); renderExec(); });
   $('#ex-period').addEventListener('change', renderExec);
   $('#ex-body').addEventListener('click', e => {
@@ -3352,10 +3598,23 @@ function bindExec(){
     renderExecRank();
     lrScale();
   });
-  $('#ex-pdf').addEventListener('click', () => { if (EX.html) srPrint(EX.html, true); });
-  $('#ex-png').addEventListener('click', async () => { const b = $('#ex-png'); b.disabled = true;
-    try { const ss = [...document.querySelectorAll('#ex-body .slide')]; for (let i = 0; i < ss.length; i++) { const url = await slidePng(ss[i]); const a = document.createElement('a'); a.href = url; a.download = `NiSE_Executive_${(EX.list[+$('#ex-period').value||0]||{}).short||''}_${i+1}.png`.replace(/\s+/g,''); document.body.appendChild(a); a.click(); a.remove(); await new Promise(r => setTimeout(r, 400)); } } catch(e) { toast(String(e), { assertive: true }); }
-    b.disabled = false; });
+  bindExportMenu($('#ex-export-btn'), $('#ex-export-menu'), async option => {
+    if (option.dataset.export === 'pdf') { if (EX.html) srPrint(EX.html, true); return; }
+    if (option.dataset.export !== 'png') return;
+    const slides = [...document.querySelectorAll('#ex-body .slide')];
+    if (!slides.length || !EX.html) return;
+    option.disabled = true;
+    try {
+      for (let i = 0; i < slides.length; i++) {
+        const url = await slidePng(slides[i]), a = document.createElement('a');
+        a.href = url;
+        a.download = `NiSE_Executive_${(EX.list[+$('#ex-period').value||0]||{}).short||''}_${i+1}.png`.replace(/\s+/g,'');
+        document.body.appendChild(a); a.click(); a.remove();
+        await new Promise(r => setTimeout(r, 400));
+      }
+    } catch(e) { toast(String(e), { assertive: true }); }
+    finally { option.disabled = false; }
+  });
 }
 function renderSR(){ if (!W.sr) return; $('#sr-slide').innerHTML = srMain(); lrScale(); }
 function srPrint(html, executive = false){
@@ -3364,12 +3623,7 @@ function srPrint(html, executive = false){
   const done = () => { document.body.classList.remove('print-sr', 'print-exec'); $('#sr-print').innerHTML = ''; window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done); setTimeout(() => window.print(), 300);
 }
-function bindSR(){
-  $('#sr-slide').addEventListener('click', e => {
-    const issue = e.target.closest('[data-sr-issue]');
-    if (issue) srIssueDetail(issue);
-  });
-  const exportButton = $('#sr-export-btn'), exportMenu = $('#sr-export-menu');
+function bindExportMenu(exportButton,exportMenu,onSelect){
   document.body.appendChild(exportMenu);
   const positionMenu = () => {
     const r = exportButton.getBoundingClientRect(), w = exportMenu.offsetWidth, h = exportMenu.offsetHeight;
@@ -3383,23 +3637,11 @@ function bindSR(){
     else if (returnFocus) exportButton.focus();
   };
   exportButton.addEventListener('click', () => setMenuOpen(exportMenu.hidden));
-  exportMenu.addEventListener('click', async e => {
-    const option = e.target.closest('[data-export]');
-    if (!option) return;
-    const action = option.dataset.export;
+  exportMenu.addEventListener('click', e => {
+    const option = e.target.closest('[role="menuitem"]');
+    if (!option || !exportMenu.contains(option) || option.disabled) return;
     setMenuOpen(false, true);
-    if (action === 'png') {
-      const s = document.querySelector('#sr-slide .slide');
-      if (!s || !W.sr) return;
-      option.disabled = true;
-      try {
-        const url = await slidePng(s), a = document.createElement('a');
-        a.href = url; a.download = `NiSE_SummaryResult_${CUR_BU || 'All'}_${W.sr.p.short.replace(/\W+/g,'')}_${srLang().toUpperCase()}.png`;
-        document.body.appendChild(a); a.click(); a.remove();
-      } catch(e) { toast(String(e), { assertive: true }); }
-      finally { option.disabled = false; }
-    } else if (action === 'pdf' && W.sr) srPrint(srMain());
-    else if (action === 'deck' && W.sr) srPrint(srOverview() + srMain() + srMatrix() + srPareto());
+    onSelect(option);
   });
   exportMenu.addEventListener('keydown', e => {
     const options = [...exportMenu.querySelectorAll('[role="menuitem"]:not(:disabled)')];
@@ -3414,19 +3656,41 @@ function bindSR(){
     e.preventDefault(); options[next].focus();
   });
   document.addEventListener('click', e => {
-    if (!exportMenu.hidden && !exportMenu.contains(e.target) && e.target !== exportButton) setMenuOpen(false);
+    if (!exportMenu.hidden && !exportMenu.contains(e.target) && !exportButton.contains(e.target)) setMenuOpen(false);
   });
   window.addEventListener('resize', () => { if (!exportMenu.hidden) positionMenu(); });
   window.addEventListener('scroll', () => { if (!exportMenu.hidden) positionMenu(); }, true);
+}
+function bindSR(){
+  $('#sr-slide').addEventListener('click', e => {
+    const issue = e.target.closest('[data-sr-issue]');
+    if (issue) srIssueDetail(issue);
+  });
+  const exportButton = $('#sr-export-btn'), exportMenu = $('#sr-export-menu');
+  bindExportMenu(exportButton, exportMenu, async option => {
+    const action = option.dataset.export;
+    if (action === 'png') {
+      const s = document.querySelector('#sr-slide .slide');
+      if (!s || !W.sr) return;
+      option.disabled = true;
+      try {
+        const url = await slidePng(s), a = document.createElement('a');
+        a.href = url; a.download = `NiSE_SummaryResult_${CUR_BU || 'All'}_${W.sr.p.short.replace(/\W+/g,'')}_${srLang().toUpperCase()}.png`;
+        document.body.appendChild(a); a.click(); a.remove();
+      } catch(e) { toast(String(e), { assertive: true }); }
+      finally { option.disabled = false; }
+    } else if (action === 'pdf' && W.sr) srPrint(srMain());
+    else if (action === 'deck' && W.sr) srPrint(srOverview() + srMain() + srMatrix() + srPareto());
+  });
   window.addEventListener('resize', () => { if (PAGE === 'period' || PAGE === 'exec') lrScale(); });
 }
 
 function sbTrendSVG(ser, H1, TG){
-  const W0 = 640, H0 = 230, L = 40, R = 78, T = 12, B = 30, iw = W0-L-R, ih = H0-T-B;
+  const W0 = 860, H0 = 260, L = 40, R = 78, T = 14, B = 34, iw = W0-L-R, ih = H0-T-B;
   const x = i => L + (ser.length===1 ? iw/2 : i*iw/(ser.length-1)), y = v => T + (100-v)/100*ih;
   let g = '';
-  [0,50,100].forEach(v => g += `<line x1="${L}" x2="${W0-R}" y1="${y(v)}" y2="${y(v)}" stroke="#e8ecf2"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="#7a8698">${v}%</text>`);
-  ser.forEach((s,i)=> g += `<text x="${x(i)}" y="${H0-8}" text-anchor="middle" font-size="11" font-weight="${s.cur?700:400}" fill="${s.cur?'#1f2a44':'#7a8698'}">${esc(s.lab)}</text>`);
+  [0,20,40,60,80,100].forEach(v => g += `<line x1="${L}" x2="${W0-R}" y1="${y(v)}" y2="${y(v)}" stroke="#e8ecf2"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="#7a8698">${v}%</text>`);
+  ser.forEach((s,i)=> g += `<text x="${x(i)}" y="${H0-12}" text-anchor="middle" font-size="11" font-weight="${s.cur?700:400}" fill="${s.cur?'#1f2a44':'#7a8698'}">${esc(s.lab)}</text>`);
   const labs = [];
   const ref = (v, c, lab) => { if (v==null) return ''; labs.push({y:y(v), c, t:`${lab} ${Math.round(v)}%`}); return `<line x1="${L}" x2="${W0-R}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-dasharray="5 4" stroke-width="1.5"/>`; };
   g += ref(H1, '#9aa3ae', 'H1') + ref(TG, '#1f2a44', 'Target');
@@ -3435,7 +3699,7 @@ function sbTrendSVG(ser, H1, TG){
     ser.forEach((s,i)=>{ const v = s[key]; if (v==null){ open=false; return; } d += (open?'L':'M')+x(i)+' '+y(v)+' '; open = true;
       const X = x(i), Y = y(v), tt = `<title>${esc(s.lab)}: ${f1(v)}%</title>`;
       pts += mark==='sq' ? `<rect x="${X-4.5}" y="${Y-4.5}" width="9" height="9" fill="${c}">${tt}</rect>` : mark==='dot' ? `<circle cx="${X}" cy="${Y}" r="5" fill="${c}" stroke="#fff" stroke-width="1.5">${tt}</circle>` : `<path d="M${X} ${Y-5.5}L${X+5.5} ${Y+4}L${X-5.5} ${Y+4}Z" fill="${c}">${tt}</path>`; });
-    return `<path d="${d}" fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"/>${pts}`;
+    return `<path d="${d}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>${pts}`;
   };
   g += line('ms', '#2e7d4f', 'tri') + line('eff', '#B5531C', 'dot') + line('nise', '#1A4593', 'sq');
   const lastMs = [...ser].reverse().find(s=>s.ms!=null);
@@ -3481,10 +3745,7 @@ function renderDetail(p, prev, uniq, type){
   const days = []; for (let d=p.from; d<=p.to; d=addD(d,1)) if (pd(d).getDay()!==0) days.push(d);
   const lines = [...new Set([...BL(), ...cur.map(a=>a.line).filter(inBU)])];
   const lineStats = lines.map(l=>({l, a:avg(cur.filter(a=>a.line===l).map(a=>a.pct)), b:avg(old.filter(a=>a.line===l).map(a=>a.pct))}));
-  const lsel = $('#w-line'), keep = lsel.value;
-  lsel.innerHTML = `<option value="">ทุกไลน์ (เฉลี่ย)</option>` + lines.map(l=>`<option ${l===keep?'selected':''}>${esc(l)}</option>`).join('');
-  const pick = lsel.value;
-  const ser = days.map(d=>({d, v:avg(cur.filter(a=>a.date===d && (!pick || a.line===pick)).map(a=>a.pct))}));
+  const ser = days.map(d=>({d, v:avg(cur.filter(a=>a.date===d).map(a=>a.pct))}));
   $('#w-trend').innerHTML = cur.length ? trendSVG(ser) : '<div class="empty">ไม่มีข้อมูลในช่วงนี้</div>';
   renderHeatmap(lineStats, days, cur);
   const lost = ITEMS.map(it=>({it, lost:0, n:0}));
@@ -3495,12 +3756,11 @@ function renderDetail(p, prev, uniq, type){
 
 /* =================== charts (SVG) =================== */
 function trendSVG(ser){
-  const W0 = 860, H0 = 260, L = 40, R = 14, T = 14, Bm = 34, iw = W0-L-R, ih = H0-T-Bm;
-  const vals = ser.filter(s=>s.v!=null).map(s=>s.v);
-  const lo = Math.max(0, Math.floor((Math.min(...vals, TARGET)-8)/10)*10), hi = 100;
+  const W0 = 860, H0 = 260, L = 40, R = 78, T = 14, Bm = 34, iw = W0-L-R, ih = H0-T-Bm;
+  const lo = 0, hi = 100;
   const x = i => L + (ser.length===1 ? iw/2 : i*iw/(ser.length-1)), y = v => T + (hi-v)/(hi-lo)*ih;
   let g = '';
-  for (let v=lo; v<=hi; v+=10) g += `<line x1="${L}" x2="${W0-R}" y1="${y(v)}" y2="${y(v)}" stroke="#e8ecf2"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="#7a8698">${v}</text>`;
+  for (let v=lo; v<=hi; v+=20) g += `<line x1="${L}" x2="${W0-R}" y1="${y(v)}" y2="${y(v)}" stroke="#e8ecf2"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="#7a8698">${v}</text>`;
   g += `<line x1="${L}" x2="${W0-R}" y1="${y(TARGET)}" y2="${y(TARGET)}" stroke="#1f8a5b" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W0-R}" y="${y(TARGET)-5}" text-anchor="end" font-size="11" fill="#1f8a5b">เป้า ${TARGET}%</text>`;
   const step = Math.ceil(ser.length/16);
   ser.forEach((s,i)=>{ if (i%step===0) g += `<text x="${x(i)}" y="${H0-12}" text-anchor="middle" font-size="11" fill="#7a8698">${dShort(s.d)}</text>`; });
@@ -3638,16 +3898,15 @@ async function init(){
   try {
     initAssess();
     bindHome(); applyLang();
+    bindDateControls();
     $('#d-date').addEventListener('change', renderDaily);
-    bindDaily(); bindLR(); bindAP(); bindSR(); bindExec();
+    bindDaily(); bindLR(); bindIMP(); bindAP(); bindSR(); bindExec();
     /* แถบเลือก BU บนหน้ารายงาน: ผลของ BU ใคร BU มัน */
     buildBuBars();
-    $('#d-prev').addEventListener('click', ()=>{ let d = addD($('#d-date').value,-1); if (pd(d).getDay()===0) d = addD(d,-1); $('#d-date').value = d; renderDaily(); });
-    $('#d-next').addEventListener('click', ()=>{ let d = addD($('#d-date').value,1); if (pd(d).getDay()===0) d = addD(d,1); $('#d-date').value = d; renderDaily(); });
+    bindWeekPicker('w', W, ()=>{ fillPeriods(); renderPeriod(); });
     fillPeriods();
     $('#w-mode').addEventListener('click', e=>{ const b = e.target.closest('button'); if (!b) return; W.mode = b.dataset.v; document.querySelectorAll('#w-mode button').forEach(x=>x.setAttribute('aria-pressed', String(x===b))); fillPeriods(); renderPeriod(); });
     $('#w-period').addEventListener('change', renderPeriod);
-    $('#w-line').addEventListener('change', renderPeriod);
   } catch(e) { showErr(e.message || e); }
   READY = true;
   document.body.classList.remove('is-loading');

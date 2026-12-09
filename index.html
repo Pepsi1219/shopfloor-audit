@@ -71,8 +71,34 @@
 <section class="page on" id="p-home">
   <div class="home">
     <div id="h-bu">
-      <div class="h-sec" data-t="hBU">เลือก BU</div>
-      <p class="h-sub" id="bu-sub">แต่ละ BU มี Model line 2 ไลน์ · แตะ BU ของคุณเพื่อเข้าไปประเมินตนเอง</p>
+      <div class="home-assess-header">
+        <div class="home-assess-heading">
+          <div class="h-sec" data-t="hBU">เลือก BU</div>
+        </div>
+        <div class="week-period-picker" id="home-week-picker">
+          <div class="week-period-trigger" id="home-week-trigger" role="group" aria-label="เลือกสัปดาห์">
+            <button type="button" class="week-period-step week-period-inline-step" id="home-week-prev" aria-label="สัปดาห์ก่อนหน้า"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
+            <button type="button" class="week-period-open" id="home-week-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="home-week-menu">
+              <svg class="week-period-calendar" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg>
+              <span id="home-week-label">—</span>
+            </button>
+            <button type="button" class="week-period-step week-period-inline-step" id="home-week-next" aria-label="สัปดาห์ถัดไป"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button>
+          </div>
+          <div class="week-period-menu" id="home-week-menu" role="dialog" aria-label="เลือกสัปดาห์" hidden>
+            <div class="week-period-menu-head">
+              <button type="button" class="week-period-step" data-week-menu-step="-1" aria-label="สัปดาห์ก่อนหน้า"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
+              <div class="week-period-menu-title" id="home-week-menu-title"></div>
+              <button type="button" class="week-period-today" id="home-week-today"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg><span>วันนี้</span></button>
+              <button type="button" class="week-period-step" data-week-menu-step="1" aria-label="สัปดาห์ถัดไป"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button>
+            </div>
+            <div class="week-period-days" id="home-week-days" role="group" aria-label="เลือกวันที่"></div>
+            <div class="week-period-menu-foot">
+              <p id="home-week-hint"></p>
+              <button type="button" class="week-period-apply" id="home-week-apply"><span aria-hidden="true">✓</span><span>เลือกสัปดาห์</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="bcards" id="bcards"><button type="button" class="bcard" data-bu="NYG1" style="--mc:#1A4593"><span class="bl">NYG1</span><b>NYG1</b><em class="st">ประเมินแล้ว 0/2 ไลน์</em></button><button type="button" class="bcard" data-bu="NYG2" style="--mc:#127A86"><span class="bl">NYG2</span><b>NYG2</b><em class="st">ประเมินแล้ว 0/6 ไลน์</em></button><button type="button" class="bcard" data-bu="NYG3" style="--mc:#9A6A00"><span class="bl">NYG3</span><b>NYG3</b><em class="st">ประเมินแล้ว 0/4 ไลน์</em><span class="ls">ผลจาก WEB NYG3</span></button><button type="button" class="bcard" data-bu="NYG4" style="--mc:#5A3EA0"><span class="bl">NYG4</span><b>NYG4</b><em class="st ok">ประเมินแล้ว 2/2 ไลน์</em></button><button type="button" class="bcard" data-bu="TRM" style="--mc:#B5531C"><span class="bl">TRM</span><b>TRM</b><em class="st">ประเมินแล้ว 0/14 ไลน์</em></button><button type="button" class="bcard" data-bu="EA" style="--mc:#2E7D4E"><span class="bl">EA</span><b>EA</b><em class="st">ประเมินแล้ว 0/4 ไลน์</em></button></div>
     </div>
     <div id="h-lines" hidden="">

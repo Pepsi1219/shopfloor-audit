@@ -2005,19 +2005,39 @@ function setLang(l){
   ITEMS.forEach((_,i) => setScore(i, S.scores[i]));
   Object.entries(S.notes).forEach(([k,v]) => { const inp = document.querySelector(`[data-note="${k}"]`); if (inp) inp.value = v; });
   S.photos = {}; Object.entries(photos).forEach(([no,d]) => setPhoto(+no, d));
-  applyLang(); syncPeriodBUFilter(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP(); if (PAGE === 'period') renderSR(); if (PAGE === 'exec') renderExec();
+  applyLang(); renderWeekPicker('home', HOME_WEEK); syncPeriodBUFilter(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP(); if (PAGE === 'period') renderSR(); if (PAGE === 'exec') renderExec();
 }
 const BU_COL = { NYG1:'#1A4593', NYG2:'#127A86', NYG3:'#9A6A00', NYG4:'#5A3EA0', TRM:'#B5531C', EA:'#2E7D4E', CENTER:'#5B6B82' };
+const HOME_WEEK = { mode:'week', selectedDate:'', draftDate:'' };
+let buRenderToken = 0;
 async function renderBUs(){
+  const renderId = ++buRenderToken;
   const date = $('#f-date').value || reportToday();
-  $('#bu-sub').textContent = T('buSub');
-  let done = new Map();
-  try { lineDays(await audits(date, date)).forEach(a => done.set(a.line, a)); }
-  catch(e) { $('#bcards').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e.message || e)}</div>`; return; }
+  const weekFrom = monday(HOME_WEEK.selectedDate || reportToday()), weekTo = addD(weekFrom, 6);
+  const weekDays = Array.from({length:6},(_,i)=>addD(weekFrom,i));
+  let done = new Map(), dayLines = new Map(weekDays.map(day=>[day,new Set()]));
+  try {
+    const weekRowsPromise = audits(weekFrom, weekTo);
+    const statusRowsPromise = date >= weekFrom && date <= weekTo ? weekRowsPromise : audits(date, date);
+    const [weekRows, statusRows] = await Promise.all([weekRowsPromise, statusRowsPromise]);
+    if(renderId!==buRenderToken) return;
+    lineDays(weekRows).filter(a=>OK_TYPE(a.type)).forEach(a=>{ if(dayLines.has(a.date)) dayLines.get(a.date).add(a.line); });
+    lineDays(statusRows).filter(a=>a.date===date&&OK_TYPE(a.type)).forEach(a=>done.set(a.line,a));
+  }
+  catch(e) { if(renderId!==buRenderToken) return; $('#bcards').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e.message || e)}</div>`; return; }
+  if(renderId!==buRenderToken) return;
   const activeBUs = buList().filter(b => lineModelsForBU(b, true).length);
   if (CUR_BU && !activeBUs.includes(CUR_BU)) setBU('');
-  $('#bcards').innerHTML = activeBUs.map(b => { const ls = lineModelsForBU(b, true).map(lineModelName), n = ls.filter(l => done.has(l)).length;
-    return `<button type="button" class="bcard" data-bu="${esc(b)}" aria-pressed="${b === CUR_BU}" style="--mc:${BU_COL[b] || '#5B6B82'}"><span class="bl">${esc(buName(b))}</span><b>${esc(buName(b))}</b>${ls.length ? '' : `<span class="ls">${esc(T('noBuLines'))}</span>`}<em class="st${n ? ' ok' : ''}">${esc(T('buDone', {n, m: ls.length}))}</em>${EXT_BU.includes(b) ? `<span class="ls">ผลจาก WEB ${esc(b)}</span>` : ''}</button>`;     }).join('') || `<div class="empty">ยังไม่มี Production line ที่เปิด Active</div>`;
+  $('#bcards').innerHTML = activeBUs.map(b => {
+    const ls = lineModelsForBU(b, true).map(lineModelName), activeLines = new Set(ls), n = ls.filter(l => done.has(l)).length;
+    const days = weekDays.map(day => {
+      const count = [...(dayLines.get(day) || [])].filter(line => activeLines.has(line)).length;
+      const weekday = new Intl.DateTimeFormat(LANG, {weekday:'long'}).format(pd(day));
+      const unit = LANG === 'en' ? 'lines' : LANG === 'vi' ? 'chuyền' : LANG === 'lo' ? 'ສາຍ' : 'ไลน์';
+      return `<span class="bcard-day${count ? '' : ' is-empty'}" title="${esc(`${weekday} ${dmy(day)}: ${count}`)}" aria-label="${esc(`${weekday}: ${count} ${unit}`)}">${count || '–'}</span>`;
+    }).join('');
+    return `<button type="button" class="bcard" data-bu="${esc(b)}" aria-pressed="${b === CUR_BU}" style="--mc:${BU_COL[b] || '#5B6B82'}"><span class="bl">${esc(buName(b))}</span><b>${esc(buName(b))}</b>${ls.length ? '' : `<span class="ls">${esc(T('noBuLines'))}</span>`}<em class="st${n ? ' ok' : ''}">${esc(T('buDone', {n, m: ls.length}))}</em><span class="bcard-days" title="${esc(weekRangeText(weekFrom))}">${days}</span>${EXT_BU.includes(b) ? `<span class="ls">ผลจาก WEB ${esc(b)}</span>` : ''}</button>`;
+  }).join('') || `<div class="empty">ยังไม่มี Production line ที่เปิด Active</div>`;
 }
 function showBU(){ $('#h-bu').hidden = false; $('#h-lines').hidden = true; $('#h-who').hidden = true; renderBUs(); }
 function pickBU(b){ if (!lineModelsForBU(b, true).length) { toast('BU นี้ยังไม่มี Line ที่เปิด Active'); return; } setBU(b); $('#h-bu').hidden = true; $('#h-lines').hidden = false; $('#h-who').hidden = true; $('#bu-cur').textContent = buName(b); renderHome(); window.scrollTo({top:0, behavior:'smooth'}); }
@@ -3198,7 +3218,7 @@ function bindWeekPicker(prefix,state,refresh){
     const day = e.target.closest('[data-week-date]');
     if (day && menu.contains(day)) { state.draftDate = day.dataset.weekDate; renderWeekPicker(prefix,state); const selected = $(`#${prefix}-week-days [aria-pressed="true"]`); if (selected) selected.focus(); }
   });
-  document.addEventListener('click',e=>{ if (!picker.contains(e.target) && !menu.contains(e.target)) closeWeekMenu(prefix); });
+  document.addEventListener('click',e=>{ if (!picker.contains(e.target) && !menu.contains(e.target) && !(e.composedPath && e.composedPath().includes(menu))) closeWeekMenu(prefix); });
   document.addEventListener('keydown',e=>{ if (e.key === 'Escape' && !menu.hidden) { closeWeekMenu(prefix); el('open').focus(); } });
   window.addEventListener('resize',()=>positionWeekMenu(prefix));
   window.addEventListener('scroll',()=>positionWeekMenu(prefix),true);
@@ -3897,6 +3917,9 @@ async function init(){
   }
   try {
     initAssess();
+    HOME_WEEK.selectedDate = reportToday();
+    bindWeekPicker('home', HOME_WEEK, () => { renderWeekPicker('home', HOME_WEEK); renderBUs(); });
+    renderWeekPicker('home', HOME_WEEK);
     bindHome(); applyLang();
     bindDateControls();
     $('#d-date').addEventListener('change', renderDaily);

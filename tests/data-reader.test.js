@@ -25,11 +25,13 @@ test('loads only Self audits from the canonical manifest source', async () => {
   const reader = createDataReader({ fetch: fileFetch() });
   const snapshot = await reader.load();
   const ids = new Set(snapshot.records.map(record => record.id));
+  const expectedSelfCount = JSON.parse(fs.readFileSync(path.join(dataDir, 'g1.json'), 'utf8'))
+    .filter(record => record.type === 'Self').length;
 
   assert.deepEqual(snapshot.sourceFiles, manifest.files);
   assert.deepEqual(snapshot.sourceFiles, ['g1.json']);
-  assert.equal(snapshot.records.length, 93);
-  assert.equal(ids.size, 93);
+  assert.equal(snapshot.records.length, expectedSelfCount);
+  assert.equal(ids.size, expectedSelfCount);
   assert.ok(snapshot.records.every(record => record.type === 'Self'));
   assert.ok(snapshot.records.every(record => record.scores.length === 73));
 });

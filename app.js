@@ -1036,7 +1036,7 @@ const TH_D = ['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
 const dTH = s => { const d = pd(s); return `${TH_D[d.getDay()]} ${d.getDate()} ${TH_M[d.getMonth()]} ${d.getFullYear()+543}`; };
 const dShort = s => { const d = pd(s); return `${d.getDate()}/${d.getMonth()+1}`; };
 const cls = p => p == null ? 'c-none' : p >= TARGET ? 'c-good' : p >= MIDLINE ? 'c-mid' : 'c-bad';
-const col = p => p >= TARGET ? 'var(--good)' : p >= MIDLINE ? '#d49a2a' : 'var(--bad)';
+const col = p => p >= TARGET ? 'var(--good)' : p >= MIDLINE ? 'var(--mid)' : 'var(--bad)';
 const f1 = n => (Math.round(n*10)/10).toFixed(1);
 const avg = a => a.length ? a.reduce((s,x)=>s+x,0)/a.length : null;
 const store = { get(k,d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -1843,7 +1843,7 @@ function openAdminModalError(form, message){
 }
 function buildBuBars(){
   if (isVer(CUR_BU) && !isAdmin()) setBU('');
-  [...(IMP_ON ? ['p-improve'] : []),'p-daily','p-line','p-action','p-exec'].forEach(id => {
+  [...(IMP_ON ? ['p-improve'] : []),'p-daily','p-line','p-action','p-period','p-exec'].forEach(id => {
     const sec = $('#' + id); if (!sec) return; let bar = sec.querySelector(':scope > .bu-bar');
     if (!bar) { bar = document.createElement('div'); bar.className = 'bu-bar noprint'; sec.insertBefore(bar, sec.firstElementChild); }
     if (!bar.dataset.bound) {
@@ -2223,8 +2223,12 @@ const scN = n => Number.isInteger(n) ? String(n) : f2(n);
 const DR = { tab: 'sum', byId: new Map(), groups: new Map(), lines: [] };
 const DAILY_KPI_CHART_PAGE_SIZE = 5;
 const DAILY_AUDITOR_KPI_PAGE_SIZE = 10;
+const DAILY_REPORT_TABLE_PAGE_SIZE = 5;
+const DAILY_REPORT_ISSUE_PAGE_SIZE = 1;
 let dailyKpiChartPage = 0, dailyKpiChartPageKey = '', renderDailyKpiChartPage = null;
 let dailyAuditorKpiPage = 0, dailyAuditorKpiPageKey = '', renderDailyAuditorKpiPage = null;
+let dailyReportPageKey = '', dailyTablePage = 0, dailyIssuePage = 0;
+let renderDailyTablePage = null, renderDailyIssuePage = null;
 /* หัวข้อที่เสียคะแนนของ audit หนึ่ง: [{tp, sc, lost, fails:[ข้อความเกณฑ์], note, photo}] */
 function lostTopics(a, catKey){
   return TOPICS.filter(tp => !catKey || tp.cat === catKey).map(tp => {
@@ -2247,14 +2251,23 @@ const audLabel = a => buOf(a.line) || '';
 async function renderDaily(){
   const date = $('#d-date').value || reportToday(), type = AUDIT_TYPE; REPORT_DATE = date;
   ['#d-kpis','#d-table','#d-find'].forEach(s=>$(s).innerHTML = '<div class="empty">กำลังโหลด…</div>');
+  ['#d-table-pagination','#d-find-pagination'].forEach(s=>$(s).innerHTML = '');
   $('#d-line').innerHTML = '<div class="empty">กำลังโหลด…</div>';
   let all;
   try { all = await audits(date, date); } catch(e) { $('#d-table').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
   const list = perAuditor(all.filter(a=>OK_TYPE(a.type) && inBU(a.line)));
-  const lines = [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])];
-  const kpiLines = lines.slice().sort((a,b)=>lineNumber(a)-lineNumber(b)||lineResultBURank(a)-lineResultBURank(b)||a.localeCompare(b,undefined,{numeric:true}));
+  const submittedLines = new Set(list.map(a=>a.line));
+  const lineOrder = (a,b) => Number(submittedLines.has(b))-Number(submittedLines.has(a))||lineNumber(a)-lineNumber(b)||lineResultBURank(a)-lineResultBURank(b)||a.localeCompare(b,undefined,{numeric:true});
+  const lines = [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])].sort(lineOrder);
+  const kpiLines = lines;
   const groups = new Map(lines.map(l => [l, list.filter(a => a.line === l).sort((a,b)=>(b.pct??-1)-(a.pct??-1))]));
   Object.assign(DR, { date, lines, groups, byId: new Map(list.map(a=>[a.id,a])) });
+  const reportPageKey = `${date}|${CUR_BU}`;
+  if (dailyReportPageKey !== reportPageKey) {
+    dailyReportPageKey = reportPageKey;
+    dailyTablePage = 0;
+    dailyIssuePage = 0;
+  }
   const auditorPageKey = `${date}|${CUR_BU}`;
   if (dailyAuditorKpiPageKey !== auditorPageKey) {
     dailyAuditorKpiPageKey = auditorPageKey;
@@ -2333,27 +2346,49 @@ async function renderDaily(){
     <div class="kpi"><div class="l">เกณฑ์ที่ไม่ผ่าน (เฉลี่ยต่อคน)</div><div class="v">${list.length?f1(nFail/list.length):'–'}</div><div class="s">จาก ${ITEMS.length} เกณฑ์ · รวม ${nFail} จุด</div></div>`;
 
   const hc = (v, b) => v==null ? '<td class="n"><span class="cell c-none">–</span></td>' : `<td class="n"><span class="cell ${cls(v)}" ${b?'style="font-weight:700"':''}>${Math.round(v)}%</span></td>`;
-  const head = `<tr><th>ไลน์ / Auditor</th>${CATS.map(c=>`<th class="n" style="color:${c.color}">${c.key}<br><span style="font-weight:400;color:var(--muted)">${c.w}%</span></th>`).join('')}<th class="n">Process<br><span style="font-weight:400;color:var(--muted)">/${PROC_MAX}</span></th><th class="n">Eff</th><th class="n">Quality</th><th class="n">PTP</th><th>Total</th><th class="n">ผล</th></tr>`;
-  let body = '';
-  lines.forEach(l => {
-    const g = groups.get(l), A = g.length ? avgAudit(g) : null, roster = audsOf(l);
-    body += A ? `<tr class="lrow"><td><b>${esc(l)}</b> <small>เฉลี่ย ${g.length}${roster.length?'/'+roster.length:''} คน</small></td>${CATS.map(c=>hc(A.hit[c.key], 1)).join('')}<td class="n"><b style="font-size:15px">${f1(A.proc)}</b><br><small style="color:var(--muted)">${f1(A.procPct)}%</small></td>${hc(A.effHit,1)}${hc(A.qHit,1)}${hc(A.ptpHit,1)}<td>${mbar(A.pct)}</td><td class="n"><span class="lvl lvl-${A.grade}">${A.grade}</span></td></tr>`
-          : `<tr class="lrow"><td><b>${esc(l)}</b> <small>ยังไม่มีผล</small></td>${CATS.map(()=>hc(null)).join('')}<td class="n">–</td>${hc(null)}${hc(null)}${hc(null)}<td></td><td class="n"><span class="tag">ยังไม่ตรวจ</span></td></tr>`;
-    g.forEach(a => {
-      body += `<tr class="arow"><td><button type="button" class="dline" data-da="${esc(a.id)}">${esc(a.auditor)}</button> <small>${esc(audLabel(a))}</small></td>${CATS.map(c=>`<td class="n"><button type="button" class="dcell" data-da="${esc(a.id)}" data-dc="${c.key}" title="${esc(c.name)} · ${scN(a.cats[c.key])} / ${c.max} · กดดูข้อที่ไม่ผ่าน"><span class="cell ${cls(a.hit[c.key])}">${Math.round(a.hit[c.key])}%</span></button></td>`).join('')}<td class="n">${scN(Math.round(a.proc*100)/100)}<br><small style="color:var(--muted)">${f1(a.procPct)}%</small></td>${hc(a.effHit)}${hc(a.qHit)}${hc(a.ptpHit)}<td>${a.pct!=null?mbar(a.pct):'–'}${a.pendingKPI?'<span class="tag" style="background:#fff5d1;color:#7a5600">รอ Actual</span>':''}</td><td class="n">${a.grade?`<span class="lvl lvl-${a.grade}">${a.grade}</span>`:''}</td></tr>`;
+  const head = `<tr><th>ไลน์ / Auditor</th>${CATS.map(c=>`<th class="n" style="color:${c.color}" title="${esc(c.name)} · น้ำหนัก ${c.w}%">${c.key}</th>`).join('')}<th class="n">Process</th><th class="n">Eff</th><th class="n">Quality</th><th class="n">PTP</th><th>Total</th><th class="n">ผล</th></tr>`;
+  const tablePageCount = Math.max(1, Math.ceil(lines.length / DAILY_REPORT_TABLE_PAGE_SIZE));
+  dailyTablePage = Math.min(dailyTablePage, tablePageCount - 1);
+  const dailyPager = (page, pageCount, pageSize, total, attribute, label) => pageCount > 1
+    ? `<nav class="kpi-chart-pagination noprint" aria-label="${label}"><span>แสดง ${page * pageSize + 1}–${Math.min((page + 1) * pageSize, total)} จาก ${total} ไลน์</span><div class="kpi-chart-page-controls"><button type="button" class="btn sm" ${attribute}="${page - 1}"${page === 0 ? ' disabled' : ''}>ก่อนหน้า</button><span class="kpi-chart-page-number">หน้า ${page + 1} / ${pageCount}</span><button type="button" class="btn sm" ${attribute}="${page + 1}"${page === pageCount - 1 ? ' disabled' : ''}>ถัดไป</button></div></nav>`
+    : '';
+  renderDailyTablePage = allPages => {
+    const start = dailyTablePage * DAILY_REPORT_TABLE_PAGE_SIZE;
+    const pageLines = allPages ? lines : lines.slice(start, start + DAILY_REPORT_TABLE_PAGE_SIZE);
+    let body = '';
+    pageLines.forEach(l => {
+      const g = groups.get(l), A = g.length ? avgAudit(g) : null, roster = audsOf(l);
+      const lineParts = l.match(/^(.*?)\s+(Line\s+\S+)$/i), displayLine = lineParts ? `${esc(lineParts[1])}<br><span style="font-weight:400">${esc(lineParts[2])}</span>` : esc(l);
+      body += A ? `<tr class="lrow"><td><b>${displayLine}</b></td>${CATS.map(c=>hc(A.hit[c.key], 1)).join('')}<td class="n"><span style="font-size:12.5px;color:var(--muted)">${f1(A.procPct)}%</span></td>${hc(A.effHit,1)}${hc(A.qHit,1)}${hc(A.ptpHit,1)}<td>${mbar(A.pct)}</td><td class="n"><span class="lvl lvl-${A.grade}">${A.grade}</span></td></tr>`
+            : `<tr class="lrow"><td><b>${displayLine}</b></td>${CATS.map(()=>hc(null)).join('')}<td class="n">–</td>${hc(null)}${hc(null)}${hc(null)}<td></td><td class="n"><span class="tag">ยังไม่ตรวจ</span></td></tr>`;
+      g.forEach(a => {
+        const parts = a.auditor.trim().split(/\s+/), displayAuditor = parts.length > 1 ? `${parts[0]} ...` : a.auditor;
+        body += `<tr class="arow"><td><button type="button" class="dline" data-da="${esc(a.id)}" title="${esc(a.auditor)}">${esc(displayAuditor)}</button></td>${CATS.map(c=>`<td class="n"><button type="button" class="dcell" data-da="${esc(a.id)}" data-dc="${c.key}" title="${esc(c.name)} · ${scN(a.cats[c.key])} / ${c.max} · กดดูข้อที่ไม่ผ่าน"><span class="cell ${cls(a.hit[c.key])}">${Math.round(a.hit[c.key])}%</span></button></td>`).join('')}<td class="n"><span style="font-size:12.5px;color:var(--muted)">${f1(a.procPct)}%</span></td>${hc(a.effHit)}${hc(a.qHit)}${hc(a.ptpHit)}<td>${a.pct!=null?mbar(a.pct):'–'}${a.pendingKPI?'<span class="tag" style="background:#fff5d1;color:#7a5600">รอ Actual</span>':''}</td><td class="n">${a.grade?`<span class="lvl lvl-${a.grade}">${a.grade}</span>`:''}</td></tr>`;
+      });
+      roster.filter(r => !g.some(a => a.auditor.trim().toLowerCase() === r.name.toLowerCase())).forEach(r => {
+        const parts = r.name.trim().split(/\s+/), displayName = parts.length > 1 ? `${parts[0]} ...` : r.name;
+        body += `<tr class="arow off"><td><span class="dline off" title="${esc(r.name)}">${esc(displayName)}</span></td><td colspan="${CATS.length+5}" style="color:var(--muted);font-size:12.5px">ยังไม่ส่งผล</td><td class="n"><span class="tag">ยังไม่ตรวจ</span></td></tr>`;
+      });
     });
-    roster.filter(r => !g.some(a => a.auditor.trim().toLowerCase() === r.name.toLowerCase())).forEach(r => {
-      body += `<tr class="arow off"><td><span class="dline off">${esc(r.name)}</span> <small>${esc(r.bu)}</small></td><td colspan="${CATS.length+5}" style="color:var(--muted);font-size:12.5px">ยังไม่ส่งผล</td><td class="n"><span class="tag">ยังไม่ตรวจ</span></td></tr>`;
-    });
-  });
-  $('#d-table').innerHTML = `<table class="dtab">${head}<tbody>${body}</tbody></table>`;
+    $('#d-table').innerHTML = `<table class="dtab">${head}<tbody>${body}</tbody></table>`;
+    $('#d-table-pagination').innerHTML = allPages ? '' : dailyPager(dailyTablePage, tablePageCount, DAILY_REPORT_TABLE_PAGE_SIZE, lines.length, 'data-daily-table-page', 'เปลี่ยนหน้าตารางคะแนน');
+  };
+  renderDailyTablePage(false);
 
    
   const blocks = lines.filter(l => groups.get(l).length).map(l => {
     const g = groups.get(l), iss = lineIssues(g);
-    return `<div class="fx-l"><h3>${esc(l)} <small>${g.length} auditor · หัวข้อที่มีคนให้ไม่ผ่าน ${iss.length} หัวข้อ</small></h3>${iss.length ? `<div class="fx">${iss.map((x,xi)=>(xi===8?'</div><details class="fx-more"><summary>ดูหัวข้ออื่นอีก '+(iss.length-8)+' หัวข้อ</summary><div class="fx">':'')+`<div class="fx-i"><span class="dot" style="background:${CAT[x.tp.cat].color}"></span><div style="min-width:0;flex:1"><div class="fx-m">${x.tp.code} · ${x.tp.cat} · <b style="color:var(--bad)">${x.n}/${g.length} คนให้ไม่ผ่าน</b> · เฉลี่ย -${scN(Math.round(x.lost*100)/100)} คะแนน</div><div class="fx-t">${esc(x.tp.sub)} · ${esc(x.tp.t)}</div>${x.crit.map(c=>`<div class="x"><span>${esc(c.it.t)} <b style="color:var(--bad)">(${c.n})</b></span></div>`).join('')}${x.notes.map(n=>`<div class="fx-n">${esc(n.by)}: ${esc(n.t)}${phLinks(n.photo)}</div>`).join('')}</div></div>`).join('')}</div>${iss.length>8?'</details>':''}` : '<div class="empty">ทุกคนให้ผ่านทุกเกณฑ์ 🎉</div>'}</div>`;
+    return `<div class="fx-l"><h3>${esc(l)} <small>${g.length} auditor · หัวข้อที่มีคนให้ไม่ผ่าน ${iss.length} หัวข้อ</small></h3>${iss.length ? `<div class="fx">${iss.map((x,xi)=>(xi===8?'</div><details class="fx-more"><summary>ดูหัวข้ออื่นอีก '+(iss.length-8)+' หัวข้อ</summary><div class="fx">':'')+`<div class="fx-i"><span class="dot" style="background:${CAT[x.tp.cat].color}"></span><div style="min-width:0;flex:1"><div class="fx-m">${x.tp.code} · ${x.tp.cat} · <b style="color:var(--bad)">${x.n}/${g.length} คนให้ไม่ผ่าน</b></div><div class="fx-t">${esc(x.tp.sub)} · ${esc(x.tp.t)}</div>${x.crit.map(c=>`<div class="x"><span>${esc(c.it.t)} <b style="color:var(--bad)">(${c.n})</b></span></div>`).join('')}${x.notes.map(n=>`<div class="fx-n">${esc(n.by)}: ${esc(n.t)}${phLinks(n.photo)}</div>`).join('')}</div></div>`).join('')}</div>${iss.length>8?'</details>':''}` : '<div class="empty">ทุกคนให้ผ่านทุกเกณฑ์ 🎉</div>'}</div>`;
   });
-  $('#d-find').innerHTML = blocks.length ? blocks.join('') : `<div class="empty">ยังไม่มีผลการตรวจของวันนี้</div>`;
+  const issuePageCount = Math.max(1, Math.ceil(blocks.length / DAILY_REPORT_ISSUE_PAGE_SIZE));
+  dailyIssuePage = Math.min(dailyIssuePage, issuePageCount - 1);
+  renderDailyIssuePage = allPages => {
+    const start = dailyIssuePage * DAILY_REPORT_ISSUE_PAGE_SIZE;
+    const pageBlocks = allPages ? blocks : blocks.slice(start, start + DAILY_REPORT_ISSUE_PAGE_SIZE);
+    $('#d-find').innerHTML = pageBlocks.length ? pageBlocks.join('') : `<div class="empty">ยังไม่มีผลการตรวจของวันนี้</div>`;
+    $('#d-find-pagination').innerHTML = allPages ? '' : dailyPager(dailyIssuePage, issuePageCount, DAILY_REPORT_ISSUE_PAGE_SIZE, blocks.length, 'data-daily-issue-page', 'เปลี่ยนหน้าจุดที่ต้องแก้ไข');
+  };
+  renderDailyIssuePage(false);
   renderDailyLines();
 }
 /* แท็บ รายไลน์ · ใส่ Actual (ใส่ครั้งเดียว ใช้กับทุก auditor ของไลน์) */
@@ -2370,7 +2405,7 @@ function renderDailyLines(){
   }</div>`;
 }
 /* หน้าต่างรายละเอียดของ auditor หนึ่งคน (catKey = null → ทุกหมวด) */
-function drModal(id, catKey){
+function drModal(id, catKey, returnFocus = document.activeElement){
   const a = DR.byId.get(id); if (!a) return;
   document.querySelectorAll('.scrim.dmw').forEach(x=>x.remove());
   const nFail = a.scores.filter(v=>+v===0).length;
@@ -2384,7 +2419,11 @@ function drModal(id, catKey){
   const el = document.createElement('div'); el.className = 'scrim dmw';
   el.innerHTML = `<div class="modal dm" role="dialog" aria-modal="true" aria-label="${esc(a.line)}"><div class="dm-h"><div><h3>${esc(a.line)} · ${esc(a.auditor)} · ${catKey ? esc(CAT[catKey].name) : 'ทุกหมวด'}</h3><div class="sub" style="margin:0">${dTHF(a.date)} · ${esc(audLabel(a))} · Total ${a.pct!=null?f1(a.pct)+'%':'–'} · Process ${scN(Math.round(a.proc*100)/100)}/${PROC_MAX} · ไม่ผ่าน ${nFail} เกณฑ์</div></div><div class="ctl">${catKey?'<button class="btn" data-a="all">ดูทุกหมวด</button>':''}<button class="btn" data-a="close">ปิด ×</button></div></div>${body}</div>`;
   document.body.appendChild(el);
-  el.addEventListener('click', e => { const act = e.target.closest('[data-a]')?.dataset.a; if (act === 'all') { drModal(id, null); return; } if (act === 'close' || e.target === el) el.remove(); });
+  const close = (restoreFocus = true) => { el.remove(); document.removeEventListener('keydown', onKey); if (restoreFocus && returnFocus?.isConnected) returnFocus.focus(); };
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  el.addEventListener('click', e => { const act = e.target.closest('[data-a]')?.dataset.a; if (act === 'all') { close(false); drModal(id, null, returnFocus); return; } if (act === 'close' || e.target === el) close(); });
+  document.addEventListener('keydown', onKey);
+  el.querySelector('[data-a="close"]').focus();
 }
 
 /* =================== PAGE : LINE RESULT (สไลด์ 16:9) =================== */
@@ -2892,6 +2931,18 @@ function bindDaily(){
   $('#d-tabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; DR.tab = b.dataset.v;
     $('#d-tabs').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed', String(x===b))); $('#d-sum').hidden = DR.tab !== 'sum'; $('#d-line').hidden = DR.tab !== 'line'; });
   $('#p-daily').addEventListener('click', e => {
+    const tablePage = e.target.closest('[data-daily-table-page]');
+    if (tablePage) {
+      dailyTablePage = Number(tablePage.dataset.dailyTablePage);
+      if (renderDailyTablePage) renderDailyTablePage(false);
+      return;
+    }
+    const issuePage = e.target.closest('[data-daily-issue-page]');
+    if (issuePage) {
+      dailyIssuePage = Number(issuePage.dataset.dailyIssuePage);
+      if (renderDailyIssuePage) renderDailyIssuePage(false);
+      return;
+    }
     const auditorPage = e.target.closest('[data-auditor-kpi-page]');
     if (auditorPage) {
       dailyAuditorKpiPage = Number(auditorPage.dataset.auditorKpiPage);
@@ -2911,8 +2962,17 @@ function bindDaily(){
   $('#d-today').addEventListener('click', () => { $('#d-date').value = reportToday(); renderDaily(); });
   $('#d-pdf').addEventListener('click', () => {
     const t = document.title; document.title = 'NiSE ผลประจำวัน ' + ($('#d-date').value || reportToday());
+    if (renderDailyTablePage) renderDailyTablePage(true);
+    if (renderDailyIssuePage) renderDailyIssuePage(true);
     document.body.classList.add('print-daily');
-    const done = () => { document.body.classList.remove('print-daily'); document.title = t; window.removeEventListener('afterprint', done); };
+    let restored = false;
+    const done = () => {
+      if (restored) return;
+      restored = true;
+      document.body.classList.remove('print-daily'); document.title = t; window.removeEventListener('afterprint', done);
+      if (renderDailyTablePage) renderDailyTablePage(false);
+      if (renderDailyIssuePage) renderDailyIssuePage(false);
+    };
     window.addEventListener('afterprint', done); window.print(); setTimeout(done, 1500);
   });
 }
@@ -2967,9 +3027,10 @@ function renderSBRank(st){
   const start = sbRankPage*SB_RANK_PAGE_SIZE;
   const rows = st.slice(start, start+SB_RANK_PAGE_SIZE).map((x,i)=>{
     const lv = level(x.a);
-    const ms = x.ms ? `<b>${f1(x.ms.pct)}%</b><small>${x.ms.ms}/${x.ms.hc} คน · ${x.ms.pct>=MS_TARGET?`<span class="ok-t">✓ ≥ ${MS_TARGET}%</span>`:`<span class="ng-t">✗ &lt; ${MS_TARGET}%</span>`}</small>` : `<b>–</b><small>ไม่มีข้อมูล</small>`;
+    const msRatio = x.ms ? `${Math.round(x.ms.ms)} / ${Math.round(x.ms.hc)}` : '–';
+    const msPct = x.ms ? `<b class="${x.ms.pct>=MS_TARGET?'ok-t':'ng-t'}">${f1(x.ms.pct)} %</b>` : '<b>–</b>';
     const ef = `<b>${x.eff!=null?f1(x.eff)+'%':'–'}</b><small>${x.h1?`H1 ${f1(x.h1)}% `+(x.eff!=null?arrow(x.eff-x.h1):'–'):'ไม่มี H1'}</small>`;
-    return `<tr><td class="rk">${start+i+1}</td><td><div class="who">${avatar(x.l)}<div><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader||'–')}</small></div></div></td><td class="sc-big">${x.a!=null?f1(x.a):'–'}<small>${x.a!=null&&x.b!=null?arrow(x.a-x.b):x.n?`${x.n} ครั้ง`:'–'}</small></td><td>${lv?`<span class="lvl lvl-${lv}">${lv}</span>`:'<span class="lvl lvl-none">ยังไม่ประเมิน</span>'}</td><td class="rt">${ms}</td><td class="rt">${ef}</td></tr>`;
+    return `<tr><td class="rk">${start+i+1}</td><td><div class="who">${avatar(x.l)}<div><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader||'–')}</small></div></div></td><td class="sc-big">${x.a!=null?f1(x.a):'–'}${x.a!=null&&x.b!=null?`<small>${arrow(x.a-x.b)}</small>`:''}</td><td>${lv?`<span class="lvl lvl-${lv}">${lv}</span>`:'<span class="lvl lvl-none">ยังไม่ประเมิน</span>'}</td><td class="n ms-ratio">${msRatio}</td><td class="n ms-percent">${msPct}</td><td class="rt eff-h1">${ef}</td></tr>`;
   }).join('');
   const range = st.length ? `แสดง ${start+1}–${Math.min(start+SB_RANK_PAGE_SIZE,st.length)} จาก ${st.length} ไลน์` : 'ไม่มีไลน์';
   const pager = pageCount > 1 ? `<div class="sb-rank-pages">
@@ -2977,7 +3038,7 @@ function renderSBRank(st){
     <span class="sb-rank-page-no">หน้า ${sbRankPage+1} / ${pageCount}</span>
     <button type="button" class="btn sm" data-sb-rank-page="1" ${sbRankPage===pageCount-1?'disabled':''}>ถัดไป</button>
   </div>` : '';
-  $('#sb-rank').innerHTML = `<table><thead><tr><th class="n">#</th><th>อันดับไลน์ / หัวหน้าไลน์</th><th class="n">คะแนนเฉลี่ย</th><th>Result</th><th class="rt">Multiskill</th><th class="rt">Eff vs H1</th></tr></thead><tbody>${rows}</tbody></table>
+  $('#sb-rank').innerHTML = `<table><thead><tr><th class="n">#</th><th>อันดับไลน์ / หัวหน้าไลน์</th><th class="n">คะแนนเฉลี่ย</th><th>Result</th><th class="n">Multi-skill</th><th class="n">%</th><th class="rt eff-h1">Eff vs H1</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="sb-rank-footer"><span>${range}</span>${pager}</div>`;
   $('#sb-rank').querySelectorAll('[data-sb-rank-page]').forEach(button=>{
     button.addEventListener('click',()=>{
@@ -3053,25 +3114,35 @@ async function renderPeriod(){
   const work = []; for (let d=p.from; d<=p.to && d<=today; d=addD(d,1)) if (pd(d).getDay()!==0) work.push(d);
   const expected = lines.length*work.length;
   const sent = Math.min(cur.length, expected), rate = expected ? sent/expected*100 : 0;
-  const E = effOf(kCur, cur), EB = effOf(kOld, old);
+  const E = effOf(kCur, cur);
+  const MS = msA(rawP) || msOf(kCur);
   $('#sb-kpis').innerHTML = `
     <div class="sb-kpi"><div class="v" style="color:${A!=null?col(A):'inherit'}">${A!=null?f1(A):'–'}</div><div class="l">คะแนน NiSE เฉลี่ย</div><div class="s">${A!=null&&B!=null?arrow(A-B)+' เทียบช่วงก่อน':A!=null?esc(level(A)):'ยังไม่มีผล'}</div></div>
     <div class="sb-kpi"><div class="v">${f1(rate)}%</div><div class="l">ส่งผลครบ (${sent}/${expected})</div><div class="s">ไลน์ × วันทำงาน</div></div>
-    <div class="sb-kpi"><div class="v">${E!=null?f1(E)+'%':'–'}</div><div class="l">Eff ${W.mode==='week'?'สัปดาห์':'เดือน'}นี้</div><div class="s">H1 ${H1!=null?f1(H1)+'%':'–'} ${E!=null&&H1!=null?arrow(E-H1):''}${E!=null&&EB!=null?` · ก่อน ${f1(EB)}%`:''}</div></div>`;
+    <div class="sb-kpi"><div class="v">${E!=null?f1(E)+'%':'–'}</div><div class="l">Eff vs H1</div><div class="s">H1 ${H1!=null?f1(H1)+'%':'–'}</div></div>
+    <div class="sb-kpi"><div class="v">${MS?f1(MS.pct)+'%':'–'}</div><div class="l">Multi-skill</div><div class="s">${MS?`${MS.ms}/${MS.hc} คน`:''}</div></div>`;
 
   // ---- categories
   $('#sb-cat').innerHTML = CATS.map(c => { const v = avg(cur.map(a=>a.hit[c.key])); return `<div class="catrow"><span style="color:${CAT_COL[c.key]};font-weight:500">${esc(c.name)} <small style="color:var(--muted);font-weight:400">/${c.max}</small></span><span class="b"><i style="width:${v??0}%;background:${v!=null?col(v):'transparent'}"></i></span><span class="pv">${v!=null?f1(v)+'%':'–'}</span></div>`; }).join('');
 
-  // ---- grades
-  const cnt = Object.fromEntries(LEVELS.map(l=>[l[0],0])); cur.forEach(a=>cnt[level(a.pct)]++);
-  $('#sb-grade').innerHTML = `<div class="gbar" role="img" aria-label="สัดส่วน Result">${cur.length?LEVELS.map(l=>cnt[l[0]]?`<i style="width:${cnt[l[0]]/cur.length*100}%;background:${l[2]}" title="${l[0]}: ${cnt[l[0]]}"></i>`:'').join(''):''}</div><div class="glg">${LEVELS.map(l=>`<span><i style="background:${l[2]}"></i>${l[0]} <b>${cnt[l[0]]}</b></span>`).join('')}</div>`;
+  // ---- grades by line
+  const gradeCounts = {'ผ่าน':0,'ไม่ผ่าน':0,'ยังไม่ประเมิน':0};
+  st.forEach(({a,n}) => {
+    if (!n) gradeCounts['ยังไม่ประเมิน']++;
+    else if (a != null && a >= PASS_MIN) gradeCounts['ผ่าน']++;
+    else gradeCounts['ไม่ผ่าน']++;
+  });
+  const gradeTotal = lines.length;
+  const gradeLevels = [...LEVELS,['ยังไม่ประเมิน',null,'#9aa3ae']];
+  $('#sb-grade-total').textContent = gradeTotal;
+  $('#sb-grade').innerHTML = `<div class="gbar" role="img" aria-label="ผลประเมินจากทั้งหมด ${gradeTotal} ไลน์: ผ่าน ${gradeCounts['ผ่าน']}, ไม่ผ่าน ${gradeCounts['ไม่ผ่าน']}, ยังไม่ประเมิน ${gradeCounts['ยังไม่ประเมิน']}">${gradeTotal?gradeLevels.map(l=>{const pct=gradeCounts[l[0]]/gradeTotal*100;return gradeCounts[l[0]]?`<i style="width:${pct}%;background:${l[2]}" title="${l[0]}: ${gradeCounts[l[0]]} ไลน์ (${pct.toFixed(1)}%)"><span>${Math.round(pct)}%</span></i>`:''}).join(''):''}</div><div class="glg">${gradeLevels.map(l=>`<span><i style="background:${l[2]}"></i>${l[0]} <b>${gradeCounts[l[0]]}</b></span>`).join('')}</div>`;
 
   // ---- trend (8 weeks / 6 months)
   $('#sb-trend-t').textContent = W.mode==='week' ? `รายสัปดาห์ (${tq.length} สัปดาห์)` : `รายเดือน (${tq.length} เดือน)`;
   const tser = tq.map(q => { const kq = kp.filter(r=>inQ(r,q)); const m = msA(perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && inQ(a,q)))) || msOf(kq); return {lab:q.short, cur:q===p, nise:avg(T.filter(a=>inQ(a,q)).map(a=>a.pct)), eff:effOf(kq, T.filter(a=>inQ(a,q))), ms:m?m.pct:null}; });
   $('#sb-trend').innerHTML = sbTrendSVG(tser, H1, TG);
 
-  W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && inQ(a,prev))) : [], A, E, H1, MS: msA(rawP) || msOf(kCur) };
+  W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && inQ(a,prev))) : [], A, E, H1, MS };
   renderSR();
   renderDetail(p, prev, uniq, type);
 }
@@ -3103,29 +3174,51 @@ const srFoot = () => `<div class="s-foot"><span>${esc(ST('foot'))}</span><span>N
 const srWrap = (inner, name) => `<div class="sl-wrap" data-name="${esc(name)}"><div class="slide">${inner}</div></div>`;
 /* สไลด์หลัก: ผลรายหมวด + จุดที่ต้องแก้ก่อน 1·2·3 */
 function srMain(){
-  const R = W.sr, p = R.p, top = srTop();
+  const R = W.sr, p = R.p;
   const fails = {}; CATS.forEach(c => fails[c.key] = 0);
   R.rawP.forEach(a => a.scores.forEach((v,i) => { if (+v === 0) fails[ITEMS[i].cat]++; }));
   const rows = CATS.map(c => ({c, v: avg(R.cur.map(a => a.hit[c.key])), b: avg(R.old.map(a => a.hit[c.key]))}));
-  const has = rows.filter(r => r.v != null), worst = has.slice().sort((a,b)=>a.v-b.v)[0], best = has.slice().sort((a,b)=>b.v-a.v)[0];
   const tbl = R.cur.length ? `<table class="sr-t"><thead><tr><th>${esc(ST('cat'))}</th><th class="n">${esc(ST('score'))}</th><th class="n">${esc(ST('vs', {p: R.prev ? R.prev.short : '–'}))}</th><th class="n">${esc(ST('fails'))}</th><th class="c">${esc(ST('status'))}</th></tr></thead><tbody>${
-    rows.map(r => `<tr><td class="cn"><i style="background:${CAT_COL[r.c.key]}"></i><b>${esc(catLab(r.c))}</b></td><td class="n" style="font-weight:700;color:${r.v!=null?col(r.v):'#9aa5b5'}">${r.v!=null?f1(r.v)+'%':'–'}</td><td class="n">${r.v!=null&&r.b!=null?srArrow(r.v-r.b):srArrow(null)}</td><td class="n">${fails[r.c.key]}</td><td class="c">${r.v!=null?`<span class="sr-st ${stCls(r.v)}">${esc(ST(stCls(r.v)))}</span>`:''}</td></tr>`).join('')}</tbody></table>
-    <div class="sr-note">${worst ? `${esc(ST('urge'))}: <b>${esc(catLab(worst.c))} (${f1(worst.v)}%)</b> · ${esc(ST('best'))}: <u>${esc(catLab(best.c))} (${f1(best.v)}%)</u>` : ''}</div>` : `<div class="empty">${esc(ST('noData'))}</div>`;
-  const kp = `<div class="sr-kp"><div><span>${esc(ST('kN'))}</span><b style="color:${R.A!=null?col(R.A):'inherit'}">${R.A!=null?f1(R.A)+'%':'–'}</b></div><div><span>${esc(ST('kE'))}</span><b>${R.E!=null?f1(R.E)+'%':'–'}</b><small>H1 ${R.H1!=null?f1(R.H1)+'%':'–'}</small></div><div><span>${esc(ST('kM'))}</span><b>${R.MS?f1(R.MS.pct)+'%':'–'}</b><small>${R.MS?`${R.MS.ms}/${R.MS.hc} ${esc(ST('people'))}`:''}</small></div></div>`;
-  // จุดที่ต้องแก้ก่อน: หัวข้อที่ไม่ผ่านบ่อยที่สุด 3 อันดับ
+    rows.map(r => `<tr><td class="cn"><i style="background:${CAT_COL[r.c.key]}"></i><b>${esc(catLab(r.c))}</b></td><td class="n" style="font-weight:700;color:${r.v!=null?col(r.v):'#9aa5b5'}">${r.v!=null?f1(r.v)+'%':'–'}</td><td class="n">${r.v!=null&&r.b!=null?srArrow(r.v-r.b):srArrow(null)}</td><td class="n">${fails[r.c.key]}</td><td class="c">${r.v!=null?`<span class="sr-st ${stCls(r.v)}">${esc(ST(stCls(r.v)))}</span>`:''}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">${esc(ST('noData'))}</div>`;
+  // จุดที่ต้องแก้ก่อน: หัวข้อที่ไม่ผ่านบ่อยที่สุด 5 อันดับ
   const tps = TOPICS.map(tp => { let n = 0; const ls = {}, it = {}; const notes = [];
     R.rawP.forEach(a => { let f = 0; for (let i = tp.first; i < tp.first + tp.n; i++) if (+a.scores[i] === 0) { f++; it[i] = (it[i] || 0) + 1; }
-      if (f) { n += f; ls[a.line] = (ls[a.line] || 0) + f; const t = a.notes && a.notes[tp.no]; if (t) notes.push({ts:a.ts, t}); } });
-    return {tp, n, ls, it, note: notes.sort((x,y)=>String(x.ts).localeCompare(String(y.ts))).pop()}; }).filter(x => x.n).sort((a,b)=>b.n-a.n).slice(0, 3);
-  const NC = ['#E36C0A', '#2E7D4E', '#1A4593'];
+      if (f) { n += f; ls[a.line] = (ls[a.line] || 0) + f; const t = a.notes && a.notes[tp.no]; if (t) notes.push({ts:a.ts, by:a.auditor, t}); } });
+    const sortedNotes = notes.sort((x,y)=>String(x.ts).localeCompare(String(y.ts)));
+    return {tp, n, ls, it, notes:sortedNotes, note:sortedNotes[sortedNotes.length - 1]}; }).filter(x => x.n).sort((a,b)=>b.n-a.n).slice(0, 5);
+  W.srIssues = tps;
+  const NC = ['#E36C0A', '#2E7D4E', '#1A4593', '#5A3EA0', '#B5531C'];
   const fx = tps.length ? tps.map((x,i) => { const L = topicLab(x.tp), mi = +Object.entries(x.it).sort((a,b)=>b[1]-a[1])[0][0], ml = Object.entries(x.ls).sort((a,b)=>b[1]-a[1])[0][0], c = CATS.find(c => c.key === x.tp.cat);
-      return `<div class="sr-fi"><span class="no" style="background:${NC[i]}">${i+1}</span><div class="bd"><div class="tt"><b>${x.tp.no}. ${esc(L[0])}</b><span class="ct" style="background:${CAT_COL[c.key]}">${esc(c.key)}</span></div>
+      return `<button type="button" class="sr-fi sr-fi-trigger" data-sr-issue="${i}" aria-haspopup="dialog" aria-label="${esc(L[0])} · ${esc(ST('times', {n: x.n}))}"><span class="no" style="background:${NC[i]}">${i+1}</span><div class="bd"><div class="tt"><b>${x.tp.no}. ${esc(L[0])}</b><span class="ct" style="background:${CAT_COL[c.key]}">${esc(c.key)}</span></div>
         <div class="mt">${esc(L[1])} · ${esc(ST('times', {n: x.n}))} · ${esc(ST('lines', {n: Object.keys(x.ls).length}))} · ${esc(ST('most', {l: ml}))}</div>
-        <div class="cr">• ${esc(L[2][mi - x.tp.first] || ITEMS[mi].t)}</div>${x.note ? `<div class="nt">${esc(ST('note', {t: x.note.t}))}</div>` : ''}</div></div>`; }).join('')
+        <div class="cr">• ${esc(L[2][mi - x.tp.first] || ITEMS[mi].t)}</div>${x.note ? `<div class="nt">${esc(ST('note', {t: x.note.t}))}</div>` : ''}</div></button>`; }).join('')
     : `<div class="empty">${esc(R.cur.length ? ST('none') : ST('noData'))}</div>`;
-  return srWrap(`${top(W.mode === 'week' ? ST('wk') : ST('mo'))}
-    <div class="sr-body"><div class="sr-box"><h4>${esc(ST('catT'))} <small>${esc(W.mode === 'week' ? ST('wkW') : ST('moW'))}</small></h4>${tbl}${kp}</div>
-    <div class="sr-box"><h4>${esc(ST('fixT'))} · ${esc(srNext(p))}</h4><div class="sr-fx">${fx}</div></div></div>${srFoot()}`, 'SummaryResult');
+  return srWrap(`<div class="sr-body"><div class="sr-box"><h4>${esc(ST('catT'))} <small>${esc(W.mode === 'week' ? ST('wkW') : ST('moW'))}</small></h4>${tbl}</div>
+    <div class="sr-box"><h4>${esc(ST('fixT'))} · ${esc(srNext(p))}</h4><div class="sr-fx${tps.length > 3 ? ' sr-fx-compact' : ''}">${fx}</div></div></div>`, 'SummaryResult');
+}
+function srIssueDetail(button){
+  const index = Number(button.dataset.srIssue), x = W.srIssues[index];
+  if (!Number.isInteger(index) || !x) return;
+  const L = topicLab(x.tp), c = CATS.find(c => c.key === x.tp.cat);
+  const items = Object.entries(x.it).sort((a,b)=>b[1]-a[1]).map(([i,n]) => {
+    const itemIndex = Number(i);
+    return `<div class="sr-issue-row"><span>${esc(L[2][itemIndex - x.tp.first] || ITEMS[itemIndex].t)}</span><b>${esc(ST('times', {n}))}</b></div>`;
+  }).join('');
+  const lines = Object.entries(x.ls).sort((a,b)=>b[1]-a[1]).map(([line,n]) =>
+    `<div class="sr-issue-row"><span>${esc(line)}</span><b>${esc(ST('times', {n}))}</b></div>`).join('');
+  const notes = x.notes.map(note => `<div class="sr-issue-note">${note.by ? `<b>${esc(note.by)}:</b> ` : ''}${esc(note.t)}</div>`).join('');
+  const el = document.createElement('div'); el.className = 'scrim sr-issue-scrim';
+  el.innerHTML = `<div class="modal sr-issue-modal" role="dialog" aria-modal="true" aria-labelledby="sr-issue-title">
+    <div class="sr-issue-head"><div><span class="sr-issue-cat" style="background:${CAT_COL[c.key]}">${esc(c.key)}</span><h3 id="sr-issue-title">${x.tp.no}. ${esc(L[0])}</h3></div><button type="button" class="btn sm" data-a="close" aria-label="ปิด">×</button></div>
+    <div class="sr-issue-meta"><span>${esc(ST('times', {n:x.n}))}</span><span>${esc(ST('lines', {n:Object.keys(x.ls).length}))}</span></div>
+    <div class="sr-issue-columns"><section><h4>${esc(ST('crit'))}</h4><div class="sr-issue-list">${items}</div></section><section><h4>${esc(ST('nl'))}</h4><div class="sr-issue-list">${lines}</div></section></div>
+    ${notes ? `<div class="sr-issue-notes">${notes}</div>` : ''}</div>`;
+  document.body.appendChild(el);
+  const close = () => { el.remove(); document.removeEventListener('keydown', onKey); if (button.isConnected) button.focus(); };
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-a="close"]')) close(); });
+  document.addEventListener('keydown', onKey);
+  el.querySelector('[data-a="close"]').focus();
 }
 /* สไลด์ 1: ภาพรวม (Weekly / Monthly Summary ด้านบน ย่อให้พอดี 16:9) */
 function srOverview(){
@@ -3272,11 +3365,59 @@ function srPrint(html, executive = false){
   window.addEventListener('afterprint', done); setTimeout(() => window.print(), 300);
 }
 function bindSR(){
-  $('#sr-png').addEventListener('click', async () => { const s = document.querySelector('#sr-slide .slide'); if (!s) return; const b = $('#sr-png'); b.disabled = true;
-    try { const url = await slidePng(s); const a = document.createElement('a'); a.href = url; a.download = `NiSE_SummaryResult_${CUR_BU || 'All'}_${W.sr.p.short.replace(/\W+/g,'')}_${srLang().toUpperCase()}.png`; document.body.appendChild(a); a.click(); a.remove(); } catch(e) { toast(String(e), { assertive: true }); }
-    b.disabled = false; });
-  $('#sr-pdf').addEventListener('click', () => { if (W.sr) srPrint(srMain()); });
-  $('#sr-deck').addEventListener('click', () => { if (W.sr) srPrint(srOverview() + srMain() + srMatrix() + srPareto()); });
+  $('#sr-slide').addEventListener('click', e => {
+    const issue = e.target.closest('[data-sr-issue]');
+    if (issue) srIssueDetail(issue);
+  });
+  const exportButton = $('#sr-export-btn'), exportMenu = $('#sr-export-menu');
+  document.body.appendChild(exportMenu);
+  const positionMenu = () => {
+    const r = exportButton.getBoundingClientRect(), w = exportMenu.offsetWidth, h = exportMenu.offsetHeight;
+    exportMenu.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+    exportMenu.style.top = `${r.bottom + h + 8 <= innerHeight - 8 ? r.bottom + 8 : Math.max(8, r.top - h - 8)}px`;
+  };
+  const setMenuOpen = (open, returnFocus = false) => {
+    exportMenu.hidden = !open;
+    exportButton.setAttribute('aria-expanded', String(open));
+    if (open) { positionMenu(); exportMenu.querySelector('[role="menuitem"]').focus(); }
+    else if (returnFocus) exportButton.focus();
+  };
+  exportButton.addEventListener('click', () => setMenuOpen(exportMenu.hidden));
+  exportMenu.addEventListener('click', async e => {
+    const option = e.target.closest('[data-export]');
+    if (!option) return;
+    const action = option.dataset.export;
+    setMenuOpen(false, true);
+    if (action === 'png') {
+      const s = document.querySelector('#sr-slide .slide');
+      if (!s || !W.sr) return;
+      option.disabled = true;
+      try {
+        const url = await slidePng(s), a = document.createElement('a');
+        a.href = url; a.download = `NiSE_SummaryResult_${CUR_BU || 'All'}_${W.sr.p.short.replace(/\W+/g,'')}_${srLang().toUpperCase()}.png`;
+        document.body.appendChild(a); a.click(); a.remove();
+      } catch(e) { toast(String(e), { assertive: true }); }
+      finally { option.disabled = false; }
+    } else if (action === 'pdf' && W.sr) srPrint(srMain());
+    else if (action === 'deck' && W.sr) srPrint(srOverview() + srMain() + srMatrix() + srPareto());
+  });
+  exportMenu.addEventListener('keydown', e => {
+    const options = [...exportMenu.querySelectorAll('[role="menuitem"]:not(:disabled)')];
+    const current = options.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMenuOpen(false, true); return; }
+    let next = current;
+    if (e.key === 'ArrowDown') next = (current + 1) % options.length;
+    else if (e.key === 'ArrowUp') next = (current - 1 + options.length) % options.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = options.length - 1;
+    else return;
+    e.preventDefault(); options[next].focus();
+  });
+  document.addEventListener('click', e => {
+    if (!exportMenu.hidden && !exportMenu.contains(e.target) && e.target !== exportButton) setMenuOpen(false);
+  });
+  window.addEventListener('resize', () => { if (!exportMenu.hidden) positionMenu(); });
+  window.addEventListener('scroll', () => { if (!exportMenu.hidden) positionMenu(); }, true);
   window.addEventListener('resize', () => { if (PAGE === 'period' || PAGE === 'exec') lrScale(); });
 }
 
@@ -3305,7 +3446,7 @@ function sbTrendSVG(ser, H1, TG){
   return `<svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="แนวโน้มคะแนน NiSE, Eff และ Multiskill">${g}</svg>`;
 }
 
-const HEAT_PAGE_SIZE = 8;
+const HEAT_PAGE_SIZE = 7;
 let heatPage = 0;
 function renderHeatmap(lineStats, days, cur){
   if (!cur.length) {

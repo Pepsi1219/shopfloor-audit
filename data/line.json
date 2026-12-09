@@ -15,14 +15,14 @@
   },
   {
     "bu": "EA",
-    "line": "Line 2231",
+    "line": "Line 2230",
     "leader": "Ms.Phương",
     "h1": "",
     "active": true
   },
   {
     "bu": "EA",
-    "line": "Line 2232",
+    "line": "Line 2231",
     "leader": "Ms.Phương",
     "h1": "",
     "active": true
@@ -69,6 +69,21 @@
     "h1": "",
     "active": true
   },
+  {
+    "bu": "NYG2",
+    "line": "Line 29",
+    "leader": "จุ๋ม",
+    "h1": "",
+    "active": true
+  },
+  {
+    "bu": "NYG2",
+    "line": "Line 52",
+    "leader": "บุ๋ม",
+    "h1": "",
+    "active": true
+  },
+  
   {
     "bu": "NYG3",
     "line": "Line 28",

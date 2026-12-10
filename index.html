@@ -13,6 +13,7 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600&amp;family=Noto+Sans+Lao:wght@400;600&amp;display=swap">
+<link rel="preconnect" href="https://drive.google.com">
 
 </head>
 <body class="is-loading">
@@ -56,7 +57,13 @@
       <a href="#home" data-p="home" data-t="tabAssess" aria-current="page">ประเมิน</a>
       <a href="#daily" data-p="daily" data-t="tabDaily" aria-current="false">รายงานรายวัน</a>
       <a href="#line" data-p="line" aria-current="false">Line Result</a>
-      <a href="#action" data-p="action" aria-current="false">Action Plan</a>
+      <div class="tab-group" id="action-tab">
+        <button type="button" class="tab-trigger" data-p="action" aria-current="false" aria-expanded="false" aria-controls="action-submenu">Action Plan <span aria-hidden="true">⌄</span></button>
+        <div class="tab-submenu" id="action-submenu" role="group" aria-label="Action Plan" hidden>
+          <a href="#action-open" data-action-view="open" aria-current="false">Open (…)</a>
+          <a href="#action-close" data-action-view="close" aria-current="false">Close (…)</a>
+        </div>
+      </div>
       <a href="#period" data-p="period" aria-current="false">Summary</a>
       <a href="#exec" data-p="exec" aria-current="false">Executive ★</a>
       <a href="#line-model" class="admin-only" data-p="line-model" aria-current="false">Line model</a>
@@ -242,6 +249,12 @@
 <section class="page" id="p-action">
   <div class="bu-bar noprint"><span>BU</span><button type="button" data-bu="NYG1" aria-pressed="false">NYG1</button><button type="button" data-bu="NYG2" aria-pressed="false">NYG2</button><button type="button" data-bu="NYG3" aria-pressed="true">NYG3</button><button type="button" data-bu="NYG4" aria-pressed="false">NYG4</button><button type="button" data-bu="TRM" aria-pressed="false">TRM</button><button type="button" data-bu="EA" aria-pressed="false">EA</button><button type="button" data-bu="*" aria-pressed="false">ทุก BU</button></div><h1>Action Plan</h1>
   <div class="dr-ctl noprint">
+    <label class="ap-picture-toggle">
+      <input type="checkbox" id="ap-photo-toggle" aria-label="แสดงรูปภาพ">
+      <span class="ap-picture-switch" aria-hidden="true"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m21 15-5-5L5 20"></path></svg>
+      <span>Picture</span>
+    </label>
     <div class="date-control" data-date-control>
       <button type="button" class="date-step" data-date-step="-1" aria-label="วันก่อนหน้า"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
       <div class="date-current"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg><span data-date-display aria-hidden="true">--/--/----</span><input type="date" class="date-native" id="ap-date" aria-label="เลือกวันที่"></div>
@@ -252,7 +265,7 @@
       <button type="button" class="inp line-filter-trigger" id="ap-line-trigger" aria-label="เลือกไลน์" aria-haspopup="listbox" aria-expanded="false" aria-controls="ap-line-menu"><span class="line-filter-label" id="ap-line-label">ทุกไลน์ (BU NYG4)</span><span class="line-filter-caret" aria-hidden="true">⌄</span></button>
       <div class="line-filter-menu" id="ap-line-menu" role="listbox" aria-label="เลือกไลน์" hidden=""></div>
     </div>
-    <select class="inp" id="ap-filter" style="width:auto"><option value="">ทุกสถานะ</option><option value="Open">Open</option><option value="In progress">In progress</option><option value="Done">Done</option><option value="photo">เฉพาะที่มีรูป</option></select>
+    <select class="inp" id="ap-filter" style="width:auto"><option value="">ทั้งหมด</option><option value="photo">เฉพาะที่มีรูป</option></select>
     <button class="btn pri" id="ap-pdf" aria-label="Export PDF" title="Export PDF"><svg class="ap-pdf-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path><path d="M12 15V3"></path></svg><span class="ap-pdf-label">Export PDF</span></button>
   </div>
   <div id="ap-body"><div class="empty">NYG4 Line 05: ยังไม่มีผลตรวจวันที่ 25/11/2026</div><div class="empty">NYG4 Line 17: ยังไม่มีผลตรวจวันที่ 25/11/2026</div></div>

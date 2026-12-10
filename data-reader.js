@@ -20,6 +20,41 @@
     return JSON.parse(JSON.stringify(value));
   }
 
+  function groupFindings(rows) {
+    const groups = new Map();
+    rows.forEach(finding => {
+      const trimmedNote = typeof finding.note === 'string' ? finding.note.trim() : '';
+      const note = trimmedNote && trimmedNote !== '.' ? trimmedNote : null;
+      const groupType = note == null ? 'topic' : 'note';
+      const groupValue = note == null ? finding.topicNo : note;
+      const key = JSON.stringify([finding.auditId, groupType, groupValue]);
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          auditId: finding.auditId,
+          note,
+          topicNo: note == null ? finding.topicNo : null,
+          topicNos: [],
+          findings: []
+        };
+        groups.set(key, group);
+      }
+      if (!group.topicNos.includes(finding.topicNo)) group.topicNos.push(finding.topicNo);
+      group.findings.push(finding);
+    });
+    return [...groups.values()];
+  }
+
+  function matchFindings(rows, auditIds, topicCode) {
+    const auditIdSet = new Set(auditIds.map(String));
+    const itemPrefix = topicCode + '.';
+    return rows.filter(finding =>
+      auditIdSet.has(String(finding.auditId)) &&
+      typeof finding.itemCode === 'string' &&
+      finding.itemCode.startsWith(itemPrefix)
+    );
+  }
+
   function validateDate(value, label) {
     if (typeof value !== 'string' || !DATE_PATTERN.test(value)) {
       throw new Error(label + ' must be a valid YYYY-MM-DD date');
@@ -66,7 +101,9 @@
     const lineConfigPath = options.lineConfigPath || 'data/line.json';
     const auditorConfigPath = options.auditorConfigPath || 'data/auditor.json';
     const assessmentPath = options.assessmentPath || 'data/assessment.json';
+    const findingsPath = options.findingsPath || 'data/audit-findings.json';
     let snapshotPromise = null;
+    let findingsPromise = null;
 
     async function readJson(path) {
       const response = await fetchJson(path, { cache: 'no-store' });
@@ -214,6 +251,71 @@
       return rows.map(clone);
     }
 
+    async function getFindings(date) {
+      if (date != null) validateDate(date, 'date');
+      if (!findingsPromise) {
+        findingsPromise = readJson(findingsPath).then(rows => {
+          if (!Array.isArray(rows)) throw new Error(findingsPath + ' must contain a JSON array');
+
+          const seenIds = new Set();
+          rows.forEach((finding, index) => {
+            const label = findingsPath + ' record ' + (index + 1);
+            if (!isObject(finding)) throw new Error(label + ' must be a JSON object');
+            if (typeof finding.findingId !== 'string' || !finding.findingId.trim()) {
+              throw new Error(label + ' has no valid findingId');
+            }
+            if (seenIds.has(finding.findingId)) {
+              throw new Error(findingsPath + ' contains duplicate findingId ' + finding.findingId);
+            }
+            seenIds.add(finding.findingId);
+            if (typeof finding.auditId !== 'string' || !finding.auditId.trim()) {
+              throw new Error(label + ' has no valid auditId');
+            }
+            validateDate(finding.date, label + '.date');
+            if (typeof finding.line !== 'string' || !finding.line.trim()) {
+              throw new Error(label + ' has no valid line');
+            }
+            if (typeof finding.type !== 'string' || !finding.type.trim()) {
+              throw new Error(label + ' has no valid type');
+            }
+            if (!Number.isInteger(finding.topicNo) || finding.topicNo < 1) {
+              throw new Error(label + ' has no valid topicNo');
+            }
+            if (typeof finding.itemCode !== 'string' || !finding.itemCode.trim()) {
+              throw new Error(label + ' has no valid itemCode');
+            }
+            if (finding.findingId !== finding.auditId + ':' + finding.itemCode) {
+              throw new Error(label + '.findingId must match auditId and itemCode');
+            }
+            if (typeof finding.category !== 'string' || !finding.category.trim()) {
+              throw new Error(label + ' has no valid category');
+            }
+            if (typeof finding.criteria !== 'string' || !finding.criteria.trim()) {
+              throw new Error(label + ' has no valid criteria');
+            }
+            if (finding.note != null && typeof finding.note !== 'string') {
+              throw new Error(label + '.note must be a string or null');
+            }
+            if (!Array.isArray(finding.photos) ||
+                finding.photos.some(photo => typeof photo !== 'string' || !photo.trim())) {
+              throw new Error(label + '.photos must contain non-empty strings');
+            }
+            if (finding.sourceRow != null &&
+                (!Number.isInteger(finding.sourceRow) || finding.sourceRow < 2)) {
+              throw new Error(label + ' has no valid sourceRow');
+            }
+          });
+          return rows;
+        }).catch(error => {
+          findingsPromise = null;
+          throw error;
+        });
+      }
+
+      const rows = await findingsPromise;
+      return rows.filter(finding => date == null || finding.date === date).map(clone);
+    }
+
     async function getConfig() {
       const [{ records }, lineModels, auditorModels] = await Promise.all([
         load(),
@@ -295,10 +397,10 @@
       return [...latestByKey.values()].map(({ ts, ...action }) => action);
     }
 
-    return Object.freeze({ load, getAudits, getKPI, getAssessment, getConfig, getActions });
+    return Object.freeze({ load, getAudits, getKPI, getAssessment, getFindings, getConfig, getActions });
   }
 
-  const api = Object.freeze({ createDataReader });
+  const api = Object.freeze({ createDataReader, groupFindings, matchFindings });
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.NiseDataReader = api;
 })(typeof globalThis === 'undefined' ? this : globalThis);

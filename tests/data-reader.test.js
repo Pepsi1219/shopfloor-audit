@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { createDataReader } = require('../data-reader.js');
+const { createDataReader, groupFindings, matchFindings } = require('../data-reader.js');
 
 const dataDir = path.join(__dirname, '..', 'data');
 const manifest = JSON.parse(fs.readFileSync(path.join(dataDir, 'manifest.json'), 'utf8'));
@@ -139,6 +139,61 @@ test('loads Line model config and embedded actions', async () => {
     position
   })));
   assert.ok(actions.some(action => action.key.startsWith(recordWithActions.date + '|')));
+});
+
+test('loads normalized audit findings and filters them by date', async () => {
+  const reader = createDataReader({ fetch: fileFetch() });
+  const findings = await reader.getFindings();
+  const date = '2026-11-20';
+  const datedFindings = await reader.getFindings(date);
+
+  assert.equal(findings.length, 2037);
+  assert.equal(new Set(findings.map(finding => finding.findingId)).size, findings.length);
+  assert.ok(findings.every(finding =>
+    finding.findingId === `${finding.auditId}:${finding.itemCode}` &&
+    Array.isArray(finding.photos)
+  ));
+  assert.ok(datedFindings.length > 0);
+  assert.ok(datedFindings.every(finding => finding.date === date));
+  const sampleFinding = matchFindings(findings, ['a1a5a430'], '6S-1');
+  assert.equal(sampleFinding.length, 1);
+  assert.equal(sampleFinding[0].itemCode, '6S-1.2');
+  assert.equal(sampleFinding[0].criteria, 'จุดโหลดมีป้ายระบุชัดเจน และชิ้นงานตรงตาม Visual');
+  const photoFinding = matchFindings(findings, ['a1a5a430'], '6S-2');
+  assert.equal(photoFinding.length, 1);
+  assert.equal(photoFinding[0].itemCode, '6S-2.3');
+  assert.equal(photoFinding[0].photos.length, 1);
+});
+
+test('groups finding rows by AuditID and Note with topic fallback for blank notes', () => {
+  const groups = groupFindings([
+    { auditId: 'A1', topicNo: 1, note: ' shared note ', itemCode: '6S-1.1' },
+    { auditId: 'A1', topicNo: 2, note: 'shared note', itemCode: 'LM-2.1' },
+    { auditId: 'A1', topicNo: 1, note: null, itemCode: '6S-1.2' },
+    { auditId: 'A1', topicNo: 1, note: '.', itemCode: '6S-1.3' },
+    { auditId: 'A1', topicNo: 2, note: null, itemCode: 'LM-2.2' },
+    { auditId: 'A2', topicNo: 1, note: 'shared note', itemCode: '6S-1.1' }
+  ]);
+  const sharedNote = groups.find(group => group.auditId === 'A1' && group.note === 'shared note');
+  const blankTopic = groups.find(group => group.auditId === 'A1' && group.topicNo === 1);
+
+  assert.equal(groups.length, 4);
+  assert.deepEqual(sharedNote.topicNos, [1, 2]);
+  assert.equal(sharedNote.findings.length, 2);
+  assert.equal(blankTopic.findings.length, 2);
+});
+
+test('matches finding item codes to a topic only for selected AuditIDs', () => {
+  const rows = [
+    { auditId: 'a1a5a430', itemCode: '6S-1.2' },
+    { auditId: 'a1a5a430', itemCode: '6S-10.1' },
+    { auditId: 'different-audit', itemCode: '6S-1.1' }
+  ];
+
+  assert.deepEqual(
+    matchFindings(rows, ['a1a5a430'], '6S-1'),
+    [rows[0]]
+  );
 });
 
 test('validates the auditor JSON schema', async () => {

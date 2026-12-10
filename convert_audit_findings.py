@@ -18,7 +18,6 @@ REQUIRED_COLUMNS = (
     "Category",
     "Criteria",
     "Note",
-    "Photo",
 )
 
 
@@ -110,12 +109,6 @@ def convert():
 
             note_value = cell("Note")
             note = None if note_value is None or not str(note_value).strip() else str(note_value)
-            photo_value = cell("Photo")
-            photos = (
-                [photo.strip() for photo in str(photo_value).splitlines() if photo.strip()]
-                if photo_value is not None
-                else []
-            )
 
             findings.append(
                 {
@@ -130,7 +123,7 @@ def convert():
                     "category": category,
                     "criteria": criteria,
                     "note": note,
-                    "photos": photos,
+                    "photos": [],
                 }
             )
     finally:

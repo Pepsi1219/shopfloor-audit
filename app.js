@@ -2955,10 +2955,92 @@ function bindIMP(){
 }
 
 /* =================== PAGE : ACTION PLAN =================== */
-const AP = { acts: new Map(), timers: {}, showPhotos: false };
+const AP = { acts: new Map(), timers: {}, showPhotos: false, previousOpenIssues: [], expandAllLinesOnRender: false };
 const apKey = (date, line, no) => [date, line, no].join('|');
-function setAPActionCounts(open, close){
-  $('#action-submenu [data-action-view="open"]').textContent = `Open (${open == null ? '…' : open})`;
+const apFormatDate = date => {
+  if (!date) return '';
+  const [year, month, day] = date.split('-');
+  return `${day}/${month}/${year}`;
+};
+const apDatePlusDays = (date, days) => {
+  const result = new Date(date + 'T00:00:00Z');
+  result.setUTCDate(result.getUTCDate() + days);
+  return result.toISOString().slice(0, 10);
+};
+const apStatus = (action, findings) =>
+  findings.some(finding => finding.date) ? 'Done' : action.status || 'Open';
+function apIssueHistory(records, findings, lineFilter){
+  const scopedRecords = records.filter(a =>
+    OK_TYPE(a.type) && inBU(a.line) && (!lineFilter || a.line === lineFilter)
+  );
+  const list = perAuditor(scopedRecords);
+  const findingsByAuditId = new Map();
+  findings.forEach(finding => {
+    const auditId = String(finding.auditId);
+    if (!findingsByAuditId.has(auditId)) findingsByAuditId.set(auditId, []);
+    findingsByAuditId.get(auditId).push(finding);
+  });
+  const groups = new Map();
+  list.forEach(a => {
+    const key = a.date + '\u0000' + a.line;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(a);
+  });
+  const actionsByGroup = new Map();
+  scopedRecords.forEach(a => Object.entries(a.acts || {}).forEach(([no, action]) => {
+    const key = a.date + '\u0000' + a.line;
+    if (!actionsByGroup.has(key)) actionsByGroup.set(key, new Map());
+    const topicActions = actionsByGroup.get(key);
+    const previous = topicActions.get(no);
+    if (!previous || a.ts > previous.ts) topicActions.set(no, {action, ts: a.ts});
+  }));
+  const statuses = [];
+  groups.forEach(g => {
+    const groupKey = g[0].date + '\u0000' + g[0].line;
+    const auditIds = g.map(a => a.id);
+    const lineFindings = g.flatMap(a => findingsByAuditId.get(String(a.id)) || []);
+    const topics = new Map(lineIssues(g).map(issue => [issue.tp.no, issue.tp]));
+    const topicActions = actionsByGroup.get(groupKey) || new Map();
+    topicActions.forEach((_, no) => {
+      const topic = TOPICS.find(tp => tp.no === +no);
+      if (topic) topics.set(topic.no, topic);
+    });
+    lineFindings.forEach(finding => {
+      const topic = TOPICS.find(tp => tp.no === finding.topicNo);
+      if (topic) topics.set(topic.no, topic);
+    });
+    topics.forEach((topic, topicNo) => {
+      const action = (topicActions.get(String(topicNo)) || {}).action || {};
+      const issueFindings = window.NiseDataReader.matchFindings(lineFindings, auditIds, topic.code);
+      statuses.push({
+        date: g[0].date,
+        line: g[0].line,
+        topic: topicNo,
+        status: apStatus(action, issueFindings)
+      });
+    });
+  });
+  return statuses;
+}
+function syncAPActionMore(container){
+  const wrappers = container.matches('.ap-action-input')
+    ? [container]
+    : container.querySelectorAll('.ap-action-input');
+  wrappers.forEach(wrapper => {
+    const textarea = wrapper.querySelector('textarea');
+    const button = wrapper.querySelector('[data-ap-action-more]');
+    const hasMore = textarea.clientHeight > 0 &&
+      textarea.scrollHeight > textarea.clientHeight + 1 &&
+      textarea.scrollTop + textarea.clientHeight < textarea.scrollHeight - 1;
+    button.hidden = !hasMore;
+  });
+}
+function setAPActionCounts(open, close, previousOpen){
+  const openLink = $('#action-submenu [data-action-view="open"]');
+  openLink.textContent = `Open (${open == null ? '…' : open})`;
+  const historyButton = $('#ap-open-history');
+  historyButton.hidden = false;
+  historyButton.disabled = open == null || !previousOpen;
   $('#action-submenu [data-action-view="close"]').textContent = `Close (${close == null ? '…' : close})`;
 }
 async function renderAP(){
@@ -2968,8 +3050,10 @@ async function renderAP(){
   { const v = sel.value; sel.innerHTML = `<option value="">ทุกไลน์${CUR_BU ? ' (BU ' + esc(CUR_BU) + ')' : ''}</option>` + BL().map(l=>`<option value="${esc(l)}">${esc(l)}</option>`).join(''); sel.value = BL().includes(v) ? v : ''; }
   syncLinePicker(AP_LINE_PICKER);
   box.innerHTML = '<div class="empty">กำลังโหลด…</div>';
-  let all, acts, findings;
-  try { [all, acts, findings] = await Promise.all([audits(date, date), call('getActions', date), call('getFindings', date)]); } catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
+  let allHistory, acts, allFindings;
+  try { [allHistory, acts, allFindings] = await Promise.all([audits(null, date), call('getActions', date), call('getFindings')]); } catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
+  const all = allHistory.filter(a => a.date === date);
+  const findings = allFindings.filter(finding => finding.date === date);
   AP.acts = new Map((acts || []).map(a => [a.key, a]));
   const findingsByAuditId = new Map();
   findings.forEach(finding => {
@@ -2986,10 +3070,9 @@ async function renderAP(){
   let openCount = 0, closeCount = 0;
   const html = lines.map(l => {
     const g = list.filter(a => a.line === l);
-    if (!g.length) return `<div class="empty">${esc(l)}: ยังไม่มีผลตรวจวันที่ ${esc(dmyFull(date))}</div>`;
+    if (!g.length) return '';
     const A = avgAudit(g), mi = lineMeta(l);
     const lineFindings = g.flatMap(a => findingsByAuditId.get(String(a.id)) || []);
-    const auditorById = new Map(g.map(a => [String(a.id), a.auditor]));
     let iss = lineIssues(g).map(x => {
       const auditFindings = window.NiseDataReader.matchFindings(lineFindings, g.map(a => a.id), x.tp.code);
       const photoByKey = new Map();
@@ -2997,36 +3080,95 @@ async function renderAP(){
         const key = String(auditId) + '\u0000' + url;
         if (!photoByKey.has(key)) photoByKey.set(key, {u: url, by});
       };
-      auditFindings.forEach(finding => finding.photos.forEach(url =>
-        addPhoto(finding.auditId, url, auditorById.get(String(finding.auditId)) || '')
-      ));
       g.forEach(a => phList((a.photos || {})[x.tp.no]).forEach(url =>
         addPhoto(a.id, url, a.auditor)
       ));
       const ph = [...photoByKey.values()];
-      return {...x, ph, auditFindings, act: AP.acts.get(apKey(date, l, x.tp.no)) || {}};
+      const act = AP.acts.get(apKey(date, l, x.tp.no)) || {};
+      return {...x, ph, auditFindings, act, status: apStatus(act, auditFindings)};
     });
-    const nDone = iss.filter(x => x.act.status === 'Done').length;
-    iss.forEach(x => {
-      if (x.act.status === 'Done') closeCount++;
-      else openCount++;
-    });
+    const nDone = iss.filter(x => x.status === 'Done').length;
+    const visibleWithPhoto = x => flt !== 'photo' || x.ph.length > 0;
+    if (iss.some(x => x.status !== 'Done' && visibleWithPhoto(x))) openCount++;
+    if (iss.some(x => x.status === 'Done' && visibleWithPhoto(x))) closeCount++;
     iss = iss.filter(x => ACTION_VIEW === 'close'
-      ? x.act.status === 'Done'
-      : (x.act.status || 'Open') !== 'Done');
+      ? x.status === 'Done'
+      : x.status !== 'Done');
     if (flt === 'photo') iss = iss.filter(x => x.ph.length);
-    return `<div class="ap-line"><div class="ap-lh" role="button" tabindex="0" aria-expanded="false"><b>${esc(l)}</b><span>${[mi.product, mi.style && 'Style ' + mi.style, mi.so && 'SO ' + mi.so].filter(Boolean).map(esc).join(' · ')}</span><span>Score ${f1(A.pct)}% · ${g.length} auditor</span>
+    if (!iss.length) return '';
+    const expanded = AP.expandAllLinesOnRender || Boolean(sel.value && sel.value === l);
+    return `<div class="ap-line${expanded ? ' expanded' : ''}"><div class="ap-lh" role="button" tabindex="0" aria-expanded="${expanded}"><b>${esc(l)}</b><span>${[mi.product, mi.style && 'Style ' + mi.style, mi.so && 'SO ' + mi.so].filter(Boolean).map(esc).join(' · ')}</span><span>Score ${f1(A.pct)}% · ${g.length} auditor</span>
       <div class="ap-prog">Action เสร็จ ${nDone}/${lineIssues(g).length}<i><u style="width:${lineIssues(g).length ? nDone/lineIssues(g).length*100 : 0}%"></u></i></div></div>
       <div class="ap-line-content">
         <div class="ap-list">${iss.length ? iss.map(x => apItem(date, l, g.length, x)).join('') : '<div class="empty" style="padding:16px">ไม่มีประเด็นตามตัวกรองนี้</div>'}</div>
       </div></div>`;
   }).join('');
-  box.innerHTML = html || '<div class="empty">ไม่มีข้อมูล</div>';
-  setAPActionCounts(openCount, closeCount);
+  box.innerHTML = ACTION_VIEW === 'open' && openCount === 0
+    ? '<div class="empty">ไม่มีประเด็นที่ยังเปิดอยู่</div>'
+    : html || '<div class="empty">ไม่มีข้อมูล</div>';
+  AP.expandAllLinesOnRender = false;
+  syncAPActionMore(box);
+  AP.previousOpenIssues = window.NiseDataReader.getLatestIssueStatuses(
+    apIssueHistory(allHistory, allFindings, sel.value), date
+  ).filter(issue => issue.status !== 'Done' && issue.date < date);
+  const previousOpen = AP.previousOpenIssues.length > 0;
+  setAPActionCounts(openCount, closeCount, previousOpen);
+}
+function showAPPreviousOpen(){
+  const groups = new Map();
+  AP.previousOpenIssues.forEach(issue => {
+    const bu = buOf(issue.line);
+    const key = JSON.stringify([bu, issue.line, issue.date]);
+    if (!groups.has(key)) groups.set(key, {bu, line: issue.line, date: issue.date, count: 0});
+    groups.get(key).count++;
+  });
+  const rows = [...groups.values()].sort((a, b) =>
+    b.date.localeCompare(a.date) || a.line.localeCompare(b.line, undefined, {numeric:true})
+  );
+  const returnFocus = $('#action-tab [data-p="action"]');
+  ACTION_MENU_OPEN = false;
+  $('#action-submenu').hidden = true;
+  $('#action-tab [data-p="action"]').setAttribute('aria-expanded', 'false');
+  const el = document.createElement('div');
+  el.className = 'scrim ap-history-open-scrim';
+  el.innerHTML = `<div class="modal ap-history-open-modal" role="dialog" aria-modal="true" aria-labelledby="ap-history-open-title">
+    <div class="manage-modal-head"><div><h3 id="ap-history-open-title">รายการประเด็นปัญหาที่ยังไม่ปิด</h3><div class="sub" style="margin:0">ณ วันที่ ${esc(dTH(REPORT_DATE))}</div></div><button type="button" class="btn sm" data-a="close" aria-label="ปิด">×</button></div>
+    <div class="ap-history-open-list"><table class="ap-history-open-table"><thead><tr><th>BU</th><th>Line</th><th>Date</th><th>จำนวนประเด็นค้าง</th></tr></thead><tbody>${rows.map(row => `<tr class="ap-history-open-row" tabindex="0" aria-label="เปิด Action Plan ของ ${esc(row.line)} วันที่ ${esc(dTH(row.date))}" data-ap-open-line="${esc(row.line)}" data-ap-open-date="${esc(row.date)}"><td>${esc(row.bu)}</td><td>${esc(row.line)}</td><td>${esc(dTH(row.date))}</td><td>${row.count}</td></tr>`).join('')}</tbody></table></div>
+  </div>`;
+  document.body.appendChild(el);
+  const close = () => { el.remove(); document.removeEventListener('keydown', onKey); if (returnFocus.isConnected) returnFocus.focus(); };
+  const openActionPlan = row => {
+    const date = row.dataset.apOpenDate;
+    el.remove();
+    document.removeEventListener('keydown', onKey);
+    REPORT_DATE = date;
+    $('#ap-date').value = date;
+    $('#ap-line').value = '';
+    $('#ap-filter').value = '';
+    AP.expandAllLinesOnRender = true;
+    go('action-open');
+  };
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  el.addEventListener('click', e => {
+    const row = e.target.closest('.ap-history-open-row');
+    if (row) { openActionPlan(row); return; }
+    if (e.target === el || e.target.closest('[data-a="close"]')) close();
+  });
+  el.addEventListener('keydown', e => {
+    const row = e.target.closest('.ap-history-open-row');
+    if (row && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      openActionPlan(row);
+    }
+  });
+  document.addEventListener('keydown', onKey);
+  el.querySelector('[data-a="close"]').focus();
 }
 function apItem(date, l, n, x){
-  const c = CAT[x.tp.cat], a = x.act, st = a.status || 'Open', k = apKey(date, l, x.tp.no);
+  const c = CAT[x.tp.cat], a = x.act, st = x.status || 'Open', k = apKey(date, l, x.tp.no);
   const owner = a.owner || (LINFO[l] || {}).leader || '';
+  const dueDate = a.due || apDatePlusDays(date, 3);
+  const actualCompletionDate = x.auditFindings.map(finding => finding.date).find(Boolean) || '';
   const issue = `${x.tp.code} ${x.tp.sub} · ${x.tp.t}`;
   const ro = ' disabled';
   const findingText = [...new Set(x.auditFindings.map(finding => finding.criteria))].join('\n');
@@ -3047,10 +3189,9 @@ function apItem(date, l, n, x){
     </div>
     <div class="ap-col"><h5>Finding</h5><div class="ap-ph">${finding}</div></div>
     <div class="ap-col af"><h5>หลังแก้</h5><div class="ap-ph">${afterHTML(a.after, x.tp.code, true)}</div>${a.ext && a.note ? `<div class="nt" style="font-size:12.5px;margin-top:4px">${esc(a.note)}</div>` : ''}</div>
-    <div class="ap-f ap-action"><textarea data-f="action" placeholder="แนวทางแก้ไข / Action"${ro}>${esc(actionText)}</textarea>
+    <div class="ap-f ap-action"><div class="ap-action-input"><textarea data-f="action" placeholder="แนวทางแก้ไข / Action"${ro}>${esc(actionText)}</textarea><button type="button" class="ap-action-more" data-ap-action-more hidden aria-label="แสดงข้อความต่อ" title="แสดงข้อความต่อ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7h22L12 18z"></path></svg></button></div>
       <div class="sv">${a.updated ? `อัปเดต ${esc(a.updated)}${a.by ? ' · ' + esc(a.by) : ''}` : ''}</div></div>
-    <div class="ap-f ap-owner"><div class="row"><input data-f="owner" placeholder="ผู้รับผิดชอบ" value="${esc(owner)}"${ro}><input type="date" data-f="due" value="${esc(a.due || '')}" title="กำหนดเสร็จ"${ro}></div></div>
-    <div class="ap-f ap-status"><div class="row"><select data-f="status" data-st="${esc(st)}"${ro}>${['Open','In progress','Done'].map(o => `<option${o===st?' selected':''}>${o}</option>`).join('')}</select></div></div>
+    <div class="ap-f ap-owner"><div class="row"><input data-f="owner" placeholder="ผู้รับผิดชอบ" value="${esc(owner)}"${ro}></div><div class="row"><input type="hidden" data-f="due" value="${esc(dueDate)}"><input type="text" value="${esc(apFormatDate(dueDate))}" title="กำหนดเสร็จ · วัน/เดือน/ปี · Audit + 3 วัน" aria-label="กำหนดเสร็จ วัน/เดือน/ปี Audit + 3 วัน"${ro}><input type="text" value="${esc(apFormatDate(actualCompletionDate))}" title="วันที่เสร็จจริง · วัน/เดือน/ปี · วันที่จาก Audit Finding" aria-label="วันที่เสร็จจริง วัน/เดือน/ปี จาก Audit Finding"${ro}></div><div class="row ap-status"><select data-f="status" data-st="${esc(st)}"${ro}>${['Open','In progress','Done'].map(o => `<option${o==='Done'?' value="Done"':''}${o===st?' selected':''}>${o==='Done'?'Close':o}</option>`).join('')}</select></div></div>
   </div>`;
 }
 /* รูปหลังแก้ (สูงสุด 5 รูป) */
@@ -3071,7 +3212,7 @@ function apSave(row, now){
 }
 function apZoom(u, cap){
   const el = document.createElement('div'); el.className = 'scrim';
-  el.innerHTML = `<div class="modal ap-zoom" role="dialog" aria-modal="true" style="width:min(100%,900px)"><h3>${esc(cap)}</h3><img src="${esc(photoSrc(u, 1600))}" alt="">${/^https?:/.test(u) ? `<div class="note"><a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--brand)">เปิดใน Google Drive</a></div>` : ''}<div class="ctl" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-a="close">ปิด</button></div></div>`;
+  el.innerHTML = `<div class="modal ap-zoom" role="dialog" aria-modal="true" style="width:min(100%,900px)"><h3>${esc(cap)}</h3><img src="${esc(photoSrc(u, 1600))}" alt="">${/^https?:/.test(u) ? `<div class="note"><a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--brand)">เปิดรูปต้นฉบับ</a></div>` : ''}<div class="ctl" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-a="close">ปิด</button></div></div>`;
   document.body.appendChild(el);
   bindAPZoomDismiss(el);
 }
@@ -3112,7 +3253,9 @@ function bindAP(){
   photoToggle.addEventListener('change', () => {
     AP.showPhotos = photoToggle.checked;
     document.body.classList.toggle('ap-photos-hidden', !AP.showPhotos);
+    requestAnimationFrame(() => syncAPActionMore($('#ap-body')));
   });
+  window.addEventListener('resize', () => requestAnimationFrame(() => syncAPActionMore($('#ap-body'))));
   bindLinePicker(AP_LINE_PICKER);
   ['ap-date','ap-line','ap-filter'].forEach(id => $('#'+id).addEventListener('change', renderAP));
   $('#ap-body').addEventListener('error', e => {
@@ -3122,7 +3265,16 @@ function bindAP(){
     img.removeAttribute('data-fallback-src');
     if (img.src !== fallback) img.src = fallback;
   }, true);
+  $('#ap-body').addEventListener('scroll', e => {
+    if (e.target.matches('.ap-action-input textarea')) syncAPActionMore(e.target.closest('.ap-action-input'));
+  }, true);
   $('#ap-body').addEventListener('click', e => {
+    const more = e.target.closest('[data-ap-action-more]');
+    if (more) {
+      const textarea = more.closest('.ap-action-input').querySelector('textarea');
+      textarea.scrollBy({top: textarea.clientHeight, behavior: 'smooth'});
+      return;
+    }
     const lineHeader = e.target.closest('.ap-lh[role="button"]');
     if (lineHeader) {
       const line = lineHeader.closest('.ap-line');
@@ -3130,6 +3282,7 @@ function bindAP(){
         const expanded = lineHeader.getAttribute('aria-expanded') === 'true';
         lineHeader.setAttribute('aria-expanded', String(!expanded));
         line.classList.toggle('expanded', !expanded);
+        requestAnimationFrame(() => syncAPActionMore(line));
       }
       return;
     }
@@ -3327,12 +3480,9 @@ function avatar(l){
   const ini = esc((lineLab(l).match(/\d+/)||[lineLab(l).slice(0,2)])[0]);
   return `<span class="av">${ini}${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
 }
-const photoSrc = (v, w) => /^data:/.test(v || '') ? v : photoUrl(v).replace('sz=w120', 'sz=w' + w);
+const photoSrc = v => /^data:/.test(v || '') ? v : photoUrl(v);
 function photoUrl(v){
-  if (!v) return '';
-  if (/^data:|googleusercontent\.com/.test(v)) return v;
-  const m = String(v).match(/(?:\/d\/|id=)([-\w]{20,})/) || String(v).match(/^([-\w]{25,})$/);
-  return m ? 'https:' + '/' + '/drive.google.com/thumbnail?id=' + m[1] + '&sz=w120' : String(v);   /* no double slash in script: Apps Script strips text after it */
+  return v ? String(v) : '';
 }
 const arrow = (d, unit='') => d == null ? '' : `<span class="${d>=0?'up':'down'}">${d>=0?'▲':'▼'}${f1(Math.abs(d))}${unit}</span>`;
 
@@ -3594,8 +3744,8 @@ function srPareto(){
 const EX = { mode: 'week', selectedDate: '', draftDate: '', list: [], rankPage: 0, rankRows: [], rankPrev: '', s1: '', s2: '', s3: '', s4Template: '', html: '' };
 const EX_RANK_PAGE_SIZE = 15;
 const EXL = {
-  th:{t1:'Executive Summary',t2:'คะแนน BU × หมวด และประเด็นหลัก',t3:'แนวโน้มคะแนน NiSE ราย BU',t4:'อันดับ Model line ทุก BU',nise:'คะแนน NiSE เฉลี่ยทั้งบริษัท',passS:'ไลน์ผ่าน',pass:'ไลน์ที่ผ่าน (≥ 90%)',asm:'ผลประเมิน',eff:'Eff vs H1',ms:'Multi-skill',lines:'ไลน์',times:'ครั้ง',vs:'เทียบ {p}',days:'วันที่ประเมิน',top:'Top 5 ประเด็นที่พบมากทั้งบริษัท',fail:'ไม่ผ่าน {n} ครั้ง · {b} BU',bu:'BU',line:'ไลน์',leader:'หัวหน้าไลน์',res:'Result',ok:'ผ่าน',ng:'ไม่ผ่าน',nod:'ไม่มีข้อมูล',foot:'NiSE Assessment · Self Assessment · ผ่าน ≥ 90%',cat:'หมวด',avg:'เฉลี่ย',none:'ยังไม่มีผลประเมินในช่วงนี้'},
-  en:{t1:'Executive Summary',t2:'BU × Category score and key issues',t3:'NiSE score trend by BU',t4:'Model line ranking (all BU)',nise:'Company NiSE score',passS:'Lines pass',pass:'Lines passing (≥ 90%)',asm:'Assessments',eff:'Eff vs H1',ms:'Multi-skill',lines:'lines',times:'times',vs:'vs {p}',days:'Days assessed',top:'Top 5 issues company-wide',fail:'Failed {n} times · {b} BU',bu:'BU',line:'Line',leader:'Line leader',res:'Result',ok:'Pass',ng:'Fail',nod:'No data',foot:'NiSE Assessment · Self Assessment · Pass ≥ 90%',cat:'Category',avg:'Average',none:'No assessments in this period'}
+  th:{t1:'Executive Summary',t2:'คะแนน BU × หมวด และประเด็นหลัก',t3:'แนวโน้มคะแนน NiSE และ Multi Skill ราย BU',t4:'อันดับ Model line ทุก BU',nise:'คะแนน NiSE เฉลี่ยทั้งบริษัท',passS:'ไลน์ผ่าน',pass:'ไลน์ที่ผ่าน (≥ 90%)',asm:'ผลประเมิน',eff:'Eff vs H1',ms:'Multi-skill',lines:'ไลน์',times:'ครั้ง',vs:'เทียบ {p}',days:'วันที่ประเมิน',top:'Top 5 ประเด็นที่พบมากทั้งบริษัท',fail:'ไม่ผ่าน {n} ครั้ง · {b} BU',bu:'BU',line:'ไลน์',leader:'หัวหน้าไลน์',res:'Result',ok:'ผ่าน',ng:'ไม่ผ่าน',nod:'ไม่มีข้อมูล',foot:'NiSE Assessment · Self Assessment · ผ่าน ≥ 90%',cat:'หมวด',avg:'เฉลี่ย',none:'ยังไม่มีผลประเมินในช่วงนี้'},
+  en:{t1:'Executive Summary',t2:'BU × Category score and key issues',t3:'NiSE and Multi-skill trends by BU',t4:'Model line ranking (all BU)',nise:'Company NiSE score',passS:'Lines pass',pass:'Lines passing (≥ 90%)',asm:'Assessments',eff:'Eff vs H1',ms:'Multi-skill',lines:'lines',times:'times',vs:'vs {p}',days:'Days assessed',top:'Top 5 issues company-wide',fail:'Failed {n} times · {b} BU',bu:'BU',line:'Line',leader:'Line leader',res:'Result',ok:'Pass',ng:'Fail',nod:'No data',foot:'NiSE Assessment · Self Assessment · Pass ≥ 90%',cat:'Category',avg:'Average',none:'No assessments in this period'}
 };
 const exLang = () => LANG === 'en' ? 'en' : 'th';
 const XT = (k, o) => { let t = EXL[exLang()][k] || EXL.th[k]; if (o) Object.keys(o).forEach(x => t = t.split('{'+x+'}').join(o[x])); return t; };
@@ -3652,7 +3802,6 @@ async function renderExec(){
   const E = avg(had.map(x=>x.eff).filter(v=>v!=null)), H1 = avg(had.map(x=>x.h1).filter(v=>v>0));
   $('#ex-sub').textContent = `${p.head} · ${bus.length} BU · ${had.length}/${lines.length} ไลน์มีผลประเมิน · ${rawP.length} ครั้ง`;
   const top = (k) => `<div class="s-top"><div class="s-brand">${(document.querySelector('.logo .nyg')||{}).src?`<img src="${document.querySelector('.logo .nyg').src}" alt="">`:''}<div><small>${esc(XT(k))}</small><b>NiSE Assessment · ${CUR_BU || (LANG === 'en' ? 'All BU' : 'ทุก BU')}</b></div></div><div class="s-meta"><b>${esc(p.head)}</b><span>${had.length}/${lines.length} ${esc(XT('lines'))} · ${rawP.length} ${esc(XT('asm'))}</span></div></div>`;
-  const foot = `<div class="s-foot"><span>${esc(XT('foot'))}</span><span>Nanyang Textile Group</span></div>`;
   const wrap = (h, n) => `<div class="sl-wrap" data-name="${n}"><div class="slide">${h}</div></div>`;
   const pc = v => v == null ? '–' : f1(v) + '%';
   
@@ -3666,7 +3815,7 @@ async function renderExec(){
     </div>
     <div class="ex-bu" style="--n:${bus.length}">${BS.map(x => `<div class="ex-bc${x.a==null?' na':''}" style="--c:${BU_COL[x.b] || '#5B6B82'}"><h4>${esc(x.b)}</h4>
       <div class="v" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</div><div class="d">${x.a!=null&&x.o!=null ? exArrow(x.a-x.o) : '&nbsp;'}</div>
-      <ul><li>${esc(XT('passS'))}<b>${x.pass}/${x.ls.length}</b></li><li>${esc(XT('asm'))}<b>${x.n}</b></li><li>Efficiency<b>${pc(x.eff)}</b></li><li>H1<b>${pc(x.h1)}</b></li><li>Multi Skill<b>${x.ms ? pc(x.ms.pct) : '–'}</b></li></ul></div>`).join('')}</div>${foot}`, 'Exec1');
+      <ul><li>${esc(XT('passS'))}<b>${x.pass}/${x.ls.length}</b></li><li>${esc(XT('asm'))}<b>${x.n}</b></li><li>Efficiency<b>${pc(x.eff)}</b></li><li>H1<b>${pc(x.h1)}</b></li><li>Multi Skill<b>${x.ms ? pc(x.ms.pct) : '–'}</b></li></ul></div>`).join('')}</div>`, 'Exec1');
   
   const cell = v => v == null ? '–' : `<span class="cl" style="background:${v>=TARGET?'#e6f4ec':v>=MIDLINE?'#fff6e0':'#fdecec'};color:${col(v)}">${Math.round(v)}</span>`;
   const tf = TOPICS.map(tp => { let n = 0; const b = new Set(); rawP.forEach(a => { let f = 0; for (let i = tp.first; i < tp.first + tp.n; i++) if (+a.scores[i] === 0) f++; if (f) { n += f; b.add(buOf(a.line)); } }); return {tp, n, b}; }).filter(x=>x.n).sort((a,b)=>b.n-a.n).slice(0,5);
@@ -3675,26 +3824,58 @@ async function renderExec(){
       <tr><td class="l"><b>${esc(XT('avg'))}</b></td>${CATS.map(c=>`<td>${cell(avg(cur.map(a=>a.hit[c.key])))}</td>`).join('')}<td class="cv">${pc(A)}</td></tr></tbody></table>
       <div class="ex-lg">${CATS.map(c=>`<span><i style="background:${CAT_COL[c.key]}"></i>${esc(c.key)} = ${esc(inLang(srLang(), () => tCat(c)[0]))}</span>`).join('')}</div></div>
     <div class="sr-box"><h4>${esc(XT('top'))}</h4><div class="sr-fx">${tf.length ? tf.map((x,i) => { const L = inLang(srLang(), () => tTopic(x.tp.no, x.tp.t, x.tp.sub, ITEMS.slice(x.tp.first, x.tp.first + x.tp.n).map(i=>i.t)));
-        return `<div class="sr-fi"><span class="no" style="background:${['#C62828','#E36C0A','#d49a2a','#1A4593','#5B6B82'][i]}">${i+1}</span><div class="bd"><div class="tt"><b>${x.tp.no}. ${esc(L[0])}</b><span class="ct" style="background:${CAT_COL[x.tp.cat]}">${esc(x.tp.cat)}</span></div><div class="mt">${esc(L[1])} · ${esc(XT('fail',{n:x.n,b:x.b.size}))} (${[...x.b].map(esc).join(', ')})</div></div></div>`; }).join('') : `<div class="empty">${esc(XT('none'))}</div>`}</div></div></div>${foot}`, 'Exec2');
+        return `<div class="sr-fi"><span class="no" style="background:${['#C62828','#E36C0A','#d49a2a','#1A4593','#5B6B82'][i]}">${i+1}</span><div class="bd"><div class="tt"><b>${x.tp.no}. ${esc(L[0])}</b><span class="ct" style="background:${CAT_COL[x.tp.cat]}">${esc(x.tp.cat)}</span></div><div class="mt">${esc(L[1])} · ${esc(XT('fail',{n:x.n,b:x.b.size}))} (${[...x.b].map(esc).join(', ')})</div></div></div>`; }).join('') : `<div class="empty">${esc(XT('none'))}</div>`}</div></div></div>`, 'Exec2');
   
-  const allV = []; const W3 = 1150, H3 = 450, x0 = 60, y0 = 16, pw = W3 - x0 - 30, ph = H3 - y0 - 44;
-  BS.forEach(x => tq.forEach(q => { const v = avg(T.filter(a => buOf(a.line) === x.b && inQ(a,q)).map(a=>a.pct)); if (v != null) allV.push(v); }));
-  const yMin = Math.max(0, Math.min(80, Math.floor(((allV.length ? Math.min(...allV) : 60) - 5) / 10) * 10)), yMax = 100;
-  const X = i => x0 + (tq.length < 2 ? pw/2 : i * pw / (tq.length - 1)), Y = v => y0 + ph - (Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin) * ph;
-  const series = BS.map(x => ({ b: x.b, c: BU_COL[x.b] || '#5B6B82', v: tq.map(q => avg(T.filter(a => buOf(a.line) === x.b && inQ(a,q)).map(a=>a.pct))) }));
-  const grid = [...Array((yMax - yMin) / 5 + 1)].map((_, i) => yMin + i * 5).map(v => `<line class="${v===TARGET?'ex3-target':'ex3-grid'}" x1="${x0}" x2="${x0+pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===TARGET?'#2E7D4E':'#e3e8f0'}" stroke-width="${v===TARGET?2:1}" ${v===TARGET?'stroke-dasharray="6 4"':''}/><text class="ex3-axis-label" x="${x0-8}" y="${Y(v)+4}" font-size="12" text-anchor="end" fill="#6b778c">${v}%</text>`).join('');
-  const xl = '', xh = `<div style="position:relative;width:${W3}px;height:24px;margin:2px auto 0">${tq.map((q,i) => `<span class="ex3-period" style="position:absolute;left:${X(i)}px;transform:translateX(-50%);font-size:15px;font-weight:600;white-space:nowrap">${esc(q.short)}</span>`).join('')}</div>`;
-  const ln = series.map(sr => { const pts = sr.v.map((v,i) => v == null ? null : [X(i), Y(v)]); let d = '', on = false; pts.forEach(pt => { if (!pt) { on = false; return; } d += (on ? 'L' : 'M') + pt[0].toFixed(1) + ' ' + pt[1].toFixed(1) + ' '; on = true; });
-    return `<path d="${d}" fill="none" stroke="${sr.c}" stroke-width="3"/>` + pts.map(pt => pt ? `<circle cx="${pt[0]}" cy="${pt[1]}" r="4.5" fill="#fff" stroke="${sr.c}" stroke-width="2.5"/>` : '').join(''); }).join('');
-  const s3 = wrap(`${top('t3')}<div class="sr-full"><svg xmlns="${NS_SVG}" viewBox="0 0 ${W3} ${H3}" width="${W3}" height="${H3}" style="display:block;margin:0 auto;width:${W3}px;height:${H3}px;max-width:none;overflow:visible">${grid}${xl}${ln}</svg>${xh}
-    <div class="ex-lg" style="justify-content:center;font-size:14px;margin-top:14px">${series.map(sr => `<span><i style="background:${sr.c};width:22px"></i><b>${esc(sr.b)}</b> ${sr.v[sr.v.length-1] != null ? f1(sr.v[sr.v.length-1]) + '%' : '–'}</span>`).join('')}</div></div>${foot}`, 'Exec3');
+  const chartPeriods = EX.mode === 'week'
+    ? Array.from({length: 6}, (_,i) => {
+        const from = addD(p.from, (i - 3) * 7);
+        return {from, to: addD(from, 6), short: `Ww.${isoWeek(from)}`};
+      })
+    : tq;
+  const niSeries = BS.map(x => ({
+    b: x.b,
+    c: BU_COL[x.b] || '#5B6B82',
+    v: chartPeriods.map(q => avg(T.filter(a => buOf(a.line) === x.b && inQ(a,q)).map(a=>a.pct)))
+  })).filter(sr => sr.v.some(v => v != null));
+  const msRows = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line)));
+  const msSeries = BS.map(x => ({
+    b: x.b,
+    c: BU_COL[x.b] || '#5B6B82',
+    v: chartPeriods.map(q => {
+      const byAudit = msA(msRows.filter(a => buOf(a.line) === x.b && inQ(a,q)));
+      const byKpi = msOf(kp.filter(r => buOf(r.line) === x.b && inQ(r,q)));
+      return (byAudit || byKpi)?.pct ?? null;
+    })
+  })).filter(sr => sr.v.some(v => v != null));
+  const trendPanel = (title, metric, targetValue) => {
+    const W3 = 560, H3 = 350, x0 = 48, y0 = 20, pw = W3 - x0 - 14, ph = H3 - y0 - 42;
+    const X = i => x0 + (chartPeriods.length < 2 ? pw/2 : i * pw / (chartPeriods.length - 1));
+    const Y = v => y0 + ph - Math.max(0, Math.min(100, v)) / 100 * ph;
+    const ticks = [0, 20, 40, 60, 80, 100];
+    const grid = ticks.map(v => `<line class="ex3-grid" x1="${x0}" x2="${x0+pw}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ex3-axis-label" x="${x0-10}" y="${Y(v)+4}" text-anchor="end">${v}%</text>`).join('');
+    const targetLine = `<line class="ex3-target" x1="${x0}" x2="${x0+pw}" y1="${Y(targetValue)}" y2="${Y(targetValue)}"/>`;
+    const lines = metric.map(sr => {
+      const pts = sr.v.map((v,i) => v == null ? null : [X(i), Y(v)]);
+      let d = '', on = false;
+      pts.forEach(pt => { if (!pt) { on = false; return; } d += (on ? 'L' : 'M') + pt[0].toFixed(1) + ' ' + pt[1].toFixed(1) + ' '; on = true; });
+      const markers = pts.map((pt,i) => pt
+        ? `<circle class="ex3-marker" cx="${pt[0]}" cy="${pt[1]}" r="4" fill="#fff" stroke="${sr.c}" stroke-width="2.5"><title>${esc(sr.b)} · ${esc(chartPeriods[i].short)} · ${f1(sr.v[i])}%</title></circle>`
+        : '').join('');
+      return `<g class="ex3-series"><path d="${d}" stroke="${sr.c}"/>${markers}</g>`;
+    }).join('');
+    const periods = `<div class="ex3-periods">${chartPeriods.map((q,i) => `<span class="ex3-period" style="left:${X(i)}px">${esc(q.short)}</span>`).join('')}</div>`;
+    return `<section class="ex3-panel"><div class="ex3-panel-head"><h4>${esc(title)}</h4><span class="ex3-target-label"><i></i>${LANG === 'en' ? 'Target' : 'เป้าหมาย'} ${targetValue}%</span></div><svg class="ex3-chart-svg" xmlns="${NS_SVG}" viewBox="0 0 ${W3} ${H3}" role="img" aria-label="${esc(title)} ตาม BU แกนตั้ง 0 ถึง 100 เปอร์เซ็นต์ เส้นประคือเป้าหมาย ${targetValue} เปอร์เซ็นต์"><rect class="ex3-plot-area" x="${x0}" y="${y0}" width="${pw}" height="${ph}" rx="12"/>${grid}${targetLine}${lines}</svg>${periods}</section>`;
+  };
+  const legendBUs = [...new Set([...niSeries, ...msSeries].map(sr => sr.b))];
+  const legend = legendBUs.map(b => `<span class="ex3-legend-item"><i style="--ex3-color:${BU_COL[b] || '#5B6B82'}"></i><b>${esc(b)}</b></span>`).join('');
+  const s3 = wrap(`${top('t3')}<div class="sr-full ex3-full"><div class="ex3-chart-grid">${trendPanel(LANG === 'en' ? 'NiSE score' : 'คะแนน NiSE', niSeries, TARGET)}${trendPanel(LANG === 'en' ? 'Multi-skill' : 'Multi Skill', msSeries, MS_TARGET)}</div><div class="ex3-legend">${legend}</div></div>`, 'Exec3');
   
   EX.rankRows = LS.filter(x=>x.a!=null).sort((a,b)=>b.a-a.a);
   EX.rankPrev = prev ? prev.short : '';
   EX.s1 = s1;
   EX.s2 = s2;
   EX.s3 = s3;
-  EX.s4Template = wrap(`${top('t4')}<div class="sr-full" id="ex4-rank-container"></div>${foot}`, 'Exec4');
+  EX.s4Template = wrap(`${top('t4')}<div class="sr-full" id="ex4-rank-container"></div>`, 'Exec4');
   box.innerHTML = EX.s1 + EX.s2 + EX.s3 + EX.s4Template;
   renderExecRank();
   lrScale();
@@ -4013,6 +4194,7 @@ async function init(){
     ACTION_MENU_OPEN = false;
     go(`action-${link.dataset.actionView}`);
   });
+  $('#ap-open-history').addEventListener('click', showAPPreviousOpen);
   window.addEventListener('hashchange', () => route());
   bindManagePagination();
   route();                                  // show the page shell right away

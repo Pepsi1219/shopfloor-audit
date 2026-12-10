@@ -55,6 +55,45 @@
     );
   }
 
+  function getLatestIssueStatuses(issues, asOfDate) {
+    if (!Array.isArray(issues)) throw new Error('issues must be an array');
+    if (asOfDate != null) validateDate(asOfDate, 'asOfDate');
+    const latestByIssue = new Map();
+    issues.forEach((issue, index) => {
+      const label = 'issue state ' + (index + 1);
+      if (!isObject(issue)) throw new Error(label + ' must be an object');
+      validateDate(issue.date, label + '.date');
+      if (typeof issue.line !== 'string' || !issue.line.trim()) {
+        throw new Error(label + ' has no valid line');
+      }
+      if (!Number.isInteger(issue.topic) || issue.topic < 1) {
+        throw new Error(label + ' has no valid topic');
+      }
+      if (typeof issue.status !== 'string' || !issue.status.trim()) {
+        throw new Error(label + ' has no valid status');
+      }
+      if (asOfDate != null && issue.date > asOfDate) return;
+
+      const key = JSON.stringify([issue.line, issue.topic]);
+      const previous = latestByIssue.get(key);
+      if (!previous || issue.date >= previous.date) latestByIssue.set(key, issue);
+    });
+
+    return [...latestByIssue.values()];
+  }
+
+  function countLatestIssueStatuses(issues, asOfDate) {
+    const counts = { open: 0, close: 0, previousOpen: 0 };
+    getLatestIssueStatuses(issues, asOfDate).forEach(issue => {
+      if (issue.status === 'Done') counts.close++;
+      else {
+        counts.open++;
+        if (asOfDate != null && issue.date < asOfDate) counts.previousOpen++;
+      }
+    });
+    return counts;
+  }
+
   function validateDate(value, label) {
     if (typeof value !== 'string' || !DATE_PATTERN.test(value)) {
       throw new Error(label + ' must be a valid YYYY-MM-DD date');
@@ -400,7 +439,13 @@
     return Object.freeze({ load, getAudits, getKPI, getAssessment, getFindings, getConfig, getActions });
   }
 
-  const api = Object.freeze({ createDataReader, groupFindings, matchFindings });
+  const api = Object.freeze({
+    createDataReader,
+    groupFindings,
+    matchFindings,
+    getLatestIssueStatuses,
+    countLatestIssueStatuses
+  });
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.NiseDataReader = api;
 })(typeof globalThis === 'undefined' ? this : globalThis);

@@ -103,6 +103,10 @@ if __name__ == '__main__':
         else:
             skip_count += 1
 
+    supplemental_file = 'g3-supplement.json'
+    if os.path.isfile(os.path.join(DATA_DIR, supplemental_file)):
+        web_files.append(supplemental_file)
+
     with open(MANIFEST_FILE, 'w', encoding='utf-8') as f:
         json.dump({'files': web_files}, f, ensure_ascii=False, indent=2)
     print(f'📄 รายการไฟล์ข้อมูล → {MANIFEST_FILE}')

@@ -41,19 +41,30 @@ function fileFetch(overrides) {
   };
 }
 
-test('loads only Self audits from the canonical manifest source', async () => {
+test('loads unique Self audits from the canonical manifest source', async () => {
   const reader = createDataReader({ fetch: fileFetch() });
   const snapshot = await reader.load();
   const ids = new Set(snapshot.records.map(record => record.id));
-  const expectedSelfCount = JSON.parse(fs.readFileSync(path.join(dataDir, 'g1.json'), 'utf8'))
-    .filter(record => record.type === 'Self').length;
+  const supplementFile = 'g3-supplement.json';
+  const sourceSelfIds = manifest.files.flatMap(file =>
+    JSON.parse(fs.readFileSync(path.join(dataDir, file), 'utf8'))
+      .filter(record => record.type === 'Self')
+      .map(record => record.id)
+  );
+  const expectedSelfIds = new Set(sourceSelfIds);
 
+  assert.ok(manifest.files.includes(supplementFile));
   assert.deepEqual(snapshot.sourceFiles, manifest.files);
-  assert.deepEqual(snapshot.sourceFiles, ['g1.json']);
-  assert.equal(snapshot.records.length, expectedSelfCount);
-  assert.equal(ids.size, expectedSelfCount);
+  assert.equal(sourceSelfIds.length, expectedSelfIds.size);
+  assert.equal(snapshot.records.length, expectedSelfIds.size);
+  assert.deepEqual(ids, expectedSelfIds);
   assert.ok(snapshot.records.every(record => record.type === 'Self'));
   assert.ok(snapshot.records.every(record => record.scores.length === 73));
+
+  const refreshedAudit = snapshot.records.find(record => record.id === 'G3S-20261202-04');
+  assert.equal(refreshedAudit.ts, '2026-12-02 14:48:05');
+  assert.equal(refreshedAudit.k.ms, '10.7');
+  assert.equal(refreshedAudit.form, 'V2');
 });
 
 test('filters audits inclusively by date and returns isolated records', async () => {

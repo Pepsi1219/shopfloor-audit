@@ -53,21 +53,21 @@
     "line": "Line 05",
     "leader": "ทิพย์",
     "h1": "",
-    "active": true
+    "active": false
   },
   {
     "bu": "NYG2",
     "line": "Line 17",
     "leader": "เฟรน",
     "h1": "",
-    "active": true
+    "active": false
   },
   {
     "bu": "NYG2",
     "line": "Line 13",
     "leader": "แอ๋ว",
     "h1": "",
-    "active": true
+    "active": false
   },
   {
     "bu": "NYG2",
@@ -98,7 +98,7 @@
     "leader": "คุณสมพาน",
     "image": "data/images/NYG3_Line_08.jpg",
     "h1": "",
-    "active": true
+    "active": false
   },
   {
     "bu": "NYG3",
@@ -106,7 +106,7 @@
     "leader": "คุณประไพศรี",
     "image": "data/images/NYG3_Line_04.jpg",
     "h1": "",
-    "active": true
+    "active": false
   },
   {
     "bu": "NYG3",
@@ -114,7 +114,7 @@
     "leader": "คุณอรวรรณ",
     "image": "data/images/NYG3_Line_20.jpg",
     "h1": "",
-    "active": true
+    "active": false
   },
   {
     "bu": "NYG3",

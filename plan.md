@@ -4,7 +4,7 @@
 
 ทำให้เว็บ NiSE Assessment เป็น Static Read-only สำหรับช่วงเปลี่ยนผ่าน โดยอ่านข้อมูลจากไฟล์ JSON ใน `data/` แล้วนำเสนอเป็นรายงาน ตาราง และกราฟ พร้อมเตรียมแผนระยะที่ 2 สำหรับปรับปรุง UX/UI, Security, GitHub/Cloudflare และย้ายข้อมูลไปยังระบบฐานข้อมูลเมื่อเจ้าของงานอนุมัติ
 
-**สถานะปัจจุบัน:** เว็บที่ทำเสร็จแล้วเป็น Static Read-only; JSON ที่สร้างจาก GAS/Google Sheets และรูปที่อ้างอิงจาก Google Drive เป็นแหล่งข้อมูลสำหรับหน้าเว็บช่วงเปลี่ยนผ่าน แผนระยะที่ 2 ด้านล่างเป็นข้อเสนอและยังไม่เปลี่ยนระบบจริงหรืออนุญาตให้หน้าเว็บเขียนข้อมูล
+**สถานะปัจจุบัน (ตรวจ workspace 2026-12-11):** Frontend ยังเป็น Static Read-only และอ่าน `data/g1.json` กับ `data/g3-supplement.json` ตาม `data/manifest.json`; ข้อมูล G3 จาก workbook เพิ่ม 29 audits ใหม่ และมี alias 68 รายการที่ชี้กลับไปยัง audit IDs เดิม รายละเอียด inventory ปัจจุบันอยู่ในขั้นที่ 1 และหัวข้อ 2.8 ข้อมูลใน working tree ยังมีการเปลี่ยนแปลงที่ไม่ commit จึงยังไม่ใช่ชุดข้อมูลที่ยืนยันสำหรับ production เจ้าของงานอนุมัติ staging-only Supabase schema/Auth/RLS PoC ด้วยข้อมูลทดสอบหรือข้อมูลปกปิด แต่ยังไม่อนุมัติ production schema/data migration, เปิด write หรือ production deployment
 
 ## ขอบเขตและหลักการ
 
@@ -18,72 +18,75 @@
 - งานเตรียมบ้านในระยะที่ 2 ต้องไม่ทำให้เว็บปัจจุบันเขียนข้อมูลหรือแสดงข้อมูลจริงที่ผู้ใช้ไม่มีสิทธิ์เห็น
 - การเลือกฐานข้อมูล, การเปิดระบบ Authentication/Authorization, การย้ายข้อมูล และการเปิดโหมดเขียน ต้องผ่านจุดอนุมัติแยกจากกัน
 
-## สถานะที่พบก่อนเริ่มงาน
+## สถานะข้อมูลใน workspace ที่ตรวจล่าสุด
 
-- `index.html` มี CSS และ JavaScript รวมอยู่ในไฟล์เดียว และยังมีทั้งเส้นทาง `google.script.run` กับข้อมูลจำลอง `DEMO`
-- `decode.py` ระบุไฟล์ต้นทาง 6 กลุ่ม: `g1`, `g2`, `g3`, `g4`, `ea` และ `trm`
-- เจ้าของงานยืนยันว่า `ea.txt` ว่างจากต้นทาง ดังนั้นการไม่มี `ea.json` เป็นสถานะที่ถูกต้อง ห้ามสร้างไฟล์ว่างหรือข้อมูล EA ขึ้นมาแทน
-- ผลตรวจเบื้องต้นพบ JSON 5 ไฟล์: `g1.json`, `g2.json`, `g3.json`, `g4.json` และ `trm.json`
-- ก่อนเปลี่ยนผ่าน ยังไม่ทราบว่าข้อมูลประกอบรายงานจาก GAS อยู่ใน JSON ครบหรือไม่; การตรวจภายหลังยืนยันว่ามีข้อมูล KPI และ `acts` แต่ไม่มี roster ผู้ประเมิน
+- `data/manifest.json` ปัจจุบันระบุ `g1.json` และ `g3-supplement.json`; ไม่มี `g2.json`, `g3.json`, `g4.json`, `trm.json` หรือ `ea.json`
+- มีไฟล์ JSON ระดับ `data/` ได้แก่ `g1.json`, `g3-supplement.json`, `audit-id-aliases.json`, `audit-findings.json`, `assessment.json`, `line.json`, `auditor.json` และ `manifest.json`; รูปหลักฐานอยู่ใน `data/audit_photos/`
+- `data/line.json` มี 35 รายการและ active ทั้งหมด; `data/auditor.json` มี roster 16 รายการ (ต้องยืนยันความครบถ้วนกับเจ้าของข้อมูลก่อน migration)
+- `data/audit-findings.json` และภาพที่ดาวน์โหลดมีข้อมูลประกอบเพิ่มเติมจาก source record; ต้อง reconcile ความสัมพันธ์/สถานะไฟล์ก่อนใช้เป็นชุด migration
+- รายการนับและขนาดเป็น snapshot ของ working tree ณ 2026-12-11 ไม่ใช่ข้อมูลที่ commit หรือรับรองเป็น production baseline
 
 ## แผนดำเนินงานและจุดตรวจ
 
-### ขั้นที่ 1: ยืนยันชุดข้อมูลและสัญญาข้อมูล — ตรวจชุด JSON เสร็จแล้ว
+### ขั้นที่ 1: ยืนยันชุดข้อมูลและสัญญาข้อมูล — ปรับปรุง inventory 2026-12-11
 
-- ยืนยันจากเจ้าของงานว่า `ea.txt` ว่างและไม่มี JSON EA ที่ต้องสร้าง
-- ตรวจพบว่า `g1.json`–`g4.json` มี 113 records ต่อไฟล์และ ID ชุดเดียวกัน; `trm.json` มี 112 records ซึ่งเป็น subset ของชุดนั้น
-- เปรียบเทียบ fields ของ records ที่ ID ตรงกัน: ไม่พบความต่างระหว่างไฟล์ จึงใช้การรวมแบบ deduplicate ด้วย `id` ได้; หากพบ ID ซ้ำแต่เนื้อหาต่างกันในอนาคต ต้องหยุดและแจ้ง error
-- ตรวจทั้ง 5 ไฟล์: ไม่มี duplicate ID ภายในไฟล์, ทุก record มี metadata หลัก, `scores` มี 73 ค่าและเป็น 0/1, และ `notes`, `photos`, `k` เป็น object
-- ตรวจ schema เพิ่มเติม: มี `acts` ใน records ด้วย ซึ่งหน้าปัจจุบันใช้กับ Action Plan
-- การเลือกข้อมูลสำหรับเว็บภายหลัง: ใช้ `data/g1.json` เป็นแหล่งเดียวและแสดงเฉพาะ `type: "Self"`; จาก 113 records มี Self 93 records และ Master 20 records
-- `data/manifest.json` ระบุ `g1.json` เพียงไฟล์เดียว; ไม่อ่าน `g2`, `g3`, `g4` หรือ `trm` ซ้ำ และไม่ต้องมี `ea.json` เมื่อไม่มีข้อมูลต้นทาง
+- `data/g1.json` มี 229 records และ ID ไม่ซ้ำ: Self 209, Master 20; ช่วงวันที่ทั้งหมด 2026-11-12 ถึง 2026-12-11 (Self: 2026-11-16 ถึง 2026-12-11), ครอบคลุม 30 ไลน์ใน Self
+- เทียบกับ Git `HEAD` ในเวลาตรวจ `g1.json` เพิ่มจาก 220 เป็น 229 records (Self 200 เป็น 209); การเปลี่ยนแปลงยังอยู่ใน working tree
+- `data/g3-supplement.json` เพิ่ม 29 Self audits จาก 97 แถวใน `Audit - Copy.xlsx`; 68 แถวที่ตรงกับ audit เดิมตามวัน/ไลน์/คะแนน/notes ถูกเก็บเป็น aliases ใน `data/audit-id-aliases.json` โดยคง IDs และข้อมูลเดิมใน `g1.json` ไม่ merge auditor, timestamp หรือรูปจาก workbook เข้าทับ record เดิม
+- audit ใหม่ 29 รายการคง ID `G3S-...` ต้นฉบับ, ครอบคลุม 7 ไลน์และวันที่ 2026-12-02 ถึง 2026-12-09; รวม manifest เป็น 258 records ที่มี ID ไม่ซ้ำ (Self 238, Master 20)
+- `data/manifest.json` ระบุ `g1.json` และ `g3-supplement.json`; ไฟล์ legacy `g3.txt` มี 113 records (Self 93, Master 20) โดย Self IDs ทั้ง 93 มีอยู่ใน `g1.json` แล้ว จึงห้าม decode แล้วนำ `g3.json` มารวมซ้ำ และห้ามสร้าง `ea.json` หากไม่มีข้อมูลต้นทาง
+- `data/audit-findings.json` ยังคงมี 2,241 findings: Self 1,922 และ Master 319; ช่วงวันที่ 2026-11-12 ถึง 2026-12-11 และทุก `auditId` อ้างถึง record เดิมใน `g1.json`; ยังไม่มี findings ที่ผูกกับ 29 audits ใหม่
+- เทียบกับ Git `HEAD` ในเวลาตรวจ `audit-findings.json` เพิ่มจาก 2,128 เป็น 2,241 records; ต้องยืนยันความเป็น source-of-truth และ reconciliation กับ GAS/Sheets ก่อน migration
+- `data/assessment.json` มี 73 รายการใน 31 topics; `data/line.json` มี 35 lines ที่ active; `data/auditor.json` มี 16 roster entries ซึ่งยังต้องตรวจสอบความครบถ้วนกับเจ้าของข้อมูล
+- `g1.json` มี 73 binary scores ต่อ audit, KPI ใน `k`, `notes`, `photos` และ `acts`; Action Plan ที่ฝังใน audit มี fields owner/note/due/by/action/after/updated/status
+- ข้อมูล findings แยก field `criteria` ออกจาก `note` และมีรูปเป็น array; ห้ามถือ `criteria` ว่าเป็น action/วิธีแก้ไข
+- รูปใน `data/audit_photos/`: 960 ไฟล์ รวม 181,116,673 bytes (~181.1 MB); 931 tracked และ 29 ไฟล์ใหม่ที่ยัง untracked
+- `data/audit_photos/manifest.json` มี 973 rows: downloaded 959, skipped_existing 13 และ failed 1; rows ที่ skipped ซ้ำ path ที่มีอยู่ 12 paths ทำให้มี 960 unique paths ที่ตรงกับไฟล์ local ส่วน failed 1 รายการยังไม่มีไฟล์/path ให้ยืนยัน
+- จาก Self audit 209 รายการใน `g1.json` มี 144 รายการที่มีรูป และ 900 photo references; supplement ใหม่มี 93 photo references ที่เก็บตาม workbook แต่ยังไม่ได้ดาวน์โหลด/เพิ่มเข้า local photo manifest; จำนวนไฟล์ในโฟลเดอร์รวมรูปประเภทอื่นด้วย จึงต้อง reconcile ด้วย audit ID/photo key ไม่ใช่เทียบยอดรวมอย่างเดียว
 - ตรวจสอบความหมายที่เจ้าของงานให้มาเทียบกับข้อมูลและโค้ด:
-  - `date` ใช้กรองวันตรวจ และ `ts` ใช้เรียงลำดับรายการล่าสุด สอดคล้องกับคำอธิบาย
-  - `type` ที่พบคือ `Self` และ `Master`; โค้ดเดิมรองรับสองค่านี้
-  - `scores` มี 73 ค่า ตรงกับ checklist ปัจจุบัน และค่าคะแนนเป็น binary
-  - keys ของ `notes`/`photos` เป็นหมายเลขหัวข้อ 1–31 ที่ผูกกับ topic ใน checklist ไม่ใช่ตำแหน่ง score ทั้ง 73 ข้อ
-  - โค้ดคำนวณ `ms / hc` เป็นอัตรา Multi-skill; จึงใช้ `ms` เป็นตัวตั้งและ `hc` เป็นตัวหาร ไม่ใช่แสดง `ms` เป็นเปอร์เซ็นต์โดยตรง
-  - `h1` ไม่ได้เป็น field ที่ไม่ถูกใช้: โค้ดเดิมนำไปแสดง/เปรียบเทียบในรายงาน แต่ความหมายทางธุรกิจยังต้องยืนยัน
-  - `k` ใช้ค่า Target/Actual คำนวณ Hit; ความหมายเชิงธุรกิจที่ละเอียดของ PTP และ `ext` ยังยืนยันจากโค้ดอย่างเดียวไม่ได้
-  - `id` ถูกใช้ระบุ record สำหรับอัปเดต KPI; ไม่พบการลบ record จากหน้าเว็บเดิม
-- การรวมไฟล์กลุ่มเดิมได้ 113 unique record IDs จาก 564 source rows; สำหรับเว็บปัจจุบัน Reader เลือกเฉพาะ Self จึงเหลือ 93 records
+  - `date` ใช้กรองวันตรวจ และ `ts` ใช้เรียงลำดับรายการล่าสุด
+  - `type` ที่พบคือ `Self` และ `Master`; Reader ปัจจุบันโหลด Self จาก manifest
+  - `scores` มี 73 ค่า ตรงกับ checklist ปัจจุบันและเป็น binary; `assessment_item_ids` ใช้จับคู่เมื่อมี ไม่เช่นนั้นมี fallback ตามลำดับรายการ
+  - keys ของ `notes`/`photos` เป็นหมายเลขหัวข้อที่ผูกกับ topic ไม่ใช่ตำแหน่ง score ทั้ง 73 ข้อ
+  - โค้ดคำนวณ `ms / hc` เป็นอัตรา Multi-skill; ความหมายเชิงธุรกิจของ H1, PTP และ `ext` ยังต้องยืนยัน
+  - `id` ใช้ระบุ audit; ไม่พบการลบ record จากหน้าเว็บ Static ปัจจุบัน
 
-**ข้อจำกัดข้อมูลที่ยังคงอยู่:** BU อนุมานจาก prefix ของชื่อไลน์; ไม่มี roster ใน JSON จึงไม่แสดงจำนวนผู้ประเมินที่คาดหวัง; ความหมายเชิงธุรกิจของ H1, PTP และ `ext` ยังไม่ยืนยัน จึงไม่ตีความเพิ่มจากข้อมูลที่มี
+**ข้อจำกัดข้อมูลที่ยังคงอยู่:** inventory นี้เป็น snapshot ที่ยังไม่ commit; ต้องยืนยัน source-of-truth, ความครบถ้วนของ roster, ความหมาย H1/PTP/`ext`, รูปที่ failed และการจับคู่รูปกับ audit ก่อนกำหนด migration baseline
 
 ### ขั้นที่ 2: แยกชั้นอ่านข้อมูล Static — เสร็จแล้ว
 
-- เพิ่ม `data/manifest.json` โดยระบุ `g1.json` เป็นแหล่งเดียวสำหรับเว็บ
-- ปรับ `decode.py` ให้เขียน manifest สำหรับเว็บเฉพาะเมื่อ decode `g1.json` สำเร็จ; การ decode ไฟล์กลุ่มอื่นยังคงทำงานตามเดิม
+- เพิ่ม `data/manifest.json` โดยระบุ `g1.json` และ `g3-supplement.json` เป็นแหล่งข้อมูลสำหรับเว็บ; alias crosswalk ไม่ใช่ audit source
+- ปรับ `decode.py` ให้รักษา `g3-supplement.json` ไว้ใน manifest เมื่อ decode ข้อมูล legacy เพื่อไม่ให้การสร้าง manifest ใหม่ถอด supplement ออก
 - เพิ่ม `data-reader.js` ซึ่งโหลด manifest/JSON ผ่าน `fetch()`, ตรวจ HTTP/schema, เลือก Self, deduplicate ID และปฏิเสธ ID ซ้ำที่ข้อมูลขัดแย้ง
 - เพิ่ม API อ่านข้อมูล `load()`, `getAudits(from, to)` และ `getKPI(from, to)`; ไม่มี API สำหรับเขียนข้อมูล
 - เพิ่ม `getActions(date)` เพื่ออ่าน Action Plan ที่ฝังอยู่ใน Self records
 - เพิ่ม tests สำหรับการกรอง Self, กรองวัน, KPI/config/actions, duplicate ID, schema/path ผิด, JSON ผิดรูปแบบ, manifest-listed file หาย และ dataset ว่าง
 
-**ผลตรวจ:** `node --test tests/data-reader.test.js` ผ่าน 9/9 tests; `decode.py` ผ่าน syntax check; HTTP local server โหลดได้ 93 Self records ที่มี ID ไม่ซ้ำจาก `g1.json`
+**ผลตรวจล่าสุด:** `node --test tests/data-reader.test.js` ผ่าน 18/18 tests; Python tests ผ่าน 9/9; converter อ่าน workbook 97 แถวได้ 68 aliases และ 29 records ใหม่; data reader โหลด Self records ตาม manifest ได้ 238 records
 
 ### ขั้นที่ 3: ปรับหน้าเว็บเป็น Read-only — เสร็จแล้ว
 
 - ย้าย CSS, JavaScript และ dictionary ภาษาออกจาก `index.html` เป็น `styles.css`, `data-reader.js`, `locales.js` และ `app.js`
-- หน้าเริ่มต้นเป็น Overview สำหรับเลือก BU; รายงานเริ่มช่วงวันที่จากวันที่ล่าสุดใน JSON (`2026-12-02`)
+- หน้าเริ่มต้นเป็น Overview สำหรับเลือก BU; รายงานเริ่มช่วงวันที่จากวันที่ล่าสุดใน JSON (`2026-12-11` ตาม snapshot ที่ตรวจ)
 - ปิด route และซ่อน UI แบบประเมิน; ถอด Admin/QR controls และเปิด Executive โดยไม่ต้องใช้รหัส Admin
 - จำกัด `call()` ไว้เฉพาะ `getConfig`, `getAudits`, `getKPI` และ `getActions`; operation อื่นถูกปฏิเสธ
 - คง Daily, Line Result, Action Plan, Summary W/M และ Executive ในโหมดอ่านอย่างเดียว; ปิดช่องแก้ Action และ KPI
-- ไม่แสดงจำนวน roster ที่ไม่มีใน JSON เป็น `0`; แสดง `–` หรือไม่แสดงตัวหาร
+- มี `data/auditor.json` 16 roster entries และ `data/line.json` 35 active lines; ยอดเหล่านี้ยังต้อง reconcile กับ roster/line master ที่เจ้าของงานยืนยันก่อน migration
 - แจ้งผู้ใช้เมื่อโหลดข้อมูล Static ไม่สำเร็จ และไม่มีข้อมูลตัวอย่างเป็น fallback
 
 **จุดตรวจ:** ไม่พบ `google.script.run`, `DEMO`, ปุ่ม Admin หรือปุ่ม QR ในไฟล์หน้าเว็บ/แอป; reader มีเฉพาะ operations อ่านข้อมูล
 
 ### ขั้นที่ 4: ตรวจสอบผลลัพธ์และถดถอย — เสร็จแล้ว
 
-- ยืนยันจาก `g1.json`: 113 records รวม, 93 Self, 20 Master; เว็บอ่าน 93 Self records ที่มี ID ไม่ซ้ำ
+- ยืนยันจาก manifest: 258 records รวม, 238 Self, 20 Master; ID ไม่ซ้ำ มี G3 supplement 29 records และ aliases 68 รายการ
 - ทดสอบ reader สำหรับ JSON/manifest/file/schema ที่ผิดหรือหาย และ dataset ว่าง
 - ตรวจ default date และ Daily, Line Result, Action Plan, Summary W/M และ Executive ผ่าน local HTTP server; ทดลอง deep link `#assess` แล้วไม่เปิดหน้าเขียนข้อมูล
 - ตรวจ Action Plan: ข้อมูล/รูป/หมายเหตุแสดงได้ แต่ฟิลด์แก้ไขถูก disable
-- ตรวจ daily report ว่าไม่แสดง denominator `0` สำหรับ roster ที่ไม่มีใน JSON
+- ตรวจ daily report ไม่ให้ตีความ roster ที่ไม่ครบหรือไม่มีข้อมูลเป็นผู้ประเมิน 0 คน
 - ตรวจ browser console: ไม่พบ error; ไม่พบ request สำหรับเขียนข้อมูล; JSON/manifest และรูปหลักฐานที่แสดงใน Action Plan ถูกอ่านด้วย GET เท่านั้น (รูปหลักฐานโหลดจาก Google Drive)
 - ตรวจ JavaScript ด้วย `node --check` สำหรับ `app.js`, `locales.js`, `data-reader.js` และ tests; ตรวจ syntax `decode.py` ผ่าน
 
-**ผลตรวจ:** test suite ผ่าน 9/9; หน้ารายงานแสดงวันล่าสุด 02/12/2026 และ Executive เปิดได้โดยไม่ใช้รหัสผ่าน
+**ผลตรวจล่าสุด:** test suite ผ่าน 18/18; ข้อมูลปัจจุบันมีวันล่าสุด 2026-12-11 และ Executive เปิดได้โดยไม่ใช้รหัสผ่าน
 
 ## แผนระยะที่ 2: เตรียมระบบให้พร้อมก่อน Migration
 
@@ -184,7 +187,9 @@ Auditor/Admin (ต้อง sign-in)
 6. **Staging และ pilot:** ทดสอบ Viewer/Auditor/Admin, RLS, แบบประเมินเวอร์ชันใหม่, upload, การแก้ไขตามสถานะ, การ restore และรายงานกับข้อมูลที่ปกปิดหรืออนุมัติแล้ว
 7. **Cutover:** เลือกช่วง freeze/แหล่งข้อมูลหลัก, สำรองและ reconcile รอบสุดท้าย, เปลี่ยน frontend ไป API/database, เฝ้าดู error/metrics และเตรียม rollback; คงต้นทาง GAS/Sheets แบบ read-only ตามช่วงเวลาที่ตกลงจนยืนยันระบบใหม่
 
-**ข้อควรระวัง:** ข้อมูลปัจจุบันยืนยันว่ามี Self audit 93 รายการใน JSON ที่หน้าเว็บใช้ แต่ไม่มี roster ผู้ประเมินที่คาดหวังในชุดข้อมูลนี้; จำนวนนี้ไม่ควรถูกตีความเป็นจำนวนผู้ใช้หรือจำนวน audit ทั้งหมดของระบบต้นทาง
+**Inventory สำหรับ migration (snapshot 2026-12-11):** ใช้ตัวเลขในขั้นที่ 1 เป็น working baseline เท่านั้น; source manifest มี 258 audits (238 Self), มี 68 source-ID aliases, 2,241 findings และรูป local 960 ไฟล์ (~181.1 MB) โดย photo manifest มี failed 1 รายการ และ G3 supplement เพิ่ม 93 photo references ที่ยังไม่อยู่ใน local photo manifest ยอด audit/findings/รูปยังต้อง reconcile กับ GAS/Sheets และยืนยันความครบถ้วนของ roster ก่อนนำเข้าฐานข้อมูล ไม่ถือว่าไฟล์ใน working tree ได้รับอนุมัติให้เผยแพร่หรือ migrate แล้ว
+
+**ข้อควรระวัง:** มี `auditor.json` 16 รายการ แต่ยังไม่ยืนยันว่าเป็น roster ที่ครบถ้วนหรือเป็นบัญชีผู้ใช้สำหรับ Auth; ห้ามนำชื่อผู้ตรวจจาก JSON ไปใช้เป็นตัวตน/สิทธิ์โดยอัตโนมัติ และห้ามตีความจำนวนรายการเป็นจำนวนผู้ใช้หรือจำนวน audit ทั้งหมดของระบบต้นทาง
 
 ### 2.9 การจัดการรูปหลักฐานและการเก็บรักษา 3 เดือน
 
@@ -247,11 +252,14 @@ ORDER BY a.closed_at ASC;
 
 #### ปริมาณและข้อจำกัดแผน Free
 
-- สมมติฐานตั้งต้น: 100 Audits/เดือน × 10 รูป/Audit × 200 KB เฉลี่ย ≈ 200 MB รูปใหม่/เดือน; เก็บ rolling 3 เดือน ≈ 600 MB โดยยังไม่รวม overhead, รูปที่เกินค่าเฉลี่ย, metadata, temporary overlap, backup หรือการลบที่ล่าช้า
+- Snapshot 2026-12-11 มีไฟล์รูป local 960 ไฟล์ รวม 181,116,673 bytes (~181.1 MB หรือ ~172.7 MiB); ขนาดเฉลี่ยประมาณ 188.7 KB/ไฟล์ ตัวเลขนี้เป็นพื้นที่ไฟล์ปัจจุบันก่อนยืนยัน pipeline WebP/retention และไม่ใช่ประมาณการ production growth
+- `audit_photos/manifest.json` มี 973 rows: downloaded 959, skipped_existing 13 และ failed 1; มี 960 unique local paths ที่ตรงกับไฟล์จริง โดยมี 12 repeated paths ระหว่าง rows และ 1 failed entry ที่ยังไม่มีไฟล์/path
+- G3 workbook มี 97 Self rows; 68 เป็น audit เดิมที่คงข้อมูลและรูปจาก `g1.json`, อีก 29 รายการถูกเพิ่มใน supplement พร้อม 93 photo references; รูปเหล่านี้ยังต้องตรวจสอบและ reconcile ก่อนดาวน์โหลดหรือ migration
+- สมมติฐาน planning เดิม: 100 Audits/เดือน × 10 รูป/Audit × 200 KB เฉลี่ย ≈ 200 MB รูปใหม่/เดือน; rolling 3 เดือน ≈ 600 MB ก่อน overhead, รูปที่เกินค่าเฉลี่ย, metadata, temporary overlap, backup หรือการลบที่ล่าช้า ต้องเทียบกับ monthly ingestion จริงก่อนใช้เลือกแผน
 - ค่า 200 KB เป็นค่าเฉลี่ยเป้าหมาย ไม่รับประกันต่อไฟล์; ต้องวัด distribution ของขนาดจริงและตั้ง bucket limit แยกต่างหาก โดย limit ต้องไม่ทำให้หลักฐานที่อ่านได้ถูกปฏิเสธโดยไม่จำเป็น
 - เจ้าของงานจะเข้าตรวจและลบด้วยตนเองใน Supabase ประมาณทุก 3 เดือน; “3 เดือน” หมายถึงเริ่มเป็น candidate เมื่อครบ 3 calendar months จาก `closed_at` ส่วนการลบจริงเกิดในรอบ manual ถัดไป จึงอาจช้ากว่ากำหนดได้สูงสุดเกือบอีก 3 เดือน (รวมอายุไฟล์อาจใกล้ 6 เดือน) ทั้งนี้ไม่มี automatic deletion ในเฟสนี้
-- ก่อนใช้งานจริง ตรวจ quota, file size limits, egress, backup/recovery และการพักโครงการ/ข้อจำกัดของ Supabase Free Plan ตามเงื่อนไขปัจจุบัน; 600 MB เป็นเพียงประมาณการพื้นที่รูป ไม่ใช่หลักฐานว่าแผน Free เพียงพอ
-- ณ เวลาจัดทำแผน แอพเริ่มใช้งานไม่ถึง 1 เดือน จึงคาดว่าไม่มีรูปเดิมที่เกิน 3 เดือนเมื่อ migrate ในช่วงใกล้นี้; ก่อนนำเข้าจริงให้ตรวจ `closed_at`/อายุรูปอีกครั้ง หาก migration เลื่อนออกไป ให้ใช้ retention candidate query กับรูปเดิมด้วย
+- ก่อนใช้งานจริง ตรวจ quota, file size limits, egress, backup/recovery และการพักโครงการ/ข้อจำกัดของ Supabase Free Plan ตามเงื่อนไขปัจจุบัน; ทั้ง 181.1 MB ปัจจุบันและ 600 MB planning estimate ไม่ใช่หลักฐานว่าแผน Free เพียงพอ
+- audit dates ใน snapshot อยู่ระหว่าง 2026-11-12 ถึง 2026-12-11 แต่ audit date ไม่ใช่ `closed_at` หรือวันที่อัปโหลด จึงสรุปอายุไฟล์ตาม retention ไม่ได้; ตรวจวันปิด/อายุจริงและ legal hold ก่อน migration หรือสร้าง retention candidates ทุกครั้ง
 
 #### ย้ายออกจาก Supabase ไปยัง server บริษัท
 
@@ -267,14 +275,14 @@ ORDER BY a.closed_at ASC;
 | A | UX/UI + responsive audit และจัดอันดับ bug | รายการปัญหาพร้อมภาพ/หน้าจอ, severity, ผู้ใช้ที่ได้รับผลกระทบ และ acceptance criteria | อนุมัติ backlog ก่อนปรับหน้าจอเป็นชุด |
 | B | GitHub, secret hygiene, CI และ Cloudflare Preview | เจ้าของงาน push repository; ตรวจ secret ก่อน push, checks ผ่าน, Preview deployment ใช้งานได้และ rollback ได้ | เจ้าของงานจัดการ GitHub; อนุมัติก่อน production deploy |
 | C | Design system, Light/Dark และ responsive improvements | token, palette ที่ผ่าน contrast, ตรวจหน้า/ตารางที่ตกลงบนมือถือ/desktop; รายงานเดิมไม่ถดถอย | รีวิว UX/UI ก่อน merge แต่ละชุด |
-| D | Supabase schema/Auth/RLS proof of concept และ threat/permission model | schema ที่ไม่ซ้ำของเดิม, RLS test matrix, ค่าใช้จ่าย/Free Plan review, backup/restore และข้อจำกัด | Supabase ถูกเลือกแล้ว; อนุมัติ schema และงบ/ข้อจำกัดก่อน migration |
+| D | Supabase schema/Auth/RLS proof of concept และ threat/permission model | schema ที่ไม่ซ้ำของเดิม, RLS test matrix, Viewer/Auditor/Admin allow/deny tests และข้อจำกัด | อนุมัติ staging-only PoC ด้วยข้อมูลทดสอบ/ปกปิดแล้ว; production schema, งบประมาณ, backup/restore และ migration ต้องอนุมัติแยก |
 | E | Image compression และ private Storage | ทดสอบ JPEG/PNG → WebP, orientation/EXIF, ความชัด/ขนาด, upload/read policies และ metadata | อนุมัติ acceptance criteria และ bucket limits ก่อนใช้ข้อมูลจริง |
 | F | Manual retention/deletion workflow ใน staging | dry-run, legal hold, export/review, deletion batch/log, verify, failure/retry และ no-automation test ผ่าน | อนุมัติ workflow ก่อนลบไฟล์จริง; ต้องอนุมัติแต่ละ deletion batch |
 | G | Migration staging และ reconciliation | dry-run, รายงานความต่างเป็นศูนย์หรือข้อยกเว้นที่อนุมัติ, รูปตรวจครบ, role tests ผ่าน | อนุมัติข้อมูลและ cutover แยกต่างหาก |
 | H | Production cutover และเปิด Auditor/Admin workflows | rollback ซ้อมแล้ว, monitoring/backup พร้อม, ผู้ใช้/role ตั้งค่าแล้ว, audit trail ทำงาน | **ต้องอนุมัติก่อนเปิดการเขียนและก่อนยุติ GAS** |
 | I | ย้ายออกจาก Supabase ไป server บริษัท | ยืนยันปลายทาง, ซ้อมย้าย DB/Auth/Storage, ตรวจยอดข้อมูลและไฟล์, switch endpoint และ rollback ผ่าน | อนุมัติจากเจ้าของงานและผู้ดูแล IT บริษัทก่อน cutover |
 
-**ลำดับแนะนำ:** ทำ A และ B ก่อน (เจ้าของงานเป็นผู้ push repository ไป GitHub); ทำ C เป็นรอบเล็กโดยรักษาโหมดอ่านอย่างเดียว; ทำ D เพื่อยืนยัน schema และ security บน Supabase; ทำ E/F ใน staging ก่อนเริ่ม G/H; เริ่มเตรียม I ตั้งแต่ก่อน production และย้ายตามกำหนดประมาณ 3 เดือน; การลบ production files เป็นการดำเนินการ manual ของเจ้าของงานในรอบที่กำหนด โดยตรวจ candidate และ legal hold ก่อนทุกครั้ง
+**ลำดับแนะนำ:** ทำ A และ B ก่อน (เจ้าของงานเป็นผู้ push repository ไป GitHub); ทำ C เป็นรอบเล็กโดยรักษาโหมดอ่านอย่างเดียว; D ทำได้เฉพาะ staging-only PoC ตามการอนุมัติปัจจุบัน โดยใช้ข้อมูลทดสอบ/ปกปิดและไม่เชื่อม frontend production; ขออนุมัติ production schema/งบก่อน migration; ทำ E/F ใน staging ก่อนเริ่ม G/H; เริ่มเตรียม I ตั้งแต่ก่อน production และย้ายตามกำหนดประมาณ 3 เดือน; การลบ production files เป็นการดำเนินการ manual ของเจ้าของงานในรอบที่กำหนด โดยตรวจ candidate และ legal hold ก่อนทุกครั้ง
 
 ## เกณฑ์ตรวจรับโดยรวม
 
@@ -283,14 +291,15 @@ ORDER BY a.closed_at ASC;
 
 ## นอกขอบเขต
 
-- **ระยะปัจจุบัน:** เปลี่ยนระบบกรอก/บันทึกใน GAS หรือ Google Sheets, เพิ่ม API/Backend, เพิ่ม login/สิทธิ์ Admin ในเว็บ Static, ทำ automatic sync/deploy ข้อมูลจริง โดยยังไม่ได้รับอนุมัติ
-- **ระยะที่ 2 จนกว่าจะอนุมัติ:** ยังไม่สร้าง schema จริง, ย้าย production data/รูป, เปิด login/การเขียน, ยุติ GAS/Sheets หรือ deploy production
+- **ระบบปัจจุบัน:** Frontend คง Static Read-only; ยังไม่เชื่อม Supabase, เพิ่ม login/สิทธิ์, sync หรือเขียน production data
+- **PoC ที่อนุมัติ:** สร้าง/ทดสอบ schema/Auth/RLS ใน staging ด้วยข้อมูลทดสอบหรือข้อมูลปกปิดเท่านั้น; ห้าม import ข้อมูล production หรือใช้ service key ใน frontend
+- **ต้องอนุมัติแยกก่อน production:** ยืนยัน schema และงบ/ข้อจำกัด, ขอบเขตข้อมูล Viewer, ย้าย production data/รูป, เปิด login/การเขียน, ยุติ GAS/Sheets และ production deployment
 - ห้ามเก็บรหัสผ่าน, service key หรือ credential ใด ๆ ในไฟล์ Static; การซ่อนหน้า/ปุ่มใน JavaScript ไม่ใช่การควบคุมสิทธิ์ที่ปลอดภัย
 
 ## การอนุมัติ
 
 เจ้าของงานอนุมัติให้ดำเนินการขั้นที่ 1–2 และภายหลังอนุมัติขั้นที่ 3–4 แล้ว โดยกำหนด `g1.json`/Self เป็นแหล่งข้อมูล, คงรายงานเดิมรวม Executive และไม่ใช้รหัส Admin ในเว็บ Static
 
-**สถานะการตัดสินใจระยะที่ 2:** ยืนยันแล้วว่า Supabase (PostgreSQL + Auth + Storage) และ Cloudflare Pages เป็นแพลตฟอร์มเป้าหมาย; Viewer ไม่ต้อง sign-in; Auditor แก้ไขได้ก่อนส่งเท่านั้น และหลังส่ง Admin ต้องปลดล็อกพร้อมประวัติ; เจ้าของงานจะลบรูปด้วยตนเองใน Supabase ประมาณทุก 3 เดือน; คาดว่าไม่มีรูปเก่ากว่า 3 เดือนเมื่อ migrate หากดำเนินการในช่วงใกล้; ใช้ Supabase Free ใน production ช่วงเริ่มต้นประมาณ 3 เดือนแล้ววางแผนย้ายไป server บริษัท; เจ้าของงานเป็นผู้ push GitHub เอง
+**สถานะการตัดสินใจระยะที่ 2:** ยืนยันแล้วว่า Supabase (PostgreSQL + Auth + Storage) และ Cloudflare Pages เป็นแพลตฟอร์มเป้าหมาย; Viewer ไม่ต้อง sign-in; Auditor แก้ไขได้ก่อนส่งเท่านั้น และหลังส่ง Admin ต้องปลดล็อกพร้อมประวัติ; เจ้าของงานจะลบรูปด้วยตนเองใน Supabase ประมาณทุก 3 เดือน; ใช้ Supabase Free ใน production ช่วงเริ่มต้นประมาณ 3 เดือนแล้ววางแผนย้ายไป server บริษัท; เจ้าของงานเป็นผู้ push GitHub เอง; อนุมัติ staging-only schema/Auth/RLS PoC ด้วยข้อมูลทดสอบหรือปกปิดแล้ว
 
-การยืนยันข้างต้นยังไม่ใช่การอนุมัติ schema/งบประมาณหรือ deploy production; ก่อน go-live ต้องยืนยันขอบเขตข้อมูลสาธารณะสำหรับ Viewer และความพร้อม/ขอบเขตของ server บริษัท ส่วนการเปิดระบบเขียน, ย้าย production data/รูป, ลบไฟล์จริง และ cutover ต้องผ่านการตรวจรับ/อนุมัติตามแต่ละจุดในแผน
+การอนุมัติ PoC ไม่ใช่การอนุมัติ production schema/งบประมาณ, การนำข้อมูลจริงเข้า Supabase หรือ deploy production; ก่อน go-live ต้องยืนยันขอบเขตข้อมูลสาธารณะสำหรับ Viewer และความพร้อม/ขอบเขตของ server บริษัท ส่วนการเปิดระบบเขียน, ย้าย production data/รูป, ลบไฟล์จริง และ cutover ต้องผ่านการตรวจรับ/อนุมัติตามแต่ละจุดในแผน

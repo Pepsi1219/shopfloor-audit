@@ -1,4 +1,4 @@
-window.APP_VER = '0.1.15';
+window.APP_VER = '0.1.21';
 (function(){
   function bar(msg){
     var el = document.getElementById('errbar');
@@ -1133,7 +1133,7 @@ const buOf = l => (LINFO[l] && LINFO[l].bu) || '';
  
 const VERIFY_BU = ['CENTER'];
 const isVer = b => VERIFY_BU.includes(String(b || '').toUpperCase());
-const BL = () => CUR_BU ? LINES.filter(l => buOf(l) === CUR_BU) : LINES.filter(l => buOf(l) && !isVer(buOf(l)));    
+const BL = () => CUR_BU ? LINES.filter(l => buOf(l) === CUR_BU && isKPILine(l)) : LINES.filter(l => buOf(l) && !isVer(buOf(l)) && isKPILine(l));
 const inBU = l => CUR_BU ? buOf(l) === CUR_BU : !!buOf(l) && !isVer(buOf(l));
 let EXT_BU = [];    
 const BU_ORDER = ['NYG1','NYG2','NYG3','NYG4','TRM','EA','CENTER'];
@@ -1146,6 +1146,8 @@ const lineModelName = model => `${model.bu} ${model.line}`;
 const lineModelsForBU = (bu, activeOnly) => LINE_MODELS.filter(model => model.bu === bu && (!activeOnly || model.active));
 const activeLineModels = bu => LINE_MODELS.filter(model => model.active && (!bu || model.bu === bu));
 const isLineActive = line => LINE_MODELS.some(model => model.active && sameLine(lineModelName(model), line));
+const isLineConfigured = line => LINE_MODELS.some(model => sameLine(lineModelName(model), line));
+const isKPILine = line => !LINE_MODELS.length || isLineActive(line);
 function setBU(b){ CUR_BU = b; document.querySelectorAll('.bu-bar button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.bu === (b || '*')))); document.querySelectorAll('.bcard').forEach(x => x.setAttribute('aria-pressed', String(!!b && x.dataset.bu === b))); }
 const lineNo = l => { const m = String(l).match(/\d+/); return m ? +m[0] : null; };
 const normL = x => String(x || '').trim().replace(/\s+/g, ' ').toUpperCase();
@@ -1492,7 +1494,7 @@ function fillLeader(){
 }
 /* ช่อง Auditor: เลือกจากรายชื่อที่มอบหมายให้ไลน์นี้ · หรือ "อื่น ๆ" แล้วพิมพ์ชื่อ */
 function fillAuditors(){
-  const l = $('#f-line').value, sel = $('#f-aud-sel'), inp = $('#f-auditor'), list = l && isLineActive(l) ? audsOf(l) : [];
+  const l = $('#f-line').value, sel = $('#f-aud-sel'), inp = $('#f-auditor'), list = l && isLineConfigured(l) ? audsOf(l) : [];
   const cur = inp.value.trim() || (store.get('nise-trm-people', {}).auditor || '');
   sel.innerHTML = `<option value="">${esc(T('pickName'))}</option>` + list.map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
   if (cur && list.some(a => a.name === cur)) { sel.value = cur; inp.value = cur; inp.hidden = true; }
@@ -1634,7 +1636,7 @@ function kpiModal(a){
 
 function initAssess(){
   renderChecklist(); bindAssess();
-  const activeLines = activeLineModels(), activeBUs = [...new Set(activeLines.map(model=>model.bu))];
+  const activeLines = LINE_MODELS, activeBUs = [...new Set(activeLines.map(model=>model.bu))];
   $('#f-line').innerHTML = `<option value="">${esc(T('pickLine'))}</option>` + activeBUs.map(b => { const ls = activeLines.filter(model=>model.bu===b); return `<optgroup label="${esc(b)}">` + ls.map(model=>`<option value="${esc(lineModelName(model))}">${esc(model.line)}${model.leader?' · '+esc(model.leader):''}</option>`).join('') + '</optgroup>'; }).join('');
   $('#f-date').value = currentDate();
   $('#b-save').disabled = true;
@@ -1856,16 +1858,16 @@ async function refreshLineModelsFromFile(){
 function refreshLineChoices(){
   const select = $('#f-line');
   if (!select) return;
-  const current = select.value, options = activeLineModels();
+  const current = select.value, options = LINE_MODELS;
   const groups = [...new Set(options.map(model=>model.bu))];
   select.innerHTML = `<option value="">${esc(T('pickLine'))}</option>` + groups.map(bu => {
     const lines = options.filter(model=>model.bu===bu);
     return `<optgroup label="${esc(bu)}">${lines.map(model=>`<option value="${esc(lineModelName(model))}">${esc(model.line)}${model.leader?' · '+esc(model.leader):''}</option>`).join('')}</optgroup>`;
   }).join('');
-  if (isLineActive(current)) select.value = current;
+  if (isLineConfigured(current)) select.value = current;
   else if (current) { select.value = ''; $('#f-leader').value = ''; fillAuditors(); }
   const homeLine = $('#h-who').dataset.line;
-  if ((homeLine && !isLineActive(homeLine)) || (CUR_BU && !lineModelsForBU(CUR_BU, true).length)) showBU();
+  if ((homeLine && !isLineConfigured(homeLine)) || (CUR_BU && !lineModelsForBU(CUR_BU, false).length)) showBU();
 }
 function openAdminModalError(form, message){
   const error = form.querySelector('.manage-form-error');
@@ -2027,43 +2029,55 @@ async function renderBUs(){
   }
   catch(e) { if(renderId!==buRenderToken) return; $('#bcards').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e.message || e)}</div>`; return; }
   if(renderId!==buRenderToken) return;
-  const activeBUs = buList().filter(b => lineModelsForBU(b, true).length);
-  if (CUR_BU && !activeBUs.includes(CUR_BU)) setBU('');
-  $('#bcards').innerHTML = activeBUs.map(b => {
-    const ls = lineModelsForBU(b, true).map(lineModelName), activeLines = new Set(ls), n = ls.filter(l => done.has(l)).length;
-    const days = weekDays.map(day => {
+  const visibleBUs = buList().filter(b => lineModelsForBU(b, false).length);
+  if (CUR_BU && !visibleBUs.includes(CUR_BU)) setBU('');
+  $('#bcards').innerHTML = visibleBUs.map(b => {
+    const models = lineModelsForBU(b, false);
+    const ls = models.filter(model => model.active).map(lineModelName), activeLines = new Set(ls), n = ls.filter(l => done.has(l)).length;
+    const hasInactive = models.some(model => !model.active);
+    const today = reportToday();
+    const dayShort = ['Mon.', 'Tue.', 'Wed.', 'Thu.', 'Fri.', 'Sat.'];
+    const days = weekDays.map((day, index) => {
       const count = [...(dayLines.get(day) || [])].filter(line => activeLines.has(line)).length;
       const weekday = new Intl.DateTimeFormat(LANG, {weekday:'long'}).format(pd(day));
       const unit = LANG === 'en' ? 'lines' : LANG === 'vi' ? 'chuyền' : LANG === 'lo' ? 'ສາຍ' : 'ไลน์';
-      return `<span class="bcard-day${count ? '' : ' is-empty'}" title="${esc(`${weekday} ${dmy(day)}: ${count}`)}" aria-label="${esc(`${weekday}: ${count} ${unit}`)}">${count || '–'}</span>`;
+      const current = day === today;
+      return `<span class="bcard-day${count ? '' : ' is-empty'}${current ? ' is-current' : ''}" data-short="${dayShort[index]}" title="${esc(`${weekday} ${dmy(day)}: ${count}`)}" aria-label="${esc(`${weekday}: ${count} ${unit}${current ? ' (today)' : ''}`)}">${count || '–'}</span>`;
     }).join('');
-    return `<button type="button" class="bcard" data-bu="${esc(b)}" aria-pressed="${b === CUR_BU}" style="--mc:${BU_COL[b] || '#5B6B82'}"><span class="bl">${esc(buName(b))}</span><b>${esc(buName(b))}</b>${ls.length ? '' : `<span class="ls">${esc(T('noBuLines'))}</span>`}<em class="st${n ? ' ok' : ''}">${esc(T('buDone', {n, m: ls.length}))}</em><span class="bcard-days" title="${esc(weekRangeText(weekFrom))}">${days}</span>${EXT_BU.includes(b) ? `<span class="ls">ผลจาก WEB ${esc(b)}</span>` : ''}</button>`;
+    return `<button type="button" class="bcard${hasInactive?' has-inactive':''}" data-bu="${esc(b)}" aria-pressed="${b === CUR_BU}" style="--mc:${BU_COL[b] || '#5B6B82'}"><span class="bl">${esc(buName(b))}</span><b>${esc(buName(b))}</b>${ls.length ? '' : `<span class="ls">${esc(T('noBuLines'))}</span>`}<em class="st${n ? ' ok' : ''}">${esc(T('buDone', {n, m: ls.length}))}</em><span class="bcard-days" title="${esc(weekRangeText(weekFrom))}">${days}</span>${EXT_BU.includes(b) ? `<span class="ls">ผลจาก WEB ${esc(b)}</span>` : ''}</button>`;
   }).join('') || `<div class="empty">ยังไม่มี Production line ที่เปิด Active</div>`;
 }
 function showBU(){ $('#h-bu').hidden = false; $('#h-lines').hidden = true; $('#h-who').hidden = true; renderBUs(); }
-function pickBU(b){ if (!lineModelsForBU(b, true).length) { toast('BU นี้ยังไม่มี Line ที่เปิด Active'); return; } setBU(b); $('#h-bu').hidden = true; $('#h-lines').hidden = false; $('#h-who').hidden = true; $('#bu-cur').textContent = buName(b); renderHome(); window.scrollTo({top:0, behavior:'smooth'}); }
+function pickBU(b){ if (!lineModelsForBU(b, false).length) { toast('BU นี้ยังไม่มี Line'); return; } setBU(b); $('#h-bu').hidden = true; $('#h-lines').hidden = false; $('#h-who').hidden = true; $('#bu-cur').textContent = buName(b); renderHome(); window.scrollTo({top:0, behavior:'smooth'}); }
 async function renderHome(){
   if (!$('#h-bu').hidden) return renderBUs();
   const date = $('#f-date').value || reportToday(), box = $('#lcards');
-  const lines = lineModelsForBU(CUR_BU, true)
+  const models = lineModelsForBU(CUR_BU, false)
     .slice()
     .sort((a, b) => {
+      if (a.active !== b.active) return a.active ? -1 : 1;
       const aNumber = Number((a.line.match(/\d+/) || [])[0]);
       const bNumber = Number((b.line.match(/\d+/) || [])[0]);
       return aNumber - bNumber || a.line.localeCompare(b.line);
-    })
-    .map(lineModelName);
-  if (!lines.length) { box.innerHTML = '<div class="empty">ยังไม่มี Line ที่เปิด Active ใน BU นี้</div>'; return; }
+    });
+  if (!models.length) { box.innerHTML = '<div class="empty">ยังไม่มี Line ใน BU นี้</div>'; return; }
   let done = new Map();
   try { lineDays((await audits(date, date)).filter(a => inBU(a.line))).forEach(a => done.set(a.line, a)); }
   catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e.message || e)}</div>`; return; }
-  box.innerHTML = lines.map(l => {
+  const renderLineCard = model => {
+    const l = lineModelName(model);
     const info = LINFO[l] || {}, ph = photoUrl(info.image || info.photo).replace('sz=w120', 'sz=w300'), a = done.get(l);
+    const inactive = !model.active;
     const ini = esc((lineLab(l).match(/\d+/) || [lineLab(l).slice(0,2)])[0]);
     const mi = lineMeta(l);
     const st = a ? `<em class="st ${a.grade === 'ผ่าน' ? 'ok' : 'ng'}" style="font-style:normal">${a.n} รายการ · ${f1(a.pct)}%</em>` : `<em class="st" style="font-style:normal">${esc(T('stNone'))}</em>`;
-    return `<button type="button" class="lcard" data-line="${esc(l)}"><span class="pic">${ini}${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><b>${esc(lineLab(l))}</b><span>${esc(info.leader || '–')}</span>${mi.product ? `<span style="font-size:12.5px">${esc(mi.product)} · ${esc(mi.style)}</span>` : ''}${st}</button>`;
-  }).join('');
+    return `<button type="button" class="lcard${inactive ? ' is-inactive' : ''}" data-line="${esc(l)}">${inactive ? '<span class="lcard-inactive">ไม่นำคะแนนไปคำนวน KPI</span>' : ''}<span class="pic">${ini}${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span><b>${esc(lineLab(l))}</b><span>${esc(info.leader || '–')}</span>${mi.product ? `<span style="font-size:12.5px">${esc(mi.product)} · ${esc(mi.style)}</span>` : ''}${st}</button>`;
+  };
+  const activeModels = models.filter(model => model.active);
+  const inactiveModels = models.filter(model => !model.active);
+  box.innerHTML =
+    (activeModels.length ? `<div class="lcards-row">${activeModels.map(renderLineCard).join('')}</div>` : '') +
+    (inactiveModels.length ? `<div class="lcards-row lcards-inactive">${inactiveModels.map(renderLineCard).join('')}</div>` : '');
 }
 /* ---- ขั้นที่ 2: เลือกชื่อ auditor ของไลน์ ---- */
 const ini2 = n => { const w = String(n).trim().split(/\s+/).filter(Boolean); return ((w[0]||'?')[0] + (w.length > 1 ? w[w.length-1][0] : '')).toUpperCase(); };
@@ -2099,8 +2113,8 @@ function pickAuditor(l, name){
 }
 function pickLine(l, keep){
   /* ช่อง Line: แสดงไลน์ที่เลือกจากหน้าแรก (เฉพาะไลน์ใน BU เดียวกัน) */
-  if (!isLineActive(l)) { toast('ไลน์นี้ไม่ได้เปิด Active'); return; }
-  const sel = $('#f-line'), ls = lineModelsForBU(buOf(l), true).map(lineModelName);
+  if (!isLineConfigured(l)) { toast('ไม่พบไลน์นี้ในข้อมูล Line'); return; }
+  const sel = $('#f-line'), ls = lineModelsForBU(buOf(l), false).map(lineModelName);
   if (![...sel.options].some(o => o.value === l) || sel.options.length !== ls.length + 1 || sel.dataset.bu !== buOf(l)) {
     const keepV = sel.value; sel.innerHTML = `<option value="">${esc(T('pickLine'))}</option>` + ls.map(x => `<option value="${esc(x)}">${esc(lineLab(x))}${LINFO[x]?.leader ? ' · ' + esc(LINFO[x].leader) : ''}</option>`).join(''); sel.dataset.bu = buOf(l);
     if (ls.includes(keepV)) sel.value = keepV;
@@ -2967,8 +2981,7 @@ const apDatePlusDays = (date, days) => {
   result.setUTCDate(result.getUTCDate() + days);
   return result.toISOString().slice(0, 10);
 };
-const apStatus = (action, findings) =>
-  findings.some(finding => finding.date) ? 'Done' : action.status || 'Open';
+const apStatus = action => action.status || 'Open';
 function apIssueHistory(records, findings, lineFilter){
   const scopedRecords = records.filter(a =>
     OK_TYPE(a.type) && inBU(a.line) && (!lineFilter || a.line === lineFilter)
@@ -3011,12 +3024,11 @@ function apIssueHistory(records, findings, lineFilter){
     });
     topics.forEach((topic, topicNo) => {
       const action = (topicActions.get(String(topicNo)) || {}).action || {};
-      const issueFindings = window.NiseDataReader.matchFindings(lineFindings, auditIds, topic.code);
       statuses.push({
         date: g[0].date,
         line: g[0].line,
         topic: topicNo,
-        status: apStatus(action, issueFindings)
+        status: apStatus(action)
       });
     });
   });
@@ -3085,7 +3097,7 @@ async function renderAP(){
       ));
       const ph = [...photoByKey.values()];
       const act = AP.acts.get(apKey(date, l, x.tp.no)) || {};
-      return {...x, ph, auditFindings, act, status: apStatus(act, auditFindings)};
+      return {...x, ph, auditFindings, act, status: apStatus(act)};
     });
     const nDone = iss.filter(x => x.status === 'Done').length;
     const visibleWithPhoto = x => flt !== 'photo' || x.ph.length > 0;
@@ -3168,14 +3180,9 @@ function apItem(date, l, n, x){
   const c = CAT[x.tp.cat], a = x.act, st = x.status || 'Open', k = apKey(date, l, x.tp.no);
   const owner = a.owner || (LINFO[l] || {}).leader || '';
   const dueDate = a.due || apDatePlusDays(date, 3);
-  const actualCompletionDate = x.auditFindings.map(finding => finding.date).find(Boolean) || '';
   const issue = `${x.tp.code} ${x.tp.sub} · ${x.tp.t}`;
   const ro = ' disabled';
-  const findingText = [...new Set(x.auditFindings.map(finding => finding.criteria))].join('\n');
-  const actionText = [
-    findingText,
-    a.action ? `Action เดิม (ระดับ Topic):\n${a.action}` : ''
-  ].filter(Boolean).join('\n\n');
+  const actionText = a.action || '';
   const hasPhotos = x.ph.length > 0 || (a.after || []).length > 0;
   const thumb = x.ph.length ? photoSrc(x.ph[0].u, 200) : '';
   const thumbFallback = x.ph.length ? photoSrc(x.ph[0].u, 400) : '';
@@ -3191,7 +3198,7 @@ function apItem(date, l, n, x){
     <div class="ap-col af"><h5>หลังแก้</h5><div class="ap-ph">${afterHTML(a.after, x.tp.code, true)}</div>${a.ext && a.note ? `<div class="nt" style="font-size:12.5px;margin-top:4px">${esc(a.note)}</div>` : ''}</div>
     <div class="ap-f ap-action"><div class="ap-action-input"><textarea data-f="action" placeholder="แนวทางแก้ไข / Action"${ro}>${esc(actionText)}</textarea><button type="button" class="ap-action-more" data-ap-action-more hidden aria-label="แสดงข้อความต่อ" title="แสดงข้อความต่อ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 7h22L12 18z"></path></svg></button></div>
       <div class="sv">${a.updated ? `อัปเดต ${esc(a.updated)}${a.by ? ' · ' + esc(a.by) : ''}` : ''}</div></div>
-    <div class="ap-f ap-owner"><div class="row"><input data-f="owner" placeholder="ผู้รับผิดชอบ" value="${esc(owner)}"${ro}></div><div class="row"><input type="hidden" data-f="due" value="${esc(dueDate)}"><input type="text" value="${esc(apFormatDate(dueDate))}" title="กำหนดเสร็จ · วัน/เดือน/ปี · Audit + 3 วัน" aria-label="กำหนดเสร็จ วัน/เดือน/ปี Audit + 3 วัน"${ro}><input type="text" value="${esc(apFormatDate(actualCompletionDate))}" title="วันที่เสร็จจริง · วัน/เดือน/ปี · วันที่จาก Audit Finding" aria-label="วันที่เสร็จจริง วัน/เดือน/ปี จาก Audit Finding"${ro}></div><div class="row ap-status"><select data-f="status" data-st="${esc(st)}"${ro}>${['Open','In progress','Done'].map(o => `<option${o==='Done'?' value="Done"':''}${o===st?' selected':''}>${o==='Done'?'Close':o}</option>`).join('')}</select></div></div>
+    <div class="ap-f ap-owner"><div class="row"><input data-f="owner" placeholder="ผู้รับผิดชอบ" value="${esc(owner)}"${ro}></div><div class="row"><input type="hidden" data-f="due" value="${esc(dueDate)}"><input type="text" value="${esc(apFormatDate(dueDate))}" title="กำหนดเสร็จ · วัน/เดือน/ปี · Audit + 3 วัน" aria-label="กำหนดเสร็จ วัน/เดือน/ปี Audit + 3 วัน"${ro}><input type="text" value="" title="วันที่ปิดประเด็น · ยังไม่มีข้อมูลยืนยัน" aria-label="วันที่ปิดประเด็น · ยังไม่มีข้อมูลยืนยัน"${ro}></div><div class="row ap-status"><select data-f="status" data-st="${esc(st)}"${ro}>${['Open','In progress','Done'].map(o => `<option${o==='Done'?' value="Done"':''}${o===st?' selected':''}>${o==='Done'?'Close':o}</option>`).join('')}</select></div></div>
   </div>`;
 }
 /* รูปหลังแก้ (สูงสุด 5 รูป) */
@@ -3494,8 +3501,8 @@ function renderSBRank(st){
   const start = sbRankPage*SB_RANK_PAGE_SIZE;
   const rows = st.slice(start, start+SB_RANK_PAGE_SIZE).map((x,i)=>{
     const lv = level(x.a);
-    const msRatio = x.ms ? `${Math.round(x.ms.ms)} / ${Math.round(x.ms.hc)}` : '–';
-    const msPct = x.ms ? `<b class="${x.ms.pct>=MS_TARGET?'ok-t':'ng-t'}">${f1(x.ms.pct)} %</b>` : '<b>–</b>';
+    const msRatio = x.ms ? `${f2(x.ms.ms)} / ${Math.round(x.ms.hc)}` : '–';
+    const msPct = x.ms ? `<b class="${x.ms.pct>=MS_TARGET?'ok-t':'ng-t'}">${f2(x.ms.pct)} %</b>` : '<b>–</b>';
     const ef = `<b>${x.eff!=null?f1(x.eff)+'%':'–'}</b><small>${x.h1?`H1 ${f1(x.h1)}% `+(x.eff!=null?arrow(x.eff-x.h1):'–'):'ไม่มี H1'}</small>`;
     return `<tr><td class="rk">${start+i+1}</td><td><div class="who">${avatar(x.l)}<div><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader||'–')}</small></div></div></td><td class="sc-big">${x.a!=null?f1(x.a):'–'}${x.a!=null&&x.b!=null?`<small>${arrow(x.a-x.b)}</small>`:''}</td><td>${lv?`<span class="lvl lvl-${lv}">${lv}</span>`:'<span class="lvl lvl-none">ยังไม่ประเมิน</span>'}</td><td class="n ms-ratio">${msRatio}</td><td class="n ms-percent">${msPct}</td><td class="rt eff-h1">${ef}</td></tr>`;
   }).join('');
@@ -3585,13 +3592,13 @@ async function renderPeriod(){
   let all, kp;
   try { [all, kp] = await Promise.all([audits(tq[0].from, p.to), kpis(tq[0].from, p.to)]); } catch(e) { $('#sb-rank').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
   const uniq = lineDays(all);
-  const T = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line));
+  const T = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isKPILine(a.line));
   const cur = T.filter(a=>inQ(a,p)), old = prev ? T.filter(a=>inQ(a,prev)) : [];
-  const kCur = kp.filter(r=>inQ(r,p)), kOld = prev ? kp.filter(r=>inQ(r,prev)) : [];
-  const lines = [...new Set([...BL(), ...cur.map(a=>a.line).filter(inBU)])];
+  const kCur = kp.filter(r=>inQ(r,p) && isKPILine(r.line)), kOld = prev ? kp.filter(r=>inQ(r,prev) && isKPILine(r.line)) : [];
+  const lines = [...new Set([...BL(), ...cur.map(a=>a.line).filter(l=>inBU(l)&&isKPILine(l))])];
   const effOf = (kr, ar) => { const k = kr.map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number); return k.length ? avg(k) : avg(ar.map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v))); };
   /* H1 / Multi-skill: ค่าที่กรอกในหัวตารางประเมิน (ล่าสุดของไลน์) → ถ้าไม่มีใช้ชีต Lines / LineKPI */
-  const rawP = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && inQ(a,p)));
+  const rawP = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isKPILine(a.line) && inQ(a,p)));
   const H1 = avg(lines.map(l=>h1Of(l, rawP)).filter(v=>v>0)), TG = avg(lines.map(l=>LINFO[l]?.target).filter(v=>v>0));
 
   // ---- header
@@ -3618,7 +3625,7 @@ async function renderPeriod(){
     <div class="sb-kpi"><div class="v" style="color:${A!=null?col(A):'inherit'}">${A!=null?f1(A):'–'}</div><div class="l">คะแนน NiSE เฉลี่ย</div><div class="s">${A!=null&&B!=null?arrow(A-B)+' เทียบช่วงก่อน':A!=null?esc(level(A)):'ยังไม่มีผล'}</div></div>
     <div class="sb-kpi"><div class="v">${f1(rate)}%</div><div class="l">ส่งผลครบ (${sent}/${expected})</div><div class="s">ไลน์ × วันทำงาน</div></div>
     <div class="sb-kpi"><div class="v">${E!=null?f1(E)+'%':'–'}</div><div class="l">Eff vs H1</div><div class="s">H1 ${H1!=null?f1(H1)+'%':'–'}</div></div>
-    <div class="sb-kpi"><div class="v">${MS?f1(MS.pct)+'%':'–'}</div><div class="l">Multi-skill</div><div class="s">${MS?`${MS.ms}/${MS.hc} คน`:''}</div></div>`;
+    <div class="sb-kpi"><div class="v">${MS?f2(MS.pct)+'%':'–'}</div><div class="l">Multi-skill</div><div class="s">${MS?`${f2(MS.ms)}/${Math.round(MS.hc)} คน`:''}</div></div>`;
 
   // ---- categories
   $('#sb-cat').innerHTML = CATS.map(c => { const v = avg(cur.map(a=>a.hit[c.key])); return `<div class="catrow"><span style="color:${CAT_COL[c.key]};font-weight:500">${esc(c.name)} <small style="color:var(--muted);font-weight:400">/${c.max}</small></span><span class="b"><i style="width:${v??0}%;background:${v!=null?col(v):'transparent'}"></i></span><span class="pv">${v!=null?f1(v)+'%':'–'}</span></div>`; }).join('');
@@ -3637,10 +3644,10 @@ async function renderPeriod(){
 
   // ---- trend (8 weeks / 6 months)
   $('#sb-trend-t').textContent = W.mode==='week' ? `รายสัปดาห์ (${tq.length} สัปดาห์)` : `รายเดือน (${tq.length} เดือน)`;
-  const tser = tq.map(q => { const kq = kp.filter(r=>inQ(r,q)); const m = msA(perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && inQ(a,q)))) || msOf(kq); return {lab:q.short, cur:q===p, nise:avg(T.filter(a=>inQ(a,q)).map(a=>a.pct)), eff:effOf(kq, T.filter(a=>inQ(a,q))), ms:m?m.pct:null}; });
+  const tser = tq.map(q => { const kq = kp.filter(r=>inQ(r,q) && isKPILine(r.line)); const m = msA(perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isKPILine(a.line) && inQ(a,q)))) || msOf(kq); return {lab:q.short, cur:q===p, nise:avg(T.filter(a=>inQ(a,q)).map(a=>a.pct)), eff:effOf(kq, T.filter(a=>inQ(a,q))), ms:m?m.pct:null}; });
   $('#sb-trend').innerHTML = sbTrendSVG(tser, H1, TG);
 
-  W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && inQ(a,prev))) : [], A, E, H1, MS };
+  W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isKPILine(a.line) && inQ(a,prev))) : [], A, E, H1, MS };
   renderSR();
   renderDetail(p, prev, uniq, type);
 }
@@ -3728,7 +3735,7 @@ function srMatrix(){
   const R = W.sr, top = srTop(), lines = R.st.slice(0, 10);
   const cell = v => v == null ? '–' : `<span class="cl" style="background:${v>=TARGET?'#e6f4ec':v>=MIDLINE?'#fff6e0':'#fdecec'};color:${col(v)}">${Math.round(v)}</span>`;
   const body = lines.map((x,i) => { const g = R.cur.filter(a => a.line === x.l); const pr = avg(g.map(a => a.proc));
-    return `<tr><td>${i+1}</td><td class="l"><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader || '–')}</small></td>${CATS.map(c => `<td>${cell(avg(g.map(a => a.hit[c.key])))}</td>`).join('')}<td>${pr!=null?f1(pr):'–'}</td><td style="font-weight:700;color:${x.a!=null?col(x.a):'#9aa5b5'}">${x.a!=null?f1(x.a)+'%':'–'}</td><td>${x.eff!=null?f1(x.eff)+'%':'–'}<br><small style="color:#7a8698">H1 ${x.h1?f1(x.h1)+'%':'–'}</small></td><td>${x.ms?f1(x.ms.pct)+'%':'–'}<br><small style="color:#7a8698">${x.ms?x.ms.ms+'/'+x.ms.hc:''}</small></td><td>${x.a!=null?`<span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(ST(x.a>=TARGET?'ok':'ng'))}</span>`:'–'}</td></tr>`; }).join('');
+    return `<tr><td>${i+1}</td><td class="l"><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader || '–')}</small></td>${CATS.map(c => `<td>${cell(avg(g.map(a => a.hit[c.key])))}</td>`).join('')}<td>${pr!=null?f1(pr):'–'}</td><td style="font-weight:700;color:${x.a!=null?col(x.a):'#9aa5b5'}">${x.a!=null?f1(x.a)+'%':'–'}</td><td>${x.eff!=null?f1(x.eff)+'%':'–'}<br><small style="color:#7a8698">H1 ${x.h1?f1(x.h1)+'%':'–'}</small></td><td>${x.ms?f2(x.ms.pct)+'%':'–'}<br><small style="color:#7a8698">${x.ms?f2(x.ms.ms)+'/'+Math.round(x.ms.hc):''}</small></td><td>${x.a!=null?`<span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(ST(x.a>=TARGET?'ok':'ng'))}</span>`:'–'}</td></tr>`; }).join('');
   return srWrap(`${top(ST('mxT'))}<div class="sr-full"><table class="sr-mx"><thead><tr><th>#</th><th>${esc(ST('line'))}</th>${CATS.map(c => `<th>${esc(c.key)}</th>`).join('')}<th>Process<br>/${PROC_MAX}</th><th>NiSE</th><th>Eff</th><th>MS</th><th>${esc(ST('res'))}</th></tr></thead><tbody>${body}</tbody></table></div>${srFoot()}`, 'ByLine');
 }
 /* สไลด์ 4: Top 10 เกณฑ์ย่อยที่ไม่ผ่าน */
@@ -3767,7 +3774,7 @@ function renderExecRank(){
   const body = rows.slice(start, start + EX_RANK_PAGE_SIZE).map((x,i) => {
     const rank = start + i;
     const rowClass = rank < 3 ? 'ex4-top-rank' : rank >= rows.length-3 && rows.length > 5 ? 'ex4-bottom-rank' : '';
-    return `<tr${rowClass?` class="${rowClass}"`:''}><td><b>${rank+1}</b></td><td><span class="ct ex4-rank-badge" style="background:${BU_COL[x.bu]||'#5B6B82'};color:#fff;border-radius:5px;padding:1px 8px;font-size:12px;font-weight:700">${esc(x.bu)}</span></td><td class="l">${esc(lineLab(x.l))}</td><td>${esc(LINFO[x.l]?.leader || '–')}</td><td style="font-weight:700;color:${col(x.a)}">${f1(x.a)}%</td><td>${x.b!=null?exArrow(x.a-x.b):'–'}</td><td>${x.eff!=null?f1(x.eff)+'%':'–'}</td><td>${x.h1!=null?f1(x.h1)+'%':'–'}</td><td>${x.ms?f1(x.ms.pct)+'%':'–'}</td><td><span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(XT(x.a>=TARGET?'ok':'ng'))}</span></td></tr>`;
+    return `<tr${rowClass?` class="${rowClass}"`:''}><td><b>${rank+1}</b></td><td><span class="ct ex4-rank-badge" style="background:${BU_COL[x.bu]||'#5B6B82'};color:#fff;border-radius:5px;padding:1px 8px;font-size:12px;font-weight:700">${esc(x.bu)}</span></td><td class="l">${esc(lineLab(x.l))}</td><td>${esc(LINFO[x.l]?.leader || '–')}</td><td style="font-weight:700;color:${col(x.a)}">${f1(x.a)}%</td><td>${x.b!=null?exArrow(x.a-x.b):'–'}</td><td>${x.eff!=null?f1(x.eff)+'%':'–'}</td><td>${x.h1!=null?f1(x.h1)+'%':'–'}</td><td>${x.ms?f2(x.ms.pct)+'%':'–'}</td><td><span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(XT(x.a>=TARGET?'ok':'ng'))}</span></td></tr>`;
   }).join('') || `<tr><td colspan="10">${esc(XT('none'))}</td></tr>`;
   const range = rows.length ? `แสดง ${start+1}–${Math.min(start+EX_RANK_PAGE_SIZE,rows.length)} จาก ${rows.length} ไลน์` : '';
   const pager = pageCount > 1 ? `<div class="heat-page-controls">
@@ -3787,10 +3794,11 @@ async function renderExec(){
   const idx = +$('#ex-period').value || 0, p = EX.list[idx], prev = EX.list[idx+1], tq = EX.list.slice(idx, idx + (EX.mode==='week'?8:6)).reverse();
   const box = $('#ex-body'); box.innerHTML = '<div class="empty">กำลังโหลด…</div>';
   let all, kp; try { [all, kp] = await Promise.all([audits(tq[0].from, p.to), kpis(tq[0].from, p.to)]); } catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
-  const okA = a => OK_TYPE(a.type) && buOf(a.line) && (CUR_BU ? buOf(a.line) === CUR_BU : !isVer(buOf(a.line)));
+  const okA = a => OK_TYPE(a.type) && isKPILine(a.line) && buOf(a.line) && (CUR_BU ? buOf(a.line) === CUR_BU : !isVer(buOf(a.line)));
   const T = lineDays(all.filter(okA)), cur = T.filter(a=>inQ(a,p)), old = prev ? T.filter(a=>inQ(a,prev)) : [];
   const rawP = perAuditor(all.filter(a => okA(a) && inQ(a,p)));
-  const bus = buList().filter(b => CUR_BU ? b === CUR_BU : !isVer(b)), lines = LINES.filter(l => buOf(l) && (CUR_BU ? buOf(l) === CUR_BU : !isVer(buOf(l))));
+  const activeBUList = bus => bus.filter(b => LINE_MODELS.some(model => model.bu === b && model.active));
+  const bus = activeBUList(buList().filter(b => CUR_BU ? b === CUR_BU : !isVer(b))), lines = LINES.filter(l => isKPILine(l) && buOf(l) && (CUR_BU ? buOf(l) === CUR_BU : !isVer(buOf(l))));
   const effL = l => { const k = kp.filter(r => r.line === l && inQ(r,p)).map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number); return k.length ? avg(k) : avg(rawP.filter(a=>a.line===l).map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v))); };
   const LS = lines.map(l => { const a = avg(cur.filter(x=>x.line===l).map(x=>x.pct)), b = avg(old.filter(x=>x.line===l).map(x=>x.pct));
     return { l, bu: buOf(l), a, b, n: cur.filter(x=>x.line===l).length, eff: effL(l), h1: h1Of(l, rawP), ms: msA(rawP.filter(x=>x.line===l)) || msOf(kp.filter(r=>r.line===l && inQ(r,p))) }; });
@@ -3800,22 +3808,22 @@ async function renderExec(){
       cat: Object.fromEntries(CATS.map(k => [k.key, avg(c.map(x=>x.hit[k.key]))])), ext: EXT_BU.includes(b) }; });
   const A = avg(cur.map(x=>x.pct)), AO = avg(old.map(x=>x.pct)), had = LS.filter(x=>x.a!=null), MS = msA(rawP);
   const E = avg(had.map(x=>x.eff).filter(v=>v!=null)), H1 = avg(had.map(x=>x.h1).filter(v=>v>0));
-  $('#ex-sub').textContent = `${p.head} · ${bus.length} BU · ${had.length}/${lines.length} ไลน์มีผลประเมิน · ${rawP.length} ครั้ง`;
   const top = (k) => `<div class="s-top"><div class="s-brand">${(document.querySelector('.logo .nyg')||{}).src?`<img src="${document.querySelector('.logo .nyg').src}" alt="">`:''}<div><small>${esc(XT(k))}</small><b>NiSE Assessment · ${CUR_BU || (LANG === 'en' ? 'All BU' : 'ทุก BU')}</b></div></div><div class="s-meta"><b>${esc(p.head)}</b><span>${had.length}/${lines.length} ${esc(XT('lines'))} · ${rawP.length} ${esc(XT('asm'))}</span></div></div>`;
   const wrap = (h, n) => `<div class="sl-wrap" data-name="${n}"><div class="slide">${h}</div></div>`;
   const pc = v => v == null ? '–' : f1(v) + '%';
+  const pcm = v => v == null ? '–' : f2(v) + '%';
   
   const s1 = wrap(`${top('t1')}
     <div class="ex-kp">
-      <div><span>${esc(XT('nise'))}</span><b style="color:${A!=null?col(A):'inherit'}">${pc(A)}</b><small>${prev ? esc(XT('vs',{p:prev.short})) + ' ' + (A!=null&&AO!=null ? exArrow(A-AO) : '–') : ''}</small></div>
-      <div><span>${esc(XT('pass'))}</span><b>${had.filter(x=>x.a>=TARGET).length}<small style="display:inline;font-size:18px"> / ${had.length}</small></b><small>${esc(XT('lines'))}</small></div>
-      <div><span>${esc(XT('asm'))}</span><b>${rawP.length}</b><small>${esc(XT('times'))}</small></div>
-      <div><span>${esc(XT('eff'))}</span><b>${pc(E)}</b><small>H1 ${pc(H1)}</small></div>
-      <div><span>${esc(XT('ms'))}</span><b>${MS ? pc(MS.pct) : '–'}</b><small>${MS ? MS.ms + '/' + MS.hc : ''}</small></div>
+      <div class="ex-kpi ex-kpi-nise"><span>${esc(XT('nise'))}</span><b style="color:${A!=null?col(A):'inherit'}">${pc(A)}</b><small>${prev ? esc(XT('vs',{p:prev.short})) + ' ' + (A!=null&&AO!=null ? exArrow(A-AO) : '–') : ''}</small></div>
+      <div class="ex-kpi ex-kpi-pass"><span>${esc(XT('pass'))}</span><b>${had.filter(x=>x.a>=TARGET).length}<small style="display:inline;font-size:18px"> / ${had.length}</small></b><small>${esc(XT('lines'))}</small></div>
+      <div class="ex-kpi ex-kpi-assess"><span>${esc(XT('asm'))}</span><b>${rawP.length}</b><small>${esc(XT('times'))}</small></div>
+      <div class="ex-kpi ex-kpi-eff"><span>${esc(XT('eff'))}</span><b>${pc(E)}</b><small>H1 ${pc(H1)}</small></div>
+      <div class="ex-kpi ex-kpi-ms"><span>${esc(XT('ms'))}</span><b>${MS ? pcm(MS.pct) : '–'}</b><small>${MS ? f2(MS.ms) + '/' + Math.round(MS.hc) : ''}</small></div>
     </div>
     <div class="ex-bu" style="--n:${bus.length}">${BS.map(x => `<div class="ex-bc${x.a==null?' na':''}" style="--c:${BU_COL[x.b] || '#5B6B82'}"><h4>${esc(x.b)}</h4>
       <div class="v" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</div><div class="d">${x.a!=null&&x.o!=null ? exArrow(x.a-x.o) : '&nbsp;'}</div>
-      <ul><li>${esc(XT('passS'))}<b>${x.pass}/${x.ls.length}</b></li><li>${esc(XT('asm'))}<b>${x.n}</b></li><li>Efficiency<b>${pc(x.eff)}</b></li><li>H1<b>${pc(x.h1)}</b></li><li>Multi Skill<b>${x.ms ? pc(x.ms.pct) : '–'}</b></li></ul></div>`).join('')}</div>`, 'Exec1');
+      <ul><li>${esc(XT('passS'))}<b>${x.pass}/${x.ls.length}</b></li><li>${esc(XT('asm'))}<b>${x.n}</b></li><li>Efficiency<b>${pc(x.eff)}</b></li><li>H1<b>${pc(x.h1)}</b></li><li>Multi Skill<b>${x.ms ? pcm(x.ms.pct) : '–'}</b></li></ul></div>`).join('')}</div>`, 'Exec1');
   
   const cell = v => v == null ? '–' : `<span class="cl" style="background:${v>=TARGET?'#e6f4ec':v>=MIDLINE?'#fff6e0':'#fdecec'};color:${col(v)}">${Math.round(v)}</span>`;
   const tf = TOPICS.map(tp => { let n = 0; const b = new Set(); rawP.forEach(a => { let f = 0; for (let i = tp.first; i < tp.first + tp.n; i++) if (+a.scores[i] === 0) f++; if (f) { n += f; b.add(buOf(a.line)); } }); return {tp, n, b}; }).filter(x=>x.n).sort((a,b)=>b.n-a.n).slice(0,5);
@@ -3837,13 +3845,13 @@ async function renderExec(){
     c: BU_COL[x.b] || '#5B6B82',
     v: chartPeriods.map(q => avg(T.filter(a => buOf(a.line) === x.b && inQ(a,q)).map(a=>a.pct)))
   })).filter(sr => sr.v.some(v => v != null));
-  const msRows = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line)));
+  const msRows = perAuditor(all.filter(a => OK_TYPE(a.type) && isKPILine(a.line) && inBU(a.line)));
   const msSeries = BS.map(x => ({
     b: x.b,
     c: BU_COL[x.b] || '#5B6B82',
     v: chartPeriods.map(q => {
       const byAudit = msA(msRows.filter(a => buOf(a.line) === x.b && inQ(a,q)));
-      const byKpi = msOf(kp.filter(r => buOf(r.line) === x.b && inQ(r,q)));
+      const byKpi = msOf(kp.filter(r => buOf(r.line) === x.b && isKPILine(r.line) && inQ(r,q)));
       return (byAudit || byKpi)?.pct ?? null;
     })
   })).filter(sr => sr.v.some(v => v != null));
@@ -3997,7 +4005,7 @@ function sbTrendSVG(ser, H1, TG){
   };
   g += line('ms', '#2e7d4f', 'tri') + line('eff', '#B5531C', 'dot') + line('nise', '#1A4593', 'sq');
   const lastMs = [...ser].reverse().find(s=>s.ms!=null);
-  if (lastMs) labs.push({y:y(lastMs.ms), c:'#2e7d4f', t:`MS ${Math.round(lastMs.ms)}%`});
+  if (lastMs) labs.push({y:y(lastMs.ms), c:'#2e7d4f', t:`MS ${f2(lastMs.ms)}%`});
   labs.sort((a,b)=>a.y-b.y).forEach((lb,i,arr)=>{ if (i && lb.y - arr[i-1].y < 13) lb.y = arr[i-1].y + 13; });
   labs.forEach(lb => g += `<text x="${W0-R+6}" y="${lb.y+4}" font-size="11" font-weight="600" fill="${lb.c}">${lb.t}</text>`);
   if (!ser.some(s=>s.nise!=null||s.eff!=null||s.ms!=null)) g += `<text x="${L+iw/2}" y="${T+ih/2}" text-anchor="middle" font-size="13" fill="#7a8698">ยังไม่มีข้อมูล</text>`;
@@ -4035,7 +4043,7 @@ function renderHeatmap(lineStats, days, cur){
 
 function renderDetail(p, prev, uniq, type){
   heatPage = 0;
-  const cur = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && inQ(a,p)), old = prev ? uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && inQ(a,prev)) : [];
+  const cur = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isKPILine(a.line) && inQ(a,p)), old = prev ? uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isKPILine(a.line) && inQ(a,prev)) : [];
   const days = []; for (let d=p.from; d<=p.to; d=addD(d,1)) if (pd(d).getDay()!==0) days.push(d);
   const lines = [...new Set([...BL(), ...cur.map(a=>a.line).filter(inBU)])];
   const lineStats = lines.map(l=>({l, a:avg(cur.filter(a=>a.line===l).map(a=>a.pct)), b:avg(old.filter(a=>a.line===l).map(a=>a.pct))}));

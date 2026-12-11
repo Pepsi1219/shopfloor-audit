@@ -17,13 +17,29 @@ Desktop.ini
 # Logs and temporary files
 *.log
 *.tmp
+*.bak
+*.orig
+decoded.txt
+.nyg3_refresh.json
 
 # Node.js
 node_modules/
 npm-debug.log*
+.nyc_output/
+coverage/
 
 # Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Cloudflare Pages / local deploy artifacts
+.wrangler/
+dist/
+
+# Source workbook used only for local refresh
+Audit - Copy.xlsx

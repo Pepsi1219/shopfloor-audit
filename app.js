@@ -1125,10 +1125,10 @@ function clearCache(){ for (const k in cache) delete cache[k]; for (const k in k
  
 let LINES = [], LINFO = {}, APP_URL = '', AUDS = [], BUS = [];
 let LINE_MODELS = [], AUDITOR_MODELS = [];
-let DATA_LATEST_DATE = '';
-const reportToday = () => DATA_LATEST_DATE || currentDate();
+const reportToday = () => currentDate();
  
 let CUR_BU = '';
+let SHOW_ALL_AUDIT_LINES = false;
 const buOf = l => (LINFO[l] && LINFO[l].bu) || '';
  
 const VERIFY_BU = ['CENTER'];
@@ -1148,7 +1148,16 @@ const activeLineModels = bu => LINE_MODELS.filter(model => model.active && (!bu 
 const isLineActive = line => LINE_MODELS.some(model => model.active && sameLine(lineModelName(model), line));
 const isLineConfigured = line => LINE_MODELS.some(model => sameLine(lineModelName(model), line));
 const isKPILine = line => !LINE_MODELS.length || isLineActive(line);
-function setBU(b){ CUR_BU = b; document.querySelectorAll('.bu-bar button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.bu === (b || '*')))); document.querySelectorAll('.bcard').forEach(x => x.setAttribute('aria-pressed', String(!!b && x.dataset.bu === b))); }
+const isReportLine = line => SHOW_ALL_AUDIT_LINES || isKPILine(line);
+function setBU(b){
+  CUR_BU = b;
+  document.querySelectorAll('.bu-bar button[data-bu]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.bu === (b || '*'))));
+  document.querySelectorAll('.bcard').forEach(card => {
+    const selected = !!b && card.dataset.bu === b;
+    card.classList.toggle('is-selected', selected);
+    card.querySelector('.bcard-select')?.setAttribute('aria-pressed', String(selected));
+  });
+}
 const lineNo = l => { const m = String(l).match(/\d+/); return m ? +m[0] : null; };
 const normL = x => String(x || '').trim().replace(/\s+/g, ' ').toUpperCase();
 const sameLine = (a, b) => normL(a) === normL(b);
@@ -1844,7 +1853,6 @@ async function refreshLineModelsFromFile(){
     const config = await call('getConfig');
     if (PAGE !== 'line-model') return;
     BUS = config.bus || [];
-    DATA_LATEST_DATE = config.latestDate || DATA_LATEST_DATE;
     initAdminRegistry(config.lines || [], config.auditors || []);
     refreshLineChoices();
     renderLineModelPage();
@@ -1874,6 +1882,16 @@ function openAdminModalError(form, message){
   error.textContent = message;
   error.hidden = false;
 }
+const reportLineToggleLabel = () => T(SHOW_ALL_AUDIT_LINES ? 'showAllAuditLines' : 'showKpiLines');
+function syncReportLineToggle(){
+  document.querySelectorAll('[data-bu-line-toggle]').forEach(toggle => {
+    const label = reportLineToggleLabel();
+    toggle.setAttribute('aria-checked', String(SHOW_ALL_AUDIT_LINES));
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    toggle.querySelector('b').textContent = label;
+  });
+}
 function buildBuBars(){
   if (isVer(CUR_BU) && !isAdmin()) setBU('');
   [...(IMP_ON ? ['p-improve'] : []),'p-daily','p-line','p-action','p-period','p-exec'].forEach(id => {
@@ -1881,8 +1899,23 @@ function buildBuBars(){
     if (!bar) { bar = document.createElement('div'); bar.className = 'bu-bar noprint'; sec.insertBefore(bar, sec.firstElementChild); }
     if (!bar.dataset.bound) {
       bar.dataset.bound = 'true';
-      bar.addEventListener('click', e => { const b = e.target.closest('[data-bu]'); if (!b) return; setBU(b.dataset.bu === '*' ? '' : b.dataset.bu); route(PAGE); }); }
-    bar.innerHTML = '<span>BU</span>' + buList().map(b => `<button type="button" data-bu="${esc(b)}" aria-pressed="${b === CUR_BU && !!b}"${isVer(b) ? ' class="ver" title="ทวนสอบ · เห็นเฉพาะ Admin · ไม่นับรวมใน ทุก BU"' : ''}>${esc(buName(b))}${isVer(b) ? ' 🔒' : ''}</button>`).join('') + `<button type="button" data-bu="*" aria-pressed="${!CUR_BU}">ทุก BU</button>`;
+      bar.addEventListener('click', e => {
+        const toggle = e.target.closest('[data-bu-line-toggle]');
+        if (toggle) {
+          SHOW_ALL_AUDIT_LINES = !SHOW_ALL_AUDIT_LINES;
+          syncReportLineToggle();
+          route(PAGE);
+          return;
+        }
+        const b = e.target.closest('[data-bu]');
+        if (!b) return;
+        setBU(b.dataset.bu === '*' ? '' : b.dataset.bu);
+        route(PAGE);
+      });
+    }
+    const hasLineToggle = ['p-daily','p-action','p-period','p-exec'].includes(id);
+    const lineToggle = hasLineToggle ? `<button type="button" class="bu-line-toggle" data-bu-line-toggle role="switch" aria-checked="${SHOW_ALL_AUDIT_LINES}" aria-label="${esc(reportLineToggleLabel())}" title="${esc(reportLineToggleLabel())}"><span class="bu-line-toggle-track" aria-hidden="true"><i></i></span><b>${esc(reportLineToggleLabel())}</b></button>` : '';
+    bar.innerHTML = '<span>BU</span>' + buList().map(b => `<button type="button" data-bu="${esc(b)}" aria-pressed="${b === CUR_BU && !!b}"${isVer(b) ? ' class="ver" title="ทวนสอบ · เห็นเฉพาะ Admin · ไม่นับรวมใน ทุก BU"' : ''}>${esc(buName(b))}${isVer(b) ? ' 🔒' : ''}</button>`).join('') + `<button type="button" data-bu="*" aria-pressed="${!CUR_BU}">ทุก BU</button>` + lineToggle;
   });
 }
 function applyAdmin(){
@@ -1979,6 +2012,7 @@ function applyLang(){
   $('#pp-guide').innerHTML = T('guide');
   $('#f-auditor').placeholder = T('auditorPh'); if ($('#f-aud-sel').options.length) fillAuditors();
   const o = $('#f-line').querySelector('option[value=""]'); if (o) o.textContent = T('pickLine');
+  syncReportLineToggle();
 }
 function updateThemeToggleLabel(){
   const labels = {
@@ -2012,6 +2046,7 @@ function setLang(l){
 }
 const BU_COL = { NYG1:'#1A4593', NYG2:'#127A86', NYG3:'#9A6A00', NYG4:'#5A3EA0', TRM:'#B5531C', EA:'#2E7D4E', CENTER:'#5B6B82' };
 const HOME_WEEK = { mode:'week', selectedDate:'', draftDate:'' };
+const BU_ALL_AUDIT_LINES = new Set();
 let buRenderToken = 0;
 async function renderBUs(){
   const renderId = ++buRenderToken;
@@ -2034,17 +2069,19 @@ async function renderBUs(){
   $('#bcards').innerHTML = visibleBUs.map(b => {
     const models = lineModelsForBU(b, false);
     const ls = models.filter(model => model.active).map(lineModelName), activeLines = new Set(ls), n = ls.filter(l => done.has(l)).length;
+    const allLines = new Set(models.map(lineModelName)), showAllAuditLines = BU_ALL_AUDIT_LINES.has(b);
     const hasInactive = models.some(model => !model.active);
     const today = reportToday();
     const dayShort = ['Mon.', 'Tue.', 'Wed.', 'Thu.', 'Fri.', 'Sat.'];
     const days = weekDays.map((day, index) => {
-      const count = [...(dayLines.get(day) || [])].filter(line => activeLines.has(line)).length;
+      const count = [...(dayLines.get(day) || [])].filter(line => showAllAuditLines ? allLines.has(line) || buOf(line) === b : activeLines.has(line)).length;
       const weekday = new Intl.DateTimeFormat(LANG, {weekday:'long'}).format(pd(day));
       const unit = LANG === 'en' ? 'lines' : LANG === 'vi' ? 'chuyền' : LANG === 'lo' ? 'ສາຍ' : 'ไลน์';
       const current = day === today;
       return `<span class="bcard-day${count ? '' : ' is-empty'}${current ? ' is-current' : ''}" data-short="${dayShort[index]}" title="${esc(`${weekday} ${dmy(day)}: ${count}`)}" aria-label="${esc(`${weekday}: ${count} ${unit}${current ? ' (today)' : ''}`)}">${count || '–'}</span>`;
     }).join('');
-    return `<button type="button" class="bcard${hasInactive?' has-inactive':''}" data-bu="${esc(b)}" aria-pressed="${b === CUR_BU}" style="--mc:${BU_COL[b] || '#5B6B82'}"><span class="bl">${esc(buName(b))}</span><b>${esc(buName(b))}</b>${ls.length ? '' : `<span class="ls">${esc(T('noBuLines'))}</span>`}<em class="st${n ? ' ok' : ''}">${esc(T('buDone', {n, m: ls.length}))}</em><span class="bcard-days" title="${esc(weekRangeText(weekFrom))}">${days}</span>${EXT_BU.includes(b) ? `<span class="ls">ผลจาก WEB ${esc(b)}</span>` : ''}</button>`;
+    const toggleLabel = showAllAuditLines ? T('showKpiLines') : T('showAllAuditLines');
+    return `<div class="bcard${hasInactive?' has-inactive':''}${b === CUR_BU ? ' is-selected' : ''}" data-bu="${esc(b)}" style="--mc:${BU_COL[b] || '#5B6B82'}"><button type="button" class="bcard-select" data-bu="${esc(b)}" aria-label="${esc(buName(b))}" aria-pressed="${b === CUR_BU}"><span class="bl">${esc(buName(b))}</span><b>${esc(buName(b))}</b>${ls.length ? '' : `<span class="ls">${esc(T('noBuLines'))}</span>`}<em class="st${n ? ' ok' : ''}">${esc(T('buDone', {n, m: ls.length}))}</em><span class="bcard-days" title="${esc(weekRangeText(weekFrom))}">${days}</span>${EXT_BU.includes(b) ? `<span class="ls">ผลจาก WEB ${esc(b)}</span>` : ''}</button><button type="button" class="bcard-line-toggle" data-bu-toggle="${esc(b)}" aria-pressed="${showAllAuditLines}" aria-label="${esc(toggleLabel)}" title="${esc(toggleLabel)}"><span aria-hidden="true"></span></button></div>`;
   }).join('') || `<div class="empty">ยังไม่มี Production line ที่เปิด Active</div>`;
 }
 function showBU(){ $('#h-bu').hidden = false; $('#h-lines').hidden = true; $('#h-who').hidden = true; renderBUs(); }
@@ -2210,8 +2247,18 @@ function bindHome(){
     if (!hdrIn.contains(e.target)) setMobileMenuOpen(false);
   });
   $('#lcards').addEventListener('click', e => { const b = e.target.closest('[data-line]'); if (b) pickLine(b.dataset.line); });
-  $('#bcards').addEventListener('click', e => { const b = e.target.closest('[data-bu]'); if (!b) return;
-    pickBU(b.dataset.bu); });
+  $('#bcards').addEventListener('click', e => {
+    const toggle = e.target.closest('[data-bu-toggle]');
+    if (toggle) {
+      const b = toggle.dataset.buToggle;
+      if (BU_ALL_AUDIT_LINES.has(b)) BU_ALL_AUDIT_LINES.delete(b);
+      else BU_ALL_AUDIT_LINES.add(b);
+      renderBUs();
+      return;
+    }
+    const b = e.target.closest('[data-bu]');
+    if (b) pickBU(b.dataset.bu);
+  });
   $('#bu-back').addEventListener('click', showBU);
   $('#theme-toggle').addEventListener('click', () => {
     setTheme(THEME === 'dark' ? 'light' : 'dark');
@@ -2321,10 +2368,12 @@ async function renderDaily(){
   $('#d-line').innerHTML = '<div class="empty">กำลังโหลด…</div>';
   let all;
   try { all = await audits(date, date); } catch(e) { $('#d-table').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
-  const list = perAuditor(all.filter(a=>OK_TYPE(a.type) && inBU(a.line)));
+  const list = perAuditor(all.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line)));
   const submittedLines = new Set(list.map(a=>a.line));
   const lineOrder = (a,b) => Number(submittedLines.has(b))-Number(submittedLines.has(a))||lineNumber(a)-lineNumber(b)||lineResultBURank(a)-lineResultBURank(b)||a.localeCompare(b,undefined,{numeric:true});
-  const lines = [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])].sort(lineOrder);
+  const lines = (SHOW_ALL_AUDIT_LINES
+    ? [...new Set(list.map(a=>a.line).filter(inBU))]
+    : [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])]).sort(lineOrder);
   const kpiLines = lines;
   const groups = new Map(lines.map(l => [l, list.filter(a => a.line === l).sort((a,b)=>(b.pct??-1)-(a.pct??-1))]));
   Object.assign(DR, { date, lines, groups, byId: new Map(list.map(a=>[a.id,a])) });
@@ -3059,8 +3108,7 @@ async function renderAP(){
   const date = $('#ap-date').value || reportToday(); REPORT_DATE = date; const box = $('#ap-body'), sel = $('#ap-line'), flt = $('#ap-filter').value;
   setAPActionCounts(null, null);
   syncDateControl('ap-date');
-  { const v = sel.value; sel.innerHTML = `<option value="">ทุกไลน์${CUR_BU ? ' (BU ' + esc(CUR_BU) + ')' : ''}</option>` + BL().map(l=>`<option value="${esc(l)}">${esc(l)}</option>`).join(''); sel.value = BL().includes(v) ? v : ''; }
-  syncLinePicker(AP_LINE_PICKER);
+  const selectedLine = sel.value;
   box.innerHTML = '<div class="empty">กำลังโหลด…</div>';
   let allHistory, acts, allFindings;
   try { [allHistory, acts, allFindings] = await Promise.all([audits(null, date), call('getActions', date), call('getFindings')]); } catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
@@ -3073,12 +3121,18 @@ async function renderAP(){
     if (!findingsByAuditId.has(auditId)) findingsByAuditId.set(auditId, []);
     findingsByAuditId.get(auditId).push(finding);
   });
-  const list = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line)));
+  const list = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line)));
    
   list.filter(a => a.ext).forEach(a => Object.entries(a.acts || {}).forEach(([no, x]) => { const k = apKey(date, a.line, no); AP.acts.set(k, {...x, key: k, ext: a.ext}); }));
   list.filter(a => a.ext).forEach(a => TOPICS.forEach(tp => { const k = apKey(date, a.line, tp.no); if (!AP.acts.has(k)) AP.acts.set(k, {key: k, ext: a.ext}); }));
   const submittedLines = new Set(list.map(a=>a.line));
-  const lines = sortLinesByAudit(sel.value ? [sel.value] : [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])], submittedLines);
+  const availableLines = SHOW_ALL_AUDIT_LINES
+    ? [...new Set(list.map(a=>a.line).filter(inBU))]
+    : [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])];
+  sel.innerHTML = `<option value="">ทุกไลน์${CUR_BU ? ' (BU ' + esc(CUR_BU) + ')' : ''}</option>` + availableLines.map(l=>`<option value="${esc(l)}">${esc(l)}</option>`).join('');
+  sel.value = availableLines.includes(selectedLine) ? selectedLine : '';
+  syncLinePicker(AP_LINE_PICKER);
+  const lines = sortLinesByAudit(sel.value ? [sel.value] : availableLines, submittedLines);
   let openCount = 0, closeCount = 0;
   const html = lines.map(l => {
     const g = list.filter(a => a.line === l);
@@ -3592,13 +3646,15 @@ async function renderPeriod(){
   let all, kp;
   try { [all, kp] = await Promise.all([audits(tq[0].from, p.to), kpis(tq[0].from, p.to)]); } catch(e) { $('#sb-rank').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
   const uniq = lineDays(all);
-  const T = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isKPILine(a.line));
+  const T = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line));
   const cur = T.filter(a=>inQ(a,p)), old = prev ? T.filter(a=>inQ(a,prev)) : [];
-  const kCur = kp.filter(r=>inQ(r,p) && isKPILine(r.line)), kOld = prev ? kp.filter(r=>inQ(r,prev) && isKPILine(r.line)) : [];
-  const lines = [...new Set([...BL(), ...cur.map(a=>a.line).filter(l=>inBU(l)&&isKPILine(l))])];
+  const kCur = kp.filter(r=>inQ(r,p) && isReportLine(r.line)), kOld = prev ? kp.filter(r=>inQ(r,prev) && isReportLine(r.line)) : [];
+  const lines = SHOW_ALL_AUDIT_LINES
+    ? [...new Set(cur.map(a=>a.line).filter(l=>inBU(l)&&isReportLine(l)))]
+    : [...new Set([...BL(), ...cur.map(a=>a.line).filter(l=>inBU(l)&&isReportLine(l))])];
   const effOf = (kr, ar) => { const k = kr.map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number); return k.length ? avg(k) : avg(ar.map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v))); };
   /* H1 / Multi-skill: ค่าที่กรอกในหัวตารางประเมิน (ล่าสุดของไลน์) → ถ้าไม่มีใช้ชีต Lines / LineKPI */
-  const rawP = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isKPILine(a.line) && inQ(a,p)));
+  const rawP = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line) && inQ(a,p)));
   const H1 = avg(lines.map(l=>h1Of(l, rawP)).filter(v=>v>0)), TG = avg(lines.map(l=>LINFO[l]?.target).filter(v=>v>0));
 
   // ---- header
@@ -3611,7 +3667,9 @@ async function renderPeriod(){
     const a = avg(cur.filter(x=>x.line===l).map(x=>x.pct)), b = avg(old.filter(x=>x.line===l).map(x=>x.pct));
     const kr = kCur.filter(r=>r.line===l), eff = effOf(kr, cur.filter(x=>x.line===l));
     return {l, a, b, n:cur.filter(x=>x.line===l).length, ms: msA(rawP.filter(x=>x.line===l)) || msOf(kr), eff, h1: h1Of(l, rawP)};
-  }).sort((x,y)=> (y.a ?? -1) - (x.a ?? -1) || x.l.localeCompare(y.l));
+  }).sort((x,y)=> SHOW_ALL_AUDIT_LINES
+    ? lineNumber(x.l) - lineNumber(y.l) || x.l.localeCompare(y.l, undefined, {numeric:true})
+    : (y.a ?? -1) - (x.a ?? -1) || x.l.localeCompare(y.l));
   renderSBRank(st);
 
   // ---- KPI tiles
@@ -3644,10 +3702,10 @@ async function renderPeriod(){
 
   // ---- trend (8 weeks / 6 months)
   $('#sb-trend-t').textContent = W.mode==='week' ? `รายสัปดาห์ (${tq.length} สัปดาห์)` : `รายเดือน (${tq.length} เดือน)`;
-  const tser = tq.map(q => { const kq = kp.filter(r=>inQ(r,q) && isKPILine(r.line)); const m = msA(perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isKPILine(a.line) && inQ(a,q)))) || msOf(kq); return {lab:q.short, cur:q===p, nise:avg(T.filter(a=>inQ(a,q)).map(a=>a.pct)), eff:effOf(kq, T.filter(a=>inQ(a,q))), ms:m?m.pct:null}; });
+  const tser = tq.map(q => { const kq = kp.filter(r=>inQ(r,q) && isReportLine(r.line)); const m = msA(perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line) && inQ(a,q)))) || msOf(kq); return {lab:q.short, cur:q===p, nise:avg(T.filter(a=>inQ(a,q)).map(a=>a.pct)), eff:effOf(kq, T.filter(a=>inQ(a,q))), ms:m?m.pct:null}; });
   $('#sb-trend').innerHTML = sbTrendSVG(tser, H1, TG);
 
-  W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isKPILine(a.line) && inQ(a,prev))) : [], A, E, H1, MS };
+  W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line) && inQ(a,prev))) : [], A, E, H1, MS };
   renderSR();
   renderDetail(p, prev, uniq, type);
 }
@@ -3751,8 +3809,8 @@ function srPareto(){
 const EX = { mode: 'week', selectedDate: '', draftDate: '', list: [], rankPage: 0, rankRows: [], rankPrev: '', s1: '', s2: '', s3: '', s4Template: '', html: '' };
 const EX_RANK_PAGE_SIZE = 15;
 const EXL = {
-  th:{t1:'Executive Summary',t2:'คะแนน BU × หมวด และประเด็นหลัก',t3:'แนวโน้มคะแนน NiSE และ Multi Skill ราย BU',t4:'อันดับ Model line ทุก BU',nise:'คะแนน NiSE เฉลี่ยทั้งบริษัท',passS:'ไลน์ผ่าน',pass:'ไลน์ที่ผ่าน (≥ 90%)',asm:'ผลประเมิน',eff:'Eff vs H1',ms:'Multi-skill',lines:'ไลน์',times:'ครั้ง',vs:'เทียบ {p}',days:'วันที่ประเมิน',top:'Top 5 ประเด็นที่พบมากทั้งบริษัท',fail:'ไม่ผ่าน {n} ครั้ง · {b} BU',bu:'BU',line:'ไลน์',leader:'หัวหน้าไลน์',res:'Result',ok:'ผ่าน',ng:'ไม่ผ่าน',nod:'ไม่มีข้อมูล',foot:'NiSE Assessment · Self Assessment · ผ่าน ≥ 90%',cat:'หมวด',avg:'เฉลี่ย',none:'ยังไม่มีผลประเมินในช่วงนี้'},
-  en:{t1:'Executive Summary',t2:'BU × Category score and key issues',t3:'NiSE and Multi-skill trends by BU',t4:'Model line ranking (all BU)',nise:'Company NiSE score',passS:'Lines pass',pass:'Lines passing (≥ 90%)',asm:'Assessments',eff:'Eff vs H1',ms:'Multi-skill',lines:'lines',times:'times',vs:'vs {p}',days:'Days assessed',top:'Top 5 issues company-wide',fail:'Failed {n} times · {b} BU',bu:'BU',line:'Line',leader:'Line leader',res:'Result',ok:'Pass',ng:'Fail',nod:'No data',foot:'NiSE Assessment · Self Assessment · Pass ≥ 90%',cat:'Category',avg:'Average',none:'No assessments in this period'}
+  th:{t1:'Executive Summary',t2:'คะแนน BU × หมวด และประเด็นหลัก',t3:'แนวโน้มคะแนน NiSE และ Multi Skill ราย BU',t4:'อันดับ Model line ทุก BU',nise:'Audit Score',auditScore:'Audit Score',coverage:'Coverage',coverageTip:'Assessment coverage: จำนวนไลน์ที่มีผลประเมิน / จำนวนไลน์ที่ใช้งานอยู่',passS:'ไลน์ผ่าน',pass:'ไลน์ที่ผ่าน (≥ 90%)',asm:'ผลประเมิน',eff:'Eff vs H1',ms:'Multi-skill',lines:'ไลน์',times:'ครั้ง',vs:'เทียบ {p}',days:'วันที่ประเมิน',top:'Top 5 ประเด็นที่พบมากทั้งบริษัท',fail:'ไม่ผ่าน {n} ครั้ง · {b} BU',bu:'BU',line:'ไลน์',leader:'หัวหน้าไลน์',res:'Result',ok:'ผ่าน',ng:'ไม่ผ่าน',nod:'ไม่มีข้อมูล',foot:'NiSE Assessment · Self Assessment · ผ่าน ≥ 90%',cat:'หมวด',avg:'เฉลี่ย',none:'ยังไม่มีผลประเมินในช่วงนี้'},
+  en:{t1:'Executive Summary',t2:'BU × Category score and key issues',t3:'NiSE and Multi-skill trends by BU',t4:'Model line ranking (all BU)',nise:'Audit Score',auditScore:'Audit Score',coverage:'Coverage',coverageTip:'Assessment coverage: lines assessed / active lines',passS:'Lines pass',pass:'Lines passing',asm:'Assessments',eff:'Eff vs H1',ms:'Multi-skill',lines:'lines',times:'times',vs:'vs {p}',days:'Days assessed',top:'Top 5 issues company-wide',fail:'Failed {n} times · {b} BU',bu:'BU',line:'Line',leader:'Line leader',res:'Result',ok:'Pass',ng:'Fail',nod:'No data',foot:'NiSE Assessment · Self Assessment · Pass ≥ 90%',cat:'Category',avg:'Average',none:'No assessments in this period'}
 };
 const exLang = () => LANG === 'en' ? 'en' : 'th';
 const XT = (k, o) => { let t = EXL[exLang()][k] || EXL.th[k]; if (o) Object.keys(o).forEach(x => t = t.split('{'+x+'}').join(o[x])); return t; };
@@ -3794,11 +3852,18 @@ async function renderExec(){
   const idx = +$('#ex-period').value || 0, p = EX.list[idx], prev = EX.list[idx+1], tq = EX.list.slice(idx, idx + (EX.mode==='week'?8:6)).reverse();
   const box = $('#ex-body'); box.innerHTML = '<div class="empty">กำลังโหลด…</div>';
   let all, kp; try { [all, kp] = await Promise.all([audits(tq[0].from, p.to), kpis(tq[0].from, p.to)]); } catch(e) { box.innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
-  const okA = a => OK_TYPE(a.type) && isKPILine(a.line) && buOf(a.line) && (CUR_BU ? buOf(a.line) === CUR_BU : !isVer(buOf(a.line)));
+  const okA = a => OK_TYPE(a.type) && isReportLine(a.line) && buOf(a.line) && (CUR_BU ? buOf(a.line) === CUR_BU : !isVer(buOf(a.line)));
   const T = lineDays(all.filter(okA)), cur = T.filter(a=>inQ(a,p)), old = prev ? T.filter(a=>inQ(a,prev)) : [];
   const rawP = perAuditor(all.filter(a => okA(a) && inQ(a,p)));
   const activeBUList = bus => bus.filter(b => LINE_MODELS.some(model => model.bu === b && model.active));
-  const bus = activeBUList(buList().filter(b => CUR_BU ? b === CUR_BU : !isVer(b))), lines = LINES.filter(l => isKPILine(l) && buOf(l) && (CUR_BU ? buOf(l) === CUR_BU : !isVer(buOf(l))));
+  const auditedLines = new Set(T.map(a=>a.line));
+  const auditedBUs = new Set([...auditedLines].map(buOf));
+  const bus = SHOW_ALL_AUDIT_LINES
+    ? buList().filter(b => auditedBUs.has(b))
+    : activeBUList(buList().filter(b => CUR_BU ? b === CUR_BU : !isVer(b)));
+  const lines = SHOW_ALL_AUDIT_LINES
+    ? [...auditedLines]
+    : LINES.filter(l => isKPILine(l) && buOf(l) && (CUR_BU ? buOf(l) === CUR_BU : !isVer(buOf(l))));
   const effL = l => { const k = kp.filter(r => r.line === l && inQ(r,p)).map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number); return k.length ? avg(k) : avg(rawP.filter(a=>a.line===l).map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v))); };
   const LS = lines.map(l => { const a = avg(cur.filter(x=>x.line===l).map(x=>x.pct)), b = avg(old.filter(x=>x.line===l).map(x=>x.pct));
     return { l, bu: buOf(l), a, b, n: cur.filter(x=>x.line===l).length, eff: effL(l), h1: h1Of(l, rawP), ms: msA(rawP.filter(x=>x.line===l)) || msOf(kp.filter(r=>r.line===l && inQ(r,p))) }; });
@@ -3818,12 +3883,11 @@ async function renderExec(){
       <div class="ex-kpi ex-kpi-nise"><span>${esc(XT('nise'))}</span><b style="color:${A!=null?col(A):'inherit'}">${pc(A)}</b><small>${prev ? esc(XT('vs',{p:prev.short})) + ' ' + (A!=null&&AO!=null ? exArrow(A-AO) : '–') : ''}</small></div>
       <div class="ex-kpi ex-kpi-pass"><span>${esc(XT('pass'))}</span><b>${had.filter(x=>x.a>=TARGET).length}<small style="display:inline;font-size:18px"> / ${had.length}</small></b><small>${esc(XT('lines'))}</small></div>
       <div class="ex-kpi ex-kpi-assess"><span>${esc(XT('asm'))}</span><b>${rawP.length}</b><small>${esc(XT('times'))}</small></div>
-      <div class="ex-kpi ex-kpi-eff"><span>${esc(XT('eff'))}</span><b>${pc(E)}</b><small>H1 ${pc(H1)}</small></div>
-      <div class="ex-kpi ex-kpi-ms"><span>${esc(XT('ms'))}</span><b>${MS ? pcm(MS.pct) : '–'}</b><small>${MS ? f2(MS.ms) + '/' + Math.round(MS.hc) : ''}</small></div>
+      <div class="ex-kpi ex-kpi-eff"><span>${esc(XT('eff'))}</span><b>${pc(E)}</b><small>H1 ${pc(H1)} ${E!=null&&H1!=null?exArrow(E-H1):''}</small></div>
     </div>
     <div class="ex-bu" style="--n:${bus.length}">${BS.map(x => `<div class="ex-bc${x.a==null?' na':''}" style="--c:${BU_COL[x.b] || '#5B6B82'}"><h4>${esc(x.b)}</h4>
-      <div class="v" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</div><div class="d">${x.a!=null&&x.o!=null ? exArrow(x.a-x.o) : '&nbsp;'}</div>
-      <ul><li>${esc(XT('passS'))}<b>${x.pass}/${x.ls.length}</b></li><li>${esc(XT('asm'))}<b>${x.n}</b></li><li>Efficiency<b>${pc(x.eff)}</b></li><li>H1<b>${pc(x.h1)}</b></li><li>Multi Skill<b>${x.ms ? pcm(x.ms.pct) : '–'}</b></li></ul></div>`).join('')}</div>`, 'Exec1');
+      <div class="score-label">${esc(XT('auditScore'))}</div><div class="v" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</div><div class="d">${x.a!=null&&x.o!=null ? exArrow(x.a-x.o) : '&nbsp;'}</div>
+      <ul><li>${esc(XT('passS'))}<b>${x.pass}/${x.ls.length}</b></li><li title="${esc(XT('coverageTip'))}">${esc(XT('coverage'))}<b>${x.had}/${x.ls.length}</b></li><li>Efficiency<b>${pc(x.eff)}</b></li><li>H1<b>${pc(x.h1)}</b></li></ul></div>`).join('')}</div>`, 'Exec1');
   
   const cell = v => v == null ? '–' : `<span class="cl" style="background:${v>=TARGET?'#e6f4ec':v>=MIDLINE?'#fff6e0':'#fdecec'};color:${col(v)}">${Math.round(v)}</span>`;
   const tf = TOPICS.map(tp => { let n = 0; const b = new Set(); rawP.forEach(a => { let f = 0; for (let i = tp.first; i < tp.first + tp.n; i++) if (+a.scores[i] === 0) f++; if (f) { n += f; b.add(buOf(a.line)); } }); return {tp, n, b}; }).filter(x=>x.n).sort((a,b)=>b.n-a.n).slice(0,5);
@@ -3845,13 +3909,13 @@ async function renderExec(){
     c: BU_COL[x.b] || '#5B6B82',
     v: chartPeriods.map(q => avg(T.filter(a => buOf(a.line) === x.b && inQ(a,q)).map(a=>a.pct)))
   })).filter(sr => sr.v.some(v => v != null));
-  const msRows = perAuditor(all.filter(a => OK_TYPE(a.type) && isKPILine(a.line) && inBU(a.line)));
+  const msRows = perAuditor(all.filter(a => OK_TYPE(a.type) && isReportLine(a.line) && inBU(a.line)));
   const msSeries = BS.map(x => ({
     b: x.b,
     c: BU_COL[x.b] || '#5B6B82',
     v: chartPeriods.map(q => {
       const byAudit = msA(msRows.filter(a => buOf(a.line) === x.b && inQ(a,q)));
-      const byKpi = msOf(kp.filter(r => buOf(r.line) === x.b && isKPILine(r.line) && inQ(r,q)));
+      const byKpi = msOf(kp.filter(r => buOf(r.line) === x.b && isReportLine(r.line) && inQ(r,q)));
       return (byAudit || byKpi)?.pct ?? null;
     })
   })).filter(sr => sr.v.some(v => v != null));
@@ -4043,9 +4107,11 @@ function renderHeatmap(lineStats, days, cur){
 
 function renderDetail(p, prev, uniq, type){
   heatPage = 0;
-  const cur = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isKPILine(a.line) && inQ(a,p)), old = prev ? uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isKPILine(a.line) && inQ(a,prev)) : [];
+  const cur = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line) && inQ(a,p)), old = prev ? uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line) && inQ(a,prev)) : [];
   const days = []; for (let d=p.from; d<=p.to; d=addD(d,1)) if (pd(d).getDay()!==0) days.push(d);
-  const lines = [...new Set([...BL(), ...cur.map(a=>a.line).filter(inBU)])];
+  const lines = SHOW_ALL_AUDIT_LINES
+    ? [...new Set(cur.map(a=>a.line).filter(inBU))]
+    : [...new Set([...BL(), ...cur.map(a=>a.line).filter(inBU)])];
   const lineStats = lines.map(l=>({l, a:avg(cur.filter(a=>a.line===l).map(a=>a.pct)), b:avg(old.filter(a=>a.line===l).map(a=>a.pct))}));
   const ser = days.map(d=>({d, v:avg(cur.filter(a=>a.date===d).map(a=>a.pct))}));
   $('#w-trend').innerHTML = cur.length ? trendSVG(ser) : '<div class="empty">ไม่มีข้อมูลในช่วงนี้</div>';
@@ -4208,7 +4274,6 @@ async function init(){
   route();                                  // show the page shell right away
   try {
     const cfg = await call('getConfig');
-    DATA_LATEST_DATE = cfg.latestDate || '';
     BUS = cfg.bus || [];
     EXT_BU = cfg.ext || [];
     (cfg.lines || []).forEach(x => {

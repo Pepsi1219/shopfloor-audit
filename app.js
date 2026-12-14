@@ -3871,7 +3871,7 @@ async function renderExec(){
     return { b, ls, a: avg(c.map(x=>x.pct)), o: avg(o.map(x=>x.pct)), pass: ls.filter(x=>x.a!=null && x.a>=TARGET).length, had: ls.filter(x=>x.a!=null).length, n: c.length,
       eff: avg(ls.map(x=>x.eff).filter(v=>v!=null)), h1: avg(ls.map(x=>x.h1).filter(v=>v>0)), ms: msA(rawP.filter(x=>buOf(x.line)===b)),
       cat: Object.fromEntries(CATS.map(k => [k.key, avg(c.map(x=>x.hit[k.key]))])), ext: EXT_BU.includes(b) }; });
-  const A = avg(cur.map(x=>x.pct)), AO = avg(old.map(x=>x.pct)), had = LS.filter(x=>x.a!=null), MS = msA(rawP);
+  const A = avg(BS.map(x=>x.a ?? 0)), AO = avg(BS.map(x=>x.o ?? 0)), had = LS.filter(x=>x.a!=null), MS = msA(rawP);
   const E = avg(had.map(x=>x.eff).filter(v=>v!=null)), H1 = avg(had.map(x=>x.h1).filter(v=>v>0));
   const top = (k) => `<div class="s-top"><div class="s-brand">${(document.querySelector('.logo .nyg')||{}).src?`<img src="${document.querySelector('.logo .nyg').src}" alt="">`:''}<div><small>${esc(XT(k))}</small><b>NiSE Assessment · ${CUR_BU || (LANG === 'en' ? 'All BU' : 'ทุก BU')}</b></div></div><div class="s-meta"><b>${esc(p.head)}</b><span>${had.length}/${lines.length} ${esc(XT('lines'))} · ${rawP.length} ${esc(XT('asm'))}</span></div></div>`;
   const wrap = (h, n) => `<div class="sl-wrap" data-name="${n}"><div class="slide">${h}</div></div>`;

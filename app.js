@@ -927,6 +927,37 @@ const CATS = [];
 let LANG = (() => { try { const v = localStorage.getItem('nise-lang'); return ['th','en','vi','lo'].includes(v) ? v : 'th'; } catch(e) { return 'th'; } })();
 let THEME = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 const T = (k, o) => { let t = (UI[LANG] && UI[LANG][k]) || UI.th[k] || k; if (o) Object.keys(o).forEach(x => t = t.split('{'+x+'}').join(o[x])); return t; };
+
+const I18N_NODE_SOURCE = new WeakMap();
+const I18N_ATTR_SOURCE = new WeakMap();
+const TText = text => {
+  let value = String(text ?? '');
+  if (LANG === 'th') return value;
+  const map = I18N_TEXT[LANG] || {};
+  Object.keys(map).sort((a,b)=>b.length-a.length).forEach(source => {
+    value = value.split(source).join(map[source]);
+  });
+  return value;
+};
+function translateThaiDOM(root = document.body){
+  if (!root) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    const parent = node.parentElement;
+    if (!parent || parent.closest('script,style,[data-t]')) continue;
+    if (!I18N_NODE_SOURCE.has(node)) I18N_NODE_SOURCE.set(node, node.nodeValue);
+    node.nodeValue = TText(I18N_NODE_SOURCE.get(node));
+  }
+  root.querySelectorAll('*').forEach(el => {
+    ['aria-label','title','placeholder','alt'].forEach(name => {
+      const attr = el.getAttributeNode(name);
+      if (!attr) return;
+      if (!I18N_ATTR_SOURCE.has(attr)) I18N_ATTR_SOURCE.set(attr, attr.value);
+      attr.value = TText(I18N_ATTR_SOURCE.get(attr));
+    });
+  });
+}
  
 const tTopic = (no, t, sub, subs) => { if (LANG === 'th') return [t, sub, subs]; const x = TR[LANG] && TR[LANG].tp[no]; return x && x[2].length === subs.length ? x : [t, sub, subs]; };
  
@@ -2002,7 +2033,7 @@ function applyLang(){
   $('#mobile-menu-label').textContent = menuLabels.menu;
   $('#mobile-menu-toggle').setAttribute('aria-label', menuLabels[$('#mobile-menu-toggle').getAttribute('aria-expanded') === 'true' ? 'close' : 'open']);
   $('#language-toggle-label').textContent = T('hLang');
-  $('#blank-btn').querySelector('span').textContent = 'Print';
+  $('#blank-btn').querySelector('span').textContent = TText('พิมพ์');
   updateThemeToggleLabel();
   $('#language-current-flag').dataset.lang = LANG;
   $('#language-toggle').setAttribute('aria-label', languageLabels.toggle);
@@ -2013,6 +2044,7 @@ function applyLang(){
   $('#f-auditor').placeholder = T('auditorPh'); if ($('#f-aud-sel').options.length) fillAuditors();
   const o = $('#f-line').querySelector('option[value=""]'); if (o) o.textContent = T('pickLine');
   syncReportLineToggle();
+  translateThaiDOM();
 }
 function updateThemeToggleLabel(){
   const labels = {
@@ -2042,7 +2074,7 @@ function setLang(l){
   ITEMS.forEach((_,i) => setScore(i, S.scores[i]));
   Object.entries(S.notes).forEach(([k,v]) => { const inp = document.querySelector(`[data-note="${k}"]`); if (inp) inp.value = v; });
   S.photos = {}; Object.entries(photos).forEach(([no,d]) => setPhoto(+no, d));
-  applyLang(); renderWeekPicker('home', HOME_WEEK); syncPeriodBUFilter(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP(); if (PAGE === 'period') renderSR(); if (PAGE === 'exec') renderExec();
+  applyLang(); renderWeekPicker('home', HOME_WEEK); syncPeriodBUFilter(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP(); if (PAGE === 'period') renderSR(); if (PAGE === 'exec') renderExec(); translateThaiDOM();
 }
 const BU_COL = { NYG1:'#1A4593', NYG2:'#127A86', NYG3:'#9A6A00', NYG4:'#5A3EA0', TRM:'#B5531C', EA:'#2E7D4E', CENTER:'#5B6B82' };
 const HOME_WEEK = { mode:'week', selectedDate:'', draftDate:'' };
@@ -2245,6 +2277,17 @@ function bindHome(){
   document.addEventListener('click', e => {
     if (!languagePicker.contains(e.target)) setLanguageMenuOpen(false);
     if (!hdrIn.contains(e.target)) setMobileMenuOpen(false);
+    document.querySelectorAll('.daily-weekly-line-picker[open], .period-trend-line-picker[open], .period-trend-bu-picker[open]').forEach(picker => {
+      if (!picker.contains(e.target)) picker.open = false;
+    });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const picker = document.querySelector('.daily-weekly-line-picker[open], .period-trend-line-picker[open], .period-trend-bu-picker[open]');
+    if (!picker) return;
+    e.preventDefault();
+    picker.open = false;
+    picker.querySelector('summary')?.focus();
   });
   $('#lcards').addEventListener('click', e => { const b = e.target.closest('[data-line]'); if (b) pickLine(b.dataset.line); });
   $('#bcards').addEventListener('click', e => {
@@ -2334,13 +2377,47 @@ const dTHF = s => { const d = pd(s); return `${TH_DF[d.getDay()]} ${d.getDate()}
 const scN = n => Number.isInteger(n) ? String(n) : f2(n);
 const DR = { tab: 'sum', byId: new Map(), groups: new Map(), lines: [] };
 const DAILY_KPI_CHART_PAGE_SIZE = 5;
-const DAILY_AUDITOR_KPI_PAGE_SIZE = 10;
+const DAILY_AUDITOR_KPI_PAGE_SIZE = 20;
 const DAILY_REPORT_TABLE_PAGE_SIZE = 5;
 const DAILY_REPORT_ISSUE_PAGE_SIZE = 1;
 let dailyKpiChartPage = 0, dailyKpiChartPageKey = '', renderDailyKpiChartPage = null;
 let dailyAuditorKpiPage = 0, dailyAuditorKpiPageKey = '', renderDailyAuditorKpiPage = null;
 let dailyReportPageKey = '', dailyTablePage = 0, dailyIssuePage = 0;
 let renderDailyTablePage = null, renderDailyIssuePage = null;
+let renderDailyWeeklyChart = null;
+let dailyWeeklyChartObserver = null, dailyWeeklyChartSize = '';
+const PERIOD_TREND = { mode:'bu', series:[], selectedLines:new Set(), selectionScope:'', selectedBUs:new Set(), selectedBUScope:'', lineAverages:new Map(), buAverages:new Map(), lineSeries:new Map(), buSeries:new Map(), observer:null, size:'', paretoObserver:null };
+const periodTrendColor = bu => ({
+  NYG1:'#5B84D6',
+  NYG2:'#50A5AD',
+  NYG3:'#C29A3A',
+  NYG4:'#8772B8',
+  TRM:'#D27A4C',
+  EA:'#60A77A',
+  CENTER:'#8190A5'
+}[bu] || '#8190A5');
+const periodLinePalette = ['#5B84D6','#50A5AD','#C29A3A','#8772B8','#D27A4C','#60A77A','#DE7373','#5F9DA8','#A77A59','#7E90C4','#B977A8','#7BA05B'];
+const periodLineColor = index => periodLinePalette[index%periodLinePalette.length];
+function miniTrendSVG(values){
+  const valid = values.filter(v=>v!=null);
+  if (!valid.length) return '<svg class="period-trend-mini" aria-hidden="true"></svg>';
+  const min = Math.min(...valid), max = Math.max(...valid), range = Math.max(1,max-min);
+  const points = values.map((v,i)=>{
+    if (v==null) return null;
+    const x = values.length===1 ? 30 : i*60/(values.length-1);
+    const y = 14-(v-min)/range*10;
+    return [x,y];
+  });
+  let path = '', open=false;
+  points.forEach(point=>{
+    if (!point) { open=false; return; }
+    path += `${open?'L':'M'}${point[0].toFixed(1)} ${point[1].toFixed(1)} `;
+    open=true;
+  });
+  const dots = points.filter(Boolean).map(point=>`<circle cx="${point[0].toFixed(1)}" cy="${point[1].toFixed(1)}" r="1.5"/>`).join('');
+  return `<svg class="period-trend-mini" viewBox="0 0 60 18" aria-hidden="true"><path d="${path}"/>${dots}</svg>`;
+}
+const DAILY_WEEKLY_CHART_STATE = { key:'', all:true, selected:new Set() };
 /* หัวข้อที่เสียคะแนนของ audit หนึ่ง: [{tp, sc, lost, fails:[ข้อความเกณฑ์], note, photo}] */
 function lostTopics(a, catKey){
   return TOPICS.filter(tp => !catKey || tp.cat === catKey).map(tp => {
@@ -2366,8 +2443,9 @@ async function renderDaily(){
   ['#d-kpis','#d-table','#d-find'].forEach(s=>$(s).innerHTML = '<div class="empty">กำลังโหลด…</div>');
   ['#d-table-pagination','#d-find-pagination'].forEach(s=>$(s).innerHTML = '');
   $('#d-line').innerHTML = '<div class="empty">กำลังโหลด…</div>';
-  let all;
-  try { all = await audits(date, date); } catch(e) { $('#d-table').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
+  const weekFrom = monday(date), weekTo = addD(weekFrom, 6);
+  let all, weekAll;
+  try { [all, weekAll] = await Promise.all([audits(date, date), audits(weekFrom, weekTo)]); } catch(e) { $('#d-table').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
   const list = perAuditor(all.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line)));
   const submittedLines = new Set(list.map(a=>a.line));
   const lineOrder = (a,b) => Number(submittedLines.has(b))-Number(submittedLines.has(a))||lineNumber(a)-lineNumber(b)||lineResultBURank(a)-lineResultBURank(b)||a.localeCompare(b,undefined,{numeric:true});
@@ -2404,7 +2482,30 @@ async function renderDaily(){
     return {line,high:scores[0],low:scores[scores.length-1]};
   }).filter(range=>range.high&&range.low);
   const extremesByLine = new Map(lineExtremes.map(range=>[range.line,range]));
-  const nFail = list.reduce((s,a)=>s+a.scores.filter(v=>+v===0).length,0);
+  const weekDays = Array.from({length:7},(_,i)=>addD(weekFrom,i));
+  const weekLineRows = lineDays(weekAll).filter(a=>OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line));
+  const weeklyAuditLines = new Set(weekLineRows.map(a=>a.line));
+  const weeklyAvailableLines = (SHOW_ALL_AUDIT_LINES
+    ? [...weeklyAuditLines]
+    : [...new Set([...BL(), ...[...weeklyAuditLines].filter(inBU)])])
+    .sort((a,b)=>lineNumber(a)-lineNumber(b)||lineResultBURank(a)-lineResultBURank(b)||a.localeCompare(b,undefined,{numeric:true}));
+  const weeklyKey = `${CUR_BU}|${SHOW_ALL_AUDIT_LINES}`;
+  if (DAILY_WEEKLY_CHART_STATE.key !== weeklyKey) {
+    DAILY_WEEKLY_CHART_STATE.key = weeklyKey;
+    DAILY_WEEKLY_CHART_STATE.all = true;
+    DAILY_WEEKLY_CHART_STATE.selected.clear();
+  }
+  [...DAILY_WEEKLY_CHART_STATE.selected].forEach(l => {
+    if (!weeklyAvailableLines.includes(l)) DAILY_WEEKLY_CHART_STATE.selected.delete(l);
+  });
+  const weeklyByDateLine = new Map(weekLineRows.map(a=>[`${a.date}|${a.line}`,a]));
+  const weeklySeries = weeklyAvailableLines.map(l=>({
+    l,
+    values: weekDays.map(d=>({
+      date:d,
+      value:d <= date ? (weeklyByDateLine.get(`${d}|${l}`)?.pct ?? null) : null
+    }))
+  }));
   const lineAverageChart = a => {
     const label=a.line.match(/Line\s+\S+/i)?.[0]||a.line, extremes=extremesByLine.get(a.line);
     const hasRange=extremes && extremes.low.pct!==extremes.high.pct;
@@ -2430,7 +2531,12 @@ async function renderDaily(){
     </nav>` : '<div class="kpi-line-pagination-placeholder noprint" aria-hidden="true"></div>';
     const items = pageLines.map(l=>{
       const submitted=groups.get(l).length>0, roster=audsOf(l).length, label=l.match(/Line\s+\S+/i)?.[0]||l;
-      return `<span class="kpi-line${submitted?' is-submitted':''}" title="${esc(l)} · ${groups.get(l).length}/${roster||'–'} auditor ส่งผลแล้ว">${esc(label)}</span>`;
+      const average=submitted ? avgAudit(groups.get(l)) : null;
+      const passed=average?.pct != null && average.pct >= TARGET;
+      const failed=average?.pct != null && average.pct < TARGET;
+      const status=passed?'ผ่าน':failed?'ไม่ผ่าน':'ไม่ได้ตรวจ';
+      const statusClass=passed?' is-passed':failed?' is-failed':'';
+      return `<span class="kpi-line${statusClass}" title="${esc(l)} · ${status} · ${groups.get(l).length}/${roster||'–'} auditor ส่งผลแล้ว" aria-label="${esc(label)} · ${status}">${esc(label)}${passed?'<span class="kpi-line-pass" aria-hidden="true">🏆</span>':''}</span>`;
     }).join('');
     return `<div class="kpi" id="auditor-results-kpi"><div class="l">ไลน์ที่ส่งผลแล้ว</div><div class="v">${submittedLineCount}<span style="font-size:16px;color:var(--muted)"> / ${lines.length || '–'}</span></div><div class="kpi-lines">${items}</div>${pager}</div>`;
   };
@@ -2449,7 +2555,7 @@ async function renderDaily(){
         <button type="button" class="btn sm" data-daily-chart-page="${dailyKpiChartPage + 1}"${dailyKpiChartPage === chartPageCount - 1 ? ' disabled' : ''}>ถัดไป</button>
       </div>
     </nav>` : '<div class="kpi-chart-pagination-placeholder noprint" aria-hidden="true"></div>';
-    return `<div class="kpi" id="daily-line-kpi"><div class="l">ผลไลน์ (เฉลี่ยทุก auditor)</div><div class="kpi-chart">${pageLines.length ? pageLines.map(lineAverageChart).join('') : '–'}</div>${pager}</div>`;
+    return `<div class="kpi" id="daily-line-kpi"><div class="l">คะแนนการตรวจประเมิน</div><div class="kpi-chart">${pageLines.length ? pageLines.map(lineAverageChart).join('') : '–'}</div>${pager}</div>`;
   };
   renderDailyKpiChartPage = () => {
     const card = $('#daily-line-kpi');
@@ -2458,7 +2564,53 @@ async function renderDaily(){
   $('#d-kpis').innerHTML = `
     ${renderAuditorKpiCard()}
     ${renderLineAverageCard()}
-    <div class="kpi"><div class="l">เกณฑ์ที่ไม่ผ่าน (เฉลี่ยต่อคน)</div><div class="v">${list.length?f1(nFail/list.length):'–'}</div><div class="s">จาก ${ITEMS.length} เกณฑ์ · รวม ${nFail} จุด</div></div>`;
+    <div class="kpi daily-weekly-kpi" id="daily-weekly-kpi">
+      <div class="daily-weekly-head"><div><div class="l">แนวโน้ม</div></div>
+      <details class="daily-weekly-line-picker"><summary data-daily-week-label>ทุกไลน์</summary><div class="daily-weekly-line-menu">
+        <label><input type="checkbox" data-daily-week-all>ทุกไลน์</label>
+        ${weeklyAvailableLines.map(l=>{
+          const series = weeklySeries.find(x=>x.l===l)?.values.map(v=>v.value) || [];
+          return `<label><input type="checkbox" data-daily-week-line="${esc(l)}"><span>${esc(l)}</span>${miniTrendSVG(series)}</label>`;
+        }).join('')}
+      </div></details></div>
+      <div class="daily-weekly-chart" id="daily-weekly-chart"></div>
+    </div>`;
+  renderDailyWeeklyChart = () => {
+    const chart = $('#daily-weekly-chart');
+    if (!chart) return;
+    const selected = DAILY_WEEKLY_CHART_STATE.all
+      ? weeklySeries
+      : weeklySeries.filter(x=>DAILY_WEEKLY_CHART_STATE.selected.has(x.l));
+    chart.innerHTML = selected.length ? dailyWeeklyLineSVG(selected, weekDays, chart.clientWidth, chart.clientHeight) : '<div class="empty">เลือกไลน์ที่ต้องการแสดง</div>';
+    const allCheckbox = $('#daily-weekly-kpi [data-daily-week-all]');
+    if (allCheckbox) allCheckbox.checked = DAILY_WEEKLY_CHART_STATE.all;
+    $('#daily-weekly-kpi').querySelectorAll('[data-daily-week-line]').forEach(input => {
+      input.checked = !DAILY_WEEKLY_CHART_STATE.all && DAILY_WEEKLY_CHART_STATE.selected.has(input.dataset.dailyWeekLine);
+    });
+    const label = $('#daily-weekly-kpi [data-daily-week-label]');
+    if (label) {
+      const selectedNames = [...DAILY_WEEKLY_CHART_STATE.selected];
+      label.textContent = DAILY_WEEKLY_CHART_STATE.all
+        ? 'ทุกไลน์'
+        : selectedNames.length
+          ? selectedNames.map(l=>lineLab(l)).join(', ')
+          : 'เลือกไลน์';
+    }
+  };
+  renderDailyWeeklyChart();
+  if (dailyWeeklyChartObserver) dailyWeeklyChartObserver.disconnect();
+  dailyWeeklyChartSize = '';
+  if ('ResizeObserver' in window) {
+    dailyWeeklyChartObserver = new ResizeObserver(entries => {
+      const rect = entries[0]?.contentRect;
+      if (!rect) return;
+      const size = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
+      if (size === dailyWeeklyChartSize) return;
+      dailyWeeklyChartSize = size;
+      if (renderDailyWeeklyChart) renderDailyWeeklyChart();
+    });
+    dailyWeeklyChartObserver.observe($('#daily-weekly-chart'));
+  }
 
   const hc = (v, b) => v==null ? '<td class="n"><span class="cell c-none">–</span></td>' : `<td class="n"><span class="cell ${cls(v)}" ${b?'style="font-weight:700"':''}>${Math.round(v)}%</span></td>`;
   const head = `<tr><th>ไลน์ / Auditor</th>${CATS.map(c=>`<th class="n" style="color:${c.color}" title="${esc(c.name)} · น้ำหนัก ${c.w}%">${c.key}</th>`).join('')}<th class="n">Process</th><th class="n">Eff</th><th class="n">Quality</th><th class="n">PTP</th><th>Total</th><th class="n">ผล</th></tr>`;
@@ -3399,6 +3551,21 @@ function bindDaily(){
     const r = e.target.closest('[data-lr]'); if (r) { $('#lr-date').value = DR.date; $('#lr-line').value = r.dataset.lr; go('line'); return; }
     const c = e.target.closest('[data-da]'); if (c) drModal(c.dataset.da, c.dataset.dc || null);
   });
+  $('#p-daily').addEventListener('change', e => {
+    const all = e.target.closest('[data-daily-week-all]');
+    if (all) {
+      DAILY_WEEKLY_CHART_STATE.all = all.checked;
+      if (all.checked) DAILY_WEEKLY_CHART_STATE.selected.clear();
+      if (renderDailyWeeklyChart) renderDailyWeeklyChart();
+      return;
+    }
+    const line = e.target.closest('[data-daily-week-line]');
+    if (!line) return;
+    DAILY_WEEKLY_CHART_STATE.all = false;
+    if (line.checked) DAILY_WEEKLY_CHART_STATE.selected.add(line.dataset.dailyWeekLine);
+    else DAILY_WEEKLY_CHART_STATE.selected.delete(line.dataset.dailyWeekLine);
+    if (renderDailyWeeklyChart) renderDailyWeeklyChart();
+  });
   $('#d-pdf').addEventListener('click', () => {
     const t = document.title; document.title = 'NiSE ผลประจำวัน ' + ($('#d-date').value || reportToday());
     if (renderDailyTablePage) renderDailyTablePage(true);
@@ -3583,10 +3750,11 @@ function mountPeriodTrendRow(){
     dailyCard = lineFilter?.closest('.card');
   }
   if (dailyCard && !$('#w-trend')) {
-    dailyCard.innerHTML = `<div class="card-h"><div><h2>แนวโน้มคะแนนรายวัน</h2></div><select class="inp" id="w-line" style="width:auto"></select></div><div class="chart" id="w-trend"></div>`;
+    dailyCard.innerHTML = `<div class="card-h"><div><h2>แนวโน้ม</h2></div><div class="period-trend-controls"><div class="seg period-trend-mode" id="w-trend-mode"><button type="button" data-trend-mode="bu" aria-pressed="${PERIOD_TREND.mode==='bu'}">BU</button><button type="button" data-trend-mode="line" aria-pressed="${PERIOD_TREND.mode==='line'}">Line</button></div><details class="period-trend-line-picker" id="w-trend-line-picker" hidden><summary data-period-trend-line-label>ทุกไลน์</summary><div class="period-trend-line-menu"></div></details><details class="period-trend-bu-picker period-trend-line-picker" id="w-line"><summary data-period-trend-bu-label>ทุก BU</summary><div class="period-trend-line-menu"></div></details></div></div><div class="chart" id="w-trend"></div>`;
   }
   if (!$('#w-trend')) return;
-  const weeklyCard = $('#sb-trend').closest('.sb-card');
+  const weeklyCard = $('#sb-trend')?.closest('.sb-card');
+  weeklyCard?.remove();
   let row = $('#period-trend-row');
   if (!row) {
     row = document.createElement('div');
@@ -3594,27 +3762,175 @@ function mountPeriodTrendRow(){
     row.className = 'period-trend-row';
     dailyCard.parentElement.insertBefore(row, dailyCard);
   }
-  weeklyCard.classList.add('period-week-trend');
-  row.append(dailyCard, weeklyCard);
-
-  const dailyChart = dailyCard.querySelector('#w-trend');
-  if (dailyChart && !dailyCard.querySelector('.trend-note')) {
-    dailyChart.insertAdjacentHTML('afterend', '<div class="trend-footer-legend"><p class="note trend-note">เส้นประ = เกณฑ์ผ่าน 90%</p></div>');
+  if (dailyCard.parentElement !== row) row.append(dailyCard);
+  const title = dailyCard.querySelector('.card-h h2');
+  if (title) title.textContent = 'แนวโน้ม';
+  observePeriodTrendPareto();
+  const mode = dailyCard.querySelector('#w-trend-mode');
+  if (mode && !mode.dataset.bound) {
+    mode.dataset.bound = 'true';
+    mode.addEventListener('click', e=>{
+      const button = e.target.closest('[data-trend-mode]');
+      if (!button || button.dataset.trendMode === PERIOD_TREND.mode) return;
+      PERIOD_TREND.mode = button.dataset.trendMode;
+      syncPeriodTrendMode();
+      renderPeriod();
+    });
   }
-  if (!weeklyCard.querySelector('.sb-legend')) {
-    weeklyCard.insertAdjacentHTML('beforeend', '<div class="sb-legend"><span><i class="lg sq" style="background:var(--s-nise)"></i>คะแนน NiSE</span><span><i class="lg dot" style="background:var(--s-eff)"></i>Eff</span><span><i class="lg tri"></i>Multiskill</span><span><i class="lg dash" style="border-color:#9aa3ae"></i>H1</span><span><i class="lg dash" style="border-color:#1f2a44"></i>Target</span></div>');
+  syncPeriodTrendMode();
+}
+
+function syncPeriodTrendLinePicker(lines, averages = new Map(), series = new Map()){
+  const picker = $('#w-trend-line-picker');
+  if (!picker) return;
+  if (PERIOD_TREND.mode !== 'line') {
+    picker.remove();
+    return;
+  }
+  picker.hidden = false;
+  const menu = picker.querySelector('.period-trend-line-menu');
+  const menuScrollTop = menu.scrollTop;
+  const available = [...lines];
+  const scope = `${CUR_BU}|${SHOW_ALL_AUDIT_LINES}`;
+  if (PERIOD_TREND.selectionScope !== scope) {
+    PERIOD_TREND.selectionScope = scope;
+    PERIOD_TREND.selectedLines.clear();
+    available.forEach(line=>PERIOD_TREND.selectedLines.add(line));
+  } else {
+    [...PERIOD_TREND.selectedLines].forEach(line=>{
+      if (!available.includes(line)) PERIOD_TREND.selectedLines.delete(line);
+    });
+  }
+  const allSelected = available.length > 0 && PERIOD_TREND.selectedLines.size === available.length;
+  menu.innerHTML = `<label><input type="checkbox" data-period-trend-all${allSelected?' checked':''}>ทุกไลน์</label>` +
+    available.map(line=>{
+      const average = averages.get(line);
+      const suffix = average != null ? ` (${f1(average)}%)` : '';
+      return `<label><input type="checkbox" data-period-trend-line="${esc(line)}"${PERIOD_TREND.selectedLines.has(line)?' checked':''}><span>${esc(line)}${esc(suffix)}</span>${miniTrendSVG(series.get(line)||[])}</label>`;
+    }).join('');
+  requestAnimationFrame(()=>{ menu.scrollTop = menuScrollTop; });
+  const label = picker.querySelector('[data-period-trend-line-label]');
+  if (label) {
+    const names = [...PERIOD_TREND.selectedLines].map(lineLab);
+    const text = allSelected ? 'ทุกไลน์' : names.length ? `เลือก ${names.length} ไลน์` : 'เลือกไลน์';
+    label.textContent = text;
+    label.title = names.join(', ');
+    label.setAttribute('aria-label', names.length ? `${text}: ${names.join(', ')}` : text);
+  }
+  if (!picker.dataset.bound) {
+    picker.dataset.bound = 'true';
+    menu.addEventListener('change', e=>{
+      const all = e.target.closest('[data-period-trend-all]');
+      if (all) {
+        PERIOD_TREND.selectedLines.clear();
+        if (all.checked) available.forEach(line=>PERIOD_TREND.selectedLines.add(line));
+        syncPeriodTrendLinePicker(available, PERIOD_TREND.lineAverages, PERIOD_TREND.lineSeries);
+        renderPeriod();
+        return;
+      }
+      const input = e.target.closest('[data-period-trend-line]');
+      if (!input) return;
+      if (input.checked) PERIOD_TREND.selectedLines.add(input.dataset.periodTrendLine);
+      else PERIOD_TREND.selectedLines.delete(input.dataset.periodTrendLine);
+      if (PERIOD_TREND.selectedLines.size === available.length) {
+        PERIOD_TREND.selectedLines.clear();
+        available.forEach(line=>PERIOD_TREND.selectedLines.add(line));
+      }
+      syncPeriodTrendLinePicker(available, PERIOD_TREND.lineAverages, PERIOD_TREND.lineSeries);
+      renderPeriod();
+    });
+  }
+}
+
+function syncPeriodTrendHeight(){
+  const trendCard = $('#w-trend')?.closest('.card');
+  const paretoCard = $('#w-pareto')?.closest('.card');
+  if (!trendCard || !paretoCard) return;
+  const height = Math.ceil(paretoCard.getBoundingClientRect().height);
+  if (height > 0) {
+    trendCard.style.height = `${height}px`;
+    trendCard.style.minHeight = `${height}px`;
+  }
+}
+
+function observePeriodTrendPareto(){
+  const paretoCard = $('#w-pareto')?.closest('.card');
+  if (!paretoCard) return;
+  if (PERIOD_TREND.paretoObserver) PERIOD_TREND.paretoObserver.disconnect();
+  syncPeriodTrendHeight();
+  if ('ResizeObserver' in window) {
+    PERIOD_TREND.paretoObserver = new ResizeObserver(syncPeriodTrendHeight);
+    PERIOD_TREND.paretoObserver.observe(paretoCard);
+  }
+}
+
+function syncPeriodTrendMode(){
+  document.querySelectorAll('#w-trend-mode [data-trend-mode]').forEach(button=>{
+    button.setAttribute('aria-pressed', String(button.dataset.trendMode===PERIOD_TREND.mode));
+  });
+  const controls = $('#w-trend-mode')?.parentElement;
+  if (PERIOD_TREND.mode !== 'line') {
+    $('#w-trend-line-picker')?.remove();
+    return;
+  }
+  if (PERIOD_TREND.mode==='line' && controls && !$('#w-trend-line-picker')) {
+    const picker = document.createElement('details');
+    picker.id = 'w-trend-line-picker';
+    picker.className = 'period-trend-line-picker';
+    picker.innerHTML = '<summary data-period-trend-line-label>ทุกไลน์</summary><div class="period-trend-line-menu"></div>';
+    controls.insertBefore(picker, $('#w-line'));
   }
 }
 
 function syncPeriodBUFilter(){
-  const sel = $('#w-line');
-  if (!sel) return;
-  sel.innerHTML = `<option value="">${esc(T('allBU'))}</option>` + buList().map(b=>`<option value="${esc(b)}"${CUR_BU===b?' selected':''}>${esc(buName(b))}</option>`).join('');
-  sel.value = CUR_BU || '';
-  if (!sel.dataset.bound) {
-    sel.dataset.bound = 'true';
-    sel.addEventListener('change', () => {
-      setBU(sel.value);
+  let picker = $('#w-line');
+  if (!picker) return;
+  if (picker.tagName === 'SELECT') {
+    const details = document.createElement('details');
+    details.id = 'w-line';
+    details.className = 'period-trend-bu-picker period-trend-line-picker';
+    details.innerHTML = '<summary data-period-trend-bu-label>ทุก BU</summary><div class="period-trend-line-menu"></div>';
+    picker.replaceWith(details);
+    picker = details;
+  }
+  const available = buList().filter(b=>!isVer(b));
+  const scope = 'period-trend';
+  if (PERIOD_TREND.selectedBUScope !== scope) {
+    PERIOD_TREND.selectedBUScope = scope;
+    PERIOD_TREND.selectedBUs.clear();
+    available.forEach(b=>PERIOD_TREND.selectedBUs.add(b));
+  }
+  const menu = picker.querySelector('.period-trend-line-menu');
+  const menuScrollTop = menu.scrollTop;
+  const allSelected = available.length > 0 && PERIOD_TREND.selectedBUs.size === available.length;
+  const buSeries = PERIOD_TREND.buSeries;
+  menu.innerHTML = `<label><input type="checkbox" data-period-trend-bu-all${allSelected?' checked':''}>${esc(T('allBU'))}</label>` +
+    available.map(b=>{
+      const average = PERIOD_TREND.buAverages.get(b);
+      const suffix = average != null ? ` (${f1(average)}%)` : '';
+      return `<label><input type="checkbox" data-period-trend-bu="${esc(b)}"${PERIOD_TREND.selectedBUs.has(b)?' checked':''}><span>${esc(buName(b))}${esc(suffix)}</span>${miniTrendSVG(buSeries.get(b)||[])}</label>`;
+    }).join('');
+  requestAnimationFrame(()=>{ menu.scrollTop = menuScrollTop; });
+  const label = picker.querySelector('[data-period-trend-bu-label]');
+  if (label) label.textContent = allSelected ? T('allBU') : [...PERIOD_TREND.selectedBUs].join(', ') || 'เลือก BU';
+  if (!picker.dataset.bound) {
+    picker.dataset.bound = 'true';
+    menu.addEventListener('change', e=>{
+      const all = e.target.closest('[data-period-trend-bu-all]');
+      if (all) {
+        PERIOD_TREND.selectedBUs.clear();
+        if (all.checked) available.forEach(b=>PERIOD_TREND.selectedBUs.add(b));
+      } else {
+        const input = e.target.closest('[data-period-trend-bu]');
+        if (!input) return;
+        if (input.checked) PERIOD_TREND.selectedBUs.add(input.dataset.periodTrendBu);
+        else PERIOD_TREND.selectedBUs.delete(input.dataset.periodTrendBu);
+      }
+      if (PERIOD_TREND.selectedBUs.size === available.length) {
+        PERIOD_TREND.selectedBUs.clear();
+        available.forEach(b=>PERIOD_TREND.selectedBUs.add(b));
+      }
+      syncPeriodBUFilter();
       renderPeriod();
     });
   }
@@ -3642,7 +3958,10 @@ async function renderPeriod(){
   const span = W.mode==='week' ? 8 : 6, tq = W.list.slice(idx, idx+span).reverse();
   const type = AUDIT_TYPE, today = reportToday();
   $('#w-sub').textContent = `${dTH(p.from)} – ${dTH(p.to)} · Self Assessment`;
-  ['#sb-rank','#sb-trend','#sb-kpis','#sb-cat','#sb-grade','#w-trend','#w-heat','#w-pareto'].forEach(s=>$(s).innerHTML='<div class="empty">กำลังโหลด…</div>');
+  ['#sb-rank','#sb-trend','#sb-kpis','#sb-cat','#sb-grade','#w-trend','#w-heat','#w-pareto'].forEach(s=>{
+    const el = $(s);
+    if (el) el.innerHTML='<div class="empty">กำลังโหลด…</div>';
+  });
   let all, kp;
   try { [all, kp] = await Promise.all([audits(tq[0].from, p.to), kpis(tq[0].from, p.to)]); } catch(e) { $('#sb-rank').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
   const uniq = lineDays(all);
@@ -3699,11 +4018,6 @@ async function renderPeriod(){
   const gradeLevels = [...LEVELS,['ยังไม่ประเมิน',null,'#9aa3ae']];
   $('#sb-grade-total').textContent = gradeTotal;
   $('#sb-grade').innerHTML = `<div class="gbar" role="img" aria-label="ผลประเมินจากทั้งหมด ${gradeTotal} ไลน์: ผ่าน ${gradeCounts['ผ่าน']}, ไม่ผ่าน ${gradeCounts['ไม่ผ่าน']}, ยังไม่ประเมิน ${gradeCounts['ยังไม่ประเมิน']}">${gradeTotal?gradeLevels.map(l=>{const pct=gradeCounts[l[0]]/gradeTotal*100;return gradeCounts[l[0]]?`<i style="width:${pct}%;background:${l[2]}" title="${l[0]}: ${gradeCounts[l[0]]} ไลน์ (${pct.toFixed(1)}%)"><span>${Math.round(pct)}%</span></i>`:''}).join(''):''}</div><div class="glg">${gradeLevels.map(l=>`<span><i style="background:${l[2]}"></i>${l[0]} <b>${gradeCounts[l[0]]}</b></span>`).join('')}</div>`;
-
-  // ---- trend (8 weeks / 6 months)
-  $('#sb-trend-t').textContent = W.mode==='week' ? `รายสัปดาห์ (${tq.length} สัปดาห์)` : `รายเดือน (${tq.length} เดือน)`;
-  const tser = tq.map(q => { const kq = kp.filter(r=>inQ(r,q) && isReportLine(r.line)); const m = msA(perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line) && inQ(a,q)))) || msOf(kq); return {lab:q.short, cur:q===p, nise:avg(T.filter(a=>inQ(a,q)).map(a=>a.pct)), eff:effOf(kq, T.filter(a=>inQ(a,q))), ms:m?m.pct:null}; });
-  $('#sb-trend').innerHTML = sbTrendSVG(tser, H1, TG);
 
   W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line) && inQ(a,prev))) : [], A, E, H1, MS };
   renderSR();
@@ -3806,7 +4120,7 @@ function srPareto(){
   return srWrap(`${top(ST('pt'))}<div class="sr-full">${t.length ? `<table class="sr-mx sm"><thead><tr><th>#</th><th>${esc(ST('crit'))}</th><th>${esc(ST('cat'))}</th><th>${esc(ST('fails'))}</th><th>${esc(ST('nl'))}</th></tr></thead><tbody>${body}</tbody></table>` : `<div class="empty">${esc(ST('none'))}</div>`}</div>${srFoot()}`, 'Top10');
 }
 /* =================== Executive Summary (Admin · ทุก BU) =================== */
-const EX = { mode: 'week', selectedDate: '', draftDate: '', list: [], rankPage: 0, rankRows: [], rankPrev: '', s1: '', s2: '', s3: '', s4Template: '', html: '' };
+const EX = { mode: 'week', selectedDate: '', draftDate: '', list: [], rankPage: 0, rankRows: [], rankPrev: '', passRows: [], auditRows: [], assessmentRows: [], efficiencyRows: [], efficiencySummary: null, s1: '', s2: '', s3: '', s4Template: '', html: '' };
 const EX_RANK_PAGE_SIZE = 15;
 const EXL = {
   th:{t1:'Executive Summary',t2:'คะแนน BU × หมวด และประเด็นหลัก',t3:'แนวโน้มคะแนน NiSE และ Multi Skill ราย BU',t4:'อันดับ Model line ทุก BU',nise:'Audit Score',auditScore:'Audit Score',coverage:'Coverage',coverageTip:'Assessment coverage: จำนวนไลน์ที่มีผลประเมิน / จำนวนไลน์ที่ใช้งานอยู่',passS:'ไลน์ผ่าน',pass:'ไลน์ที่ผ่าน (≥ 90%)',asm:'ผลประเมิน',eff:'Eff vs H1',ms:'Multi-skill',lines:'ไลน์',times:'ครั้ง',vs:'เทียบ {p}',days:'วันที่ประเมิน',top:'Top 5 ประเด็นที่พบมากทั้งบริษัท',fail:'ไม่ผ่าน {n} ครั้ง · {b} BU',bu:'BU',line:'ไลน์',leader:'หัวหน้าไลน์',res:'Result',ok:'ผ่าน',ng:'ไม่ผ่าน',nod:'ไม่มีข้อมูล',foot:'NiSE Assessment · Self Assessment · ผ่าน ≥ 90%',cat:'หมวด',avg:'เฉลี่ย',none:'ยังไม่มีผลประเมินในช่วงนี้'},
@@ -3848,6 +4162,11 @@ function renderExecRank(){
 }
 async function renderExec(){
   EX.rankPage = 0;
+  EX.passRows = [];
+  EX.auditRows = [];
+  EX.assessmentRows = [];
+  EX.efficiencyRows = [];
+  EX.efficiencySummary = null;
   if (!EX.list.length) exFill();
   const idx = +$('#ex-period').value || 0, p = EX.list[idx], prev = EX.list[idx+1], tq = EX.list.slice(idx, idx + (EX.mode==='week'?8:6)).reverse();
   const box = $('#ex-body'); box.innerHTML = '<div class="empty">กำลังโหลด…</div>';
@@ -3856,23 +4175,39 @@ async function renderExec(){
   const T = lineDays(all.filter(okA)), cur = T.filter(a=>inQ(a,p)), old = prev ? T.filter(a=>inQ(a,prev)) : [];
   const rawP = perAuditor(all.filter(a => okA(a) && inQ(a,p)));
   const activeBUList = bus => bus.filter(b => LINE_MODELS.some(model => model.bu === b && model.active));
-  const auditedLines = new Set(T.map(a=>a.line));
-  const auditedBUs = new Set([...auditedLines].map(buOf));
+  const trendAuditedLines = new Set(T.map(a=>a.line));
+  const trendAuditedBUs = new Set([...trendAuditedLines].map(buOf));
+  const currentAuditedLines = new Set(cur.map(a=>a.line));
   const bus = SHOW_ALL_AUDIT_LINES
-    ? buList().filter(b => auditedBUs.has(b))
+    ? buList().filter(b => trendAuditedBUs.has(b))
     : activeBUList(buList().filter(b => CUR_BU ? b === CUR_BU : !isVer(b)));
   const lines = SHOW_ALL_AUDIT_LINES
-    ? [...auditedLines]
+    ? [...currentAuditedLines]
     : LINES.filter(l => isKPILine(l) && buOf(l) && (CUR_BU ? buOf(l) === CUR_BU : !isVer(buOf(l))));
-  const effL = l => { const k = kp.filter(r => r.line === l && inQ(r,p)).map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number); return k.length ? avg(k) : avg(rawP.filter(a=>a.line===l).map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v))); };
+  const effL = l => {
+    const auditEff = avg(rawP.filter(a=>a.line===l).map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v)));
+    if (auditEff != null) return auditEff;
+    const k = kp.filter(r=>r.line===l && inQ(r,p)).map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number);
+    return avg(k);
+  };
+  const latestCur = latestBy(cur, x=>x.line);
   const LS = lines.map(l => { const a = avg(cur.filter(x=>x.line===l).map(x=>x.pct)), b = avg(old.filter(x=>x.line===l).map(x=>x.pct));
-    return { l, bu: buOf(l), a, b, n: cur.filter(x=>x.line===l).length, eff: effL(l), h1: h1Of(l, rawP), ms: msA(rawP.filter(x=>x.line===l)) || msOf(kp.filter(r=>r.line===l && inQ(r,p))) }; });
+    return { l, bu: buOf(l), a, b, latest: latestCur.get(l)?.pct ?? null, latestDate: latestCur.get(l)?.date || '', n: cur.filter(x=>x.line===l).length, eff: effL(l), h1: h1Of(l, rawP), ms: msA(rawP.filter(x=>x.line===l)) || msOf(kp.filter(r=>r.line===l && inQ(r,p))) }; });
+  const passLines = LS.filter(x=>x.latest!=null && x.latest>=TARGET);
+  EX.passRows = passLines.map(x=>({bu:x.bu,line:x.l,score:x.latest,date:x.latestDate})).sort((a,b)=>buRank(a.bu)-buRank(b.bu)||lineNumber(a.line)-lineNumber(b.line)||a.line.localeCompare(b.line,undefined,{numeric:true}));
   const BS = bus.map(b => { const ls = LS.filter(x => x.bu === b), c = cur.filter(x => buOf(x.line) === b), o = old.filter(x => buOf(x.line) === b);
-    return { b, ls, a: avg(c.map(x=>x.pct)), o: avg(o.map(x=>x.pct)), pass: ls.filter(x=>x.a!=null && x.a>=TARGET).length, had: ls.filter(x=>x.a!=null).length, n: c.length,
+    return { b, ls, a: avg(c.map(x=>x.pct)), o: avg(o.map(x=>x.pct)), pass: ls.filter(x=>x.latest!=null && x.latest>=TARGET).length, had: ls.filter(x=>x.a!=null).length, n: c.length,
       eff: avg(ls.map(x=>x.eff).filter(v=>v!=null)), h1: avg(ls.map(x=>x.h1).filter(v=>v>0)), ms: msA(rawP.filter(x=>buOf(x.line)===b)),
       cat: Object.fromEntries(CATS.map(k => [k.key, avg(c.map(x=>x.hit[k.key]))])), ext: EXT_BU.includes(b) }; });
+  EX.auditRows = BS.map(x=>({bu:x.b,score:x.a,previous:x.o})).sort((a,b)=>buRank(a.bu)-buRank(b.bu));
+  EX.assessmentRows = bus.map(b=>{
+    const rows = rawP.filter(x=>buOf(x.line)===b);
+    return {bu:b,count:rows.length,lines:new Set(rows.map(x=>x.line)).size};
+  }).sort((a,b)=>buRank(a.bu)-buRank(b.bu));
+  EX.efficiencyRows = BS.map(x=>({bu:x.b,eff:x.eff,h1:x.h1,diff:x.eff!=null&&x.h1!=null?x.eff-x.h1:null})).sort((a,b)=>buRank(a.bu)-buRank(b.bu));
   const A = avg(BS.map(x=>x.a ?? 0)), AO = avg(BS.map(x=>x.o ?? 0)), had = LS.filter(x=>x.a!=null), MS = msA(rawP);
-  const E = avg(had.map(x=>x.eff).filter(v=>v!=null)), H1 = avg(had.map(x=>x.h1).filter(v=>v>0));
+  const E = avg(BS.map(x=>x.eff ?? 0)), H1 = avg(BS.map(x=>x.h1 ?? 0));
+  EX.efficiencySummary = {eff:E,h1:H1,diff:E!=null&&H1!=null?E-H1:null};
   const top = (k) => `<div class="s-top"><div class="s-brand">${(document.querySelector('.logo .nyg')||{}).src?`<img src="${document.querySelector('.logo .nyg').src}" alt="">`:''}<div><small>${esc(XT(k))}</small><b>NiSE Assessment · ${CUR_BU || (LANG === 'en' ? 'All BU' : 'ทุก BU')}</b></div></div><div class="s-meta"><b>${esc(p.head)}</b><span>${had.length}/${lines.length} ${esc(XT('lines'))} · ${rawP.length} ${esc(XT('asm'))}</span></div></div>`;
   const wrap = (h, n) => `<div class="sl-wrap" data-name="${n}"><div class="slide">${h}</div></div>`;
   const pc = v => v == null ? '–' : f1(v) + '%';
@@ -3880,10 +4215,10 @@ async function renderExec(){
   
   const s1 = wrap(`${top('t1')}
     <div class="ex-kp">
-      <div class="ex-kpi ex-kpi-nise"><span>${esc(XT('nise'))}</span><b style="color:${A!=null?col(A):'inherit'}">${pc(A)}</b><small>${prev ? esc(XT('vs',{p:prev.short})) + ' ' + (A!=null&&AO!=null ? exArrow(A-AO) : '–') : ''}</small></div>
-      <div class="ex-kpi ex-kpi-pass"><span>${esc(XT('pass'))}</span><b>${had.filter(x=>x.a>=TARGET).length}<small style="display:inline;font-size:18px"> / ${had.length}</small></b><small>${esc(XT('lines'))}</small></div>
-      <div class="ex-kpi ex-kpi-assess"><span>${esc(XT('asm'))}</span><b>${rawP.length}</b><small>${esc(XT('times'))}</small></div>
-      <div class="ex-kpi ex-kpi-eff"><span>${esc(XT('eff'))}</span><b>${pc(E)}</b><small>H1 ${pc(H1)} ${E!=null&&H1!=null?exArrow(E-H1):''}</small></div>
+      <div class="ex-kpi ex-kpi-nise" data-ex-audit-card tabindex="0" role="button" aria-label="${esc(XT('nise'))}"><button type="button" class="ex-kpi-help" data-ex-audit-help aria-label="${LANG==='en'?'How Audit Score is calculated':'วิธีคำนวณ Audit Score'}" title="${LANG==='en'?'How it is calculated':'วิธีคำนวณ'}">?</button><span>${esc(XT('nise'))}</span><b style="color:${A!=null?col(A):'inherit'}">${pc(A)}</b><small>${prev ? esc(XT('vs',{p:prev.short})) + ' ' + (A!=null&&AO!=null ? exArrow(A-AO) : '–') : ''}</small></div>
+      <div class="ex-kpi ex-kpi-pass" data-ex-pass-card tabindex="0" role="button" aria-label="${esc(XT('pass'))}"><button type="button" class="ex-kpi-help" data-ex-pass-help aria-label="${LANG==='en'?'How Lines passing is calculated':'วิธีคำนวณ Lines passing'}" title="${LANG==='en'?'How it is calculated':'วิธีคำนวณ'}">?</button><span>${esc(XT('pass'))}</span><b>${passLines.length}<small style="display:inline;font-size:18px"> / ${had.length}</small></b><small>${esc(XT('lines'))}</small></div>
+      <div class="ex-kpi ex-kpi-assess" data-ex-assess-card tabindex="0" role="button" aria-label="${esc(XT('asm'))}"><button type="button" class="ex-kpi-help" data-ex-assess-help aria-label="${LANG==='en'?'How Assessments is calculated':'วิธีคำนวณผลประเมิน'}" title="${LANG==='en'?'How it is calculated':'วิธีคำนวณ'}">?</button><span>${esc(XT('asm'))}</span><b>${rawP.length}</b><small>${esc(XT('times'))}</small></div>
+      <div class="ex-kpi ex-kpi-eff" data-ex-eff-card tabindex="0" role="button" aria-label="${esc(XT('eff'))}"><button type="button" class="ex-kpi-help" data-ex-eff-help aria-label="${LANG==='en'?'How Eff vs H1 is calculated':'วิธีคำนวณ Eff vs H1'}" title="${LANG==='en'?'How it is calculated':'วิธีคำนวณ'}">?</button><span>${esc(XT('eff'))}</span><b>${pc(E)}</b><small>H1 ${pc(H1)} ${E!=null&&H1!=null?exArrow(E-H1):''}</small></div>
     </div>
     <div class="ex-bu" style="--n:${bus.length}">${BS.map(x => `<div class="ex-bc${x.a==null?' na':''}" style="--c:${BU_COL[x.b] || '#5B6B82'}"><h4>${esc(x.b)}</h4>
       <div class="score-label">${esc(XT('auditScore'))}</div><div class="v" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</div><div class="d">${x.a!=null&&x.o!=null ? exArrow(x.a-x.o) : '&nbsp;'}</div>
@@ -3958,11 +4293,52 @@ function bindExec(){
   $('#ex-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; EX.mode = b.dataset.v; $('#ex-mode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); exFill(); renderExec(); });
   $('#ex-period').addEventListener('change', renderExec);
   $('#ex-body').addEventListener('click', e => {
+    const effHelp = e.target.closest('[data-ex-eff-help]');
+    if (effHelp) { openExecEfficiencyHelp(effHelp); return; }
+    const effCard = e.target.closest('[data-ex-eff-card]');
+    if (effCard) { openExecEfficiencyModal(effCard); return; }
+    const assessHelp = e.target.closest('[data-ex-assess-help]');
+    if (assessHelp) { openExecAssessmentHelp(assessHelp); return; }
+    const assessCard = e.target.closest('[data-ex-assess-card]');
+    if (assessCard) { openExecAssessmentModal(assessCard); return; }
+    const auditHelp = e.target.closest('[data-ex-audit-help]');
+    if (auditHelp) { openExecAuditHelp(auditHelp); return; }
+    const auditCard = e.target.closest('[data-ex-audit-card]');
+    if (auditCard) { openExecAuditModal(auditCard); return; }
+    const help = e.target.closest('[data-ex-pass-help]');
+    if (help) { openExecPassHelp(help); return; }
+    const passCard = e.target.closest('[data-ex-pass-card]');
+    if (passCard) { openExecPassModal(passCard); return; }
     const button = e.target.closest('[data-ex-rank-page]');
     if (!button || button.disabled) return;
     EX.rankPage += Number(button.dataset.exRankPage);
     renderExecRank();
     lrScale();
+  });
+  $('#ex-body').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const effCard = e.target.closest('[data-ex-eff-card]');
+    if (effCard && !e.target.closest('[data-ex-eff-help]')) {
+      e.preventDefault();
+      openExecEfficiencyModal(effCard);
+      return;
+    }
+    const assessCard = e.target.closest('[data-ex-assess-card]');
+    if (assessCard && !e.target.closest('[data-ex-assess-help]')) {
+      e.preventDefault();
+      openExecAssessmentModal(assessCard);
+      return;
+    }
+    const auditCard = e.target.closest('[data-ex-audit-card]');
+    if (auditCard && !e.target.closest('[data-ex-audit-help]')) {
+      e.preventDefault();
+      openExecAuditModal(auditCard);
+      return;
+    }
+    const passCard = e.target.closest('[data-ex-pass-card]');
+    if (!passCard || e.target.closest('[data-ex-pass-help]')) return;
+    e.preventDefault();
+    openExecPassModal(passCard);
   });
   bindExportMenu($('#ex-export-btn'), $('#ex-export-menu'), async option => {
     if (option.dataset.export === 'pdf') { if (EX.html) srPrint(EX.html, true); return; }
@@ -3978,9 +4354,119 @@ function bindExec(){
         document.body.appendChild(a); a.click(); a.remove();
         await new Promise(r => setTimeout(r, 400));
       }
+
     } catch(e) { toast(String(e), { assertive: true }); }
     finally { option.disabled = false; }
   });
+}
+
+function openExecModal(title, sub, body, returnFocus){
+  document.querySelectorAll('.scrim.ex-modal-scrim').forEach(x=>x.remove());
+  const el = document.createElement('div');
+  el.className = 'scrim ex-modal-scrim';
+  el.innerHTML = `<div class="modal ex-pass-modal" role="dialog" aria-modal="true" aria-labelledby="ex-modal-title">
+    <div class="manage-modal-head"><div><h3 id="ex-modal-title">${esc(title)}</h3><div class="sub" style="margin:0">${esc(sub)}</div></div><button type="button" class="btn sm" data-a="close" aria-label="${LANG==='en'?'Close':'ปิด'}">×</button></div>
+    ${body}
+  </div>`;
+  document.body.appendChild(el);
+  const close = () => { el.remove(); document.removeEventListener('keydown', onKey); if (returnFocus?.isConnected) returnFocus.focus(); };
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-a="close"]')) close(); });
+  document.addEventListener('keydown', onKey);
+  el.querySelector('[data-a="close"]').focus();
+}
+
+function openExecPassModal(returnFocus){
+  const en = LANG === 'en';
+  const rows = EX.passRows.map(x=>`<tr><td>${esc(x.bu)}</td><td>${esc(lineLab(x.line))}</td><td>${esc(x.date?dTH(x.date):'–')}</td><td class="n"><b>${f1(x.score)}%</b></td></tr>`).join('');
+  const body = EX.passRows.length
+    ? `<div class="ex-pass-list"><table class="ex-pass-table"><thead><tr><th>${en?'BU':'BU'}</th><th>${en?'Line':'ไลน์'}</th><th>${en?'Latest audit':'ผลล่าสุด'}</th><th class="n">${en?'Score':'คะแนน'}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<div class="empty">${en?'No passing lines in this period':'ไม่มีไลน์ที่ผ่านในช่วงเวลานี้'}</div>`;
+  openExecModal(en?'Passing lines':'ไลน์ที่ผ่าน', en?`${EX.passRows.length} lines passed in the selected period`:`ผ่าน ${EX.passRows.length} ไลน์ในช่วงเวลาที่เลือก`, body, returnFocus);
+}
+
+function openExecAuditModal(returnFocus){
+  const en = LANG === 'en';
+  const total = EX.auditRows.reduce((sum,x)=>sum+(x.score??0),0);
+  const overall = EX.auditRows.length ? total/EX.auditRows.length : null;
+  const noData = EX.auditRows.filter(x=>x.score==null).length;
+  const rows = EX.auditRows.map(x=>{
+    const current = x.score==null ? (en?'No data':'ไม่มีข้อมูล') : f1(x.score)+'%';
+    const previous = x.previous==null ? '–' : f1(x.previous)+'%';
+    return `<tr><td>${esc(x.bu)}</td><td>${esc(current)}</td><td>${esc(previous)}</td><td>${x.score==null?(en?'0 in calculation':'นับเป็น 0 ในการคำนวณ'):(en?'Has audit data':'มีข้อมูลประเมิน')}</td></tr>`;
+  }).join('');
+  const body = EX.auditRows.length
+    ? `<div class="ex-pass-summary"><div><span>${en?'Overall Audit Score':'Audit Score รวม'}</span><b>${overall==null?'–':f1(overall)+'%'}</b></div><div><span>${en?'Total BUs':'จำนวน BU'}</span><b>${EX.auditRows.length}</b></div><div><span>${en?'No data':'ไม่มีข้อมูล'}</span><b>${noData}</b></div></div><div class="ex-pass-list"><table class="ex-pass-table"><thead><tr><th>${en?'BU':'BU'}</th><th>${en?'Audit Score':'Audit Score'}</th><th>${en?'Previous':'ช่วงก่อน'}</th><th>${en?'Data status':'สถานะข้อมูล'}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<div class="empty">${en?'No BU data':'ไม่มีข้อมูล BU'}</div>`;
+  openExecModal(en?'Audit Score by BU':'Audit Score ราย BU', en?'Current period · BU scores used in the overall average':'ช่วงเวลาปัจจุบัน · คะแนน BU ที่ใช้ในค่าเฉลี่ยรวม', body, returnFocus);
+}
+
+function openExecAuditHelp(returnFocus){
+  const en = LANG === 'en';
+  const body = `<div class="ex-pass-help">
+    <p>${en?'Overall Audit Score is the average of all BU Audit Scores in the selected period.':'Audit Score รวมคือค่าเฉลี่ยของ Audit Score ทุก BU ในช่วงเวลาที่เลือก'}</p>
+    <ol><li>${en?'Calculate the Audit Score for each BU from its audit records.':'คำนวณ Audit Score ของแต่ละ BU จากผลประเมินของ BU นั้น'}</li><li>${en?'Use 0 when a BU has no audit data.':'BU ที่ไม่มีข้อมูลประเมินให้ใช้ค่า 0'}</li><li>${en?'Add all BU scores and divide by the total number of BUs.':'รวมคะแนนทุก BU แล้วหารด้วยจำนวน BU ทั้งหมด'}</li></ol>
+    <div class="ex-pass-formula">${en?'Sum of BU Audit Scores / Total BUs':'รวม Audit Score ทุก BU / จำนวน BU ทั้งหมด'}</div>
+  </div>`;
+  openExecModal(en?'How Audit Score is calculated':'วิธีคำนวณ Audit Score', en?'Average of BU scores':'ค่าเฉลี่ยจากคะแนนราย BU', body, returnFocus);
+}
+
+function openExecAssessmentModal(returnFocus){
+  const en = LANG === 'en';
+  const period = EX.list[+$('#ex-period').value||0]?.head || '';
+  const total = EX.assessmentRows.reduce((sum,x)=>sum+x.count,0);
+  const rows = EX.assessmentRows.map(x=>`<tr><td>${esc(x.bu)}</td><td class="n"><b>${x.count}</b></td><td class="n">${x.lines}</td></tr>`).join('');
+  const body = EX.assessmentRows.length
+    ? `<div class="ex-pass-summary"><div><span>${en?'Total assessments':'ผลประเมินทั้งหมด'}</span><b>${total}</b></div><div><span>${en?'BU with data':'BU ที่มีข้อมูล'}</span><b>${EX.assessmentRows.filter(x=>x.count>0).length}</b></div><div><span>${en?'BU without data':'BU ที่ไม่มีข้อมูล'}</span><b>${EX.assessmentRows.filter(x=>x.count===0).length}</b></div></div><div class="ex-pass-list"><table class="ex-pass-table"><thead><tr><th>${en?'BU':'BU'}</th><th class="n">${en?'Assessments':'ผลประเมิน'}</th><th class="n">${en?'Lines':'ไลน์'}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<div class="empty">${en?'No BU data':'ไม่มีข้อมูล BU'}</div>`;
+  openExecModal(en?'Assessment data by BU':'ข้อมูลผลประเมินราย BU', `${period ? period+' · ' : ''}${en?'Latest audit record per Auditor × Line × Date':'ผลล่าสุดต่อ Auditor × ไลน์ × วันที่'}`, body, returnFocus);
+}
+
+function openExecAssessmentHelp(returnFocus){
+  const en = LANG === 'en';
+  const body = `<div class="ex-pass-help">
+    <p>${en?'Assessments counts the latest audit record for each Auditor × Line × Date within the selected period.':'ผลประเมินนับผลตรวจล่าสุดต่อ Auditor × ไลน์ × วันที่ในช่วงเวลาที่เลือก'}</p>
+    <ol><li>${en?'Use the latest record for each Auditor, Line and Date.':'ใช้ผลล่าสุดของแต่ละ Auditor, ไลน์ และวันที่'}</li><li>${en?'Count those records for each BU.':'นับผลเหล่านั้นแยกตาม BU'}</li><li>${en?'Add all BU counts to get the overall total.':'รวมจำนวนของทุก BU เพื่อได้ผลประเมินทั้งหมด'}</li></ol>
+    <div class="ex-pass-formula">${en?'Sum of assessments by BU':'รวมผลประเมินราย BU'}</div>
+  </div>`;
+  openExecModal(en?'How Assessments is calculated':'วิธีคำนวณผลประเมิน', en?'Latest record per Auditor × Line × Date':'ผลล่าสุดต่อ Auditor × ไลน์ × วันที่', body, returnFocus);
+}
+
+function openExecEfficiencyModal(returnFocus){
+  const en = LANG === 'en';
+  const effAvg = EX.efficiencySummary?.eff ?? null;
+  const h1Avg = EX.efficiencySummary?.h1 ?? null;
+  const diff = EX.efficiencySummary?.diff ?? null;
+  const rows = EX.efficiencyRows.map(x=>{
+    const eff = x.eff==null?'–':f1(x.eff)+'%';
+    const h1 = x.h1==null?'–':f1(x.h1)+'%';
+    const diff = x.diff==null?'–':`${x.diff>=0?'▲ +':'▼ −'}${f1(Math.abs(x.diff))}`;
+    return `<tr><td>${esc(x.bu)}</td><td class="n"><b>${esc(eff)}</b></td><td class="n">${esc(h1)}</td><td class="n">${esc(diff)}</td></tr>`;
+  }).join('');
+  const body = EX.efficiencyRows.length
+    ? `<div class="ex-pass-summary"><div><span>${en?'Overall Efficiency':'Efficiency รวม'}</span><b>${effAvg==null?'–':f1(effAvg)+'%'}</b></div><div><span>${en?'Overall H1':'H1 รวม'}</span><b>${h1Avg==null?'–':f1(h1Avg)+'%'}</b></div><div><span>${en?'Difference':'ส่วนต่าง'}</span><b>${diff==null?'–':`${diff>=0?'▲ +':'▼ −'}${f1(Math.abs(diff))}`}</b></div></div><div class="ex-pass-list"><table class="ex-pass-table"><thead><tr><th>${en?'BU':'BU'}</th><th class="n">${en?'Efficiency':'Efficiency'}</th><th class="n">H1</th><th class="n">${en?'Diff':'ส่วนต่าง'}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<div class="empty">${en?'No BU data':'ไม่มีข้อมูล BU'}</div>`;
+  openExecModal(en?'Efficiency vs H1 by BU':'Efficiency vs H1 ราย BU', en?'Current period · Efficiency and H1 by BU':'ช่วงเวลาปัจจุบัน · Efficiency และ H1 ราย BU', body, returnFocus);
+}
+
+function openExecEfficiencyHelp(returnFocus){
+  const en = LANG === 'en';
+  const body = `<div class="ex-pass-help">
+    <p>${en?'Eff vs H1 compares actual Efficiency with the H1 benchmark.':'Eff vs H1 เปรียบเทียบ Efficiency จริงกับค่า H1'}</p>
+    <ol><li>${en?'Calculate average Efficiency for each line with audit data.':'หาค่า Efficiency เฉลี่ยของแต่ละไลน์ที่มีข้อมูลประเมิน'}</li><li>${en?'Calculate the overall Efficiency average from lines with data.':'หาค่า Efficiency เฉลี่ยรวมจากไลน์ที่มีข้อมูล'}</li><li>${en?'Calculate H1 from the latest H1 value of each line.':'หาค่า H1 จากค่า H1 ล่าสุดของแต่ละไลน์'}</li><li>${en?'Difference = Efficiency − H1.':'ส่วนต่าง = Efficiency − H1'}</li></ol>
+    <div class="ex-pass-formula">${en?'Efficiency − H1':'Efficiency − H1'}</div>
+  </div>`;
+  openExecModal(en?'How Eff vs H1 is calculated':'วิธีคำนวณ Eff vs H1', en?'Efficiency compared with H1':'Efficiency เทียบกับ H1', body, returnFocus);
+}
+
+function openExecPassHelp(returnFocus){
+  const en = LANG === 'en';
+  const body = `<div class="ex-pass-help">
+    <p>${en?'Lines passing uses the latest audit result of each line within the selected period.':'Lines passing ใช้ผลประเมินล่าสุดของแต่ละไลน์ในช่วงเวลาที่เลือก'}</p>
+    <ol><li>${en?'Find the latest audit result for each line.':'หาผลประเมินล่าสุดของแต่ละไลน์'}</li><li>${en?'A line passes when its latest score is 90% or higher.':'ไลน์จะผ่านเมื่อคะแนนล่าสุด ≥ 90%'}</li><li>${en?'Count passing lines and divide by the number of lines with audit data.':'นับไลน์ที่ผ่านแล้วหารด้วยจำนวนไลน์ที่มีข้อมูลประเมิน'}</li></ol>
+    <div class="ex-pass-formula">${en?'Passing lines / Lines with audit data':'ไลน์ที่ผ่าน / ไลน์ที่มีข้อมูลประเมิน'}</div>
+  </div>`;
+  openExecModal(en?'How Lines passing is calculated':'วิธีคำนวณ Lines passing', en?'Latest result per line':'ผลล่าสุดต่อไลน์', body, returnFocus);
 }
 function renderSR(){ if (!W.sr) return; $('#sr-slide').innerHTML = srMain(); lrScale(); }
 function srPrint(html, executive = false){
@@ -4113,30 +4599,171 @@ function renderDetail(p, prev, uniq, type){
     ? [...new Set(cur.map(a=>a.line).filter(inBU))]
     : [...new Set([...BL(), ...cur.map(a=>a.line).filter(inBU)])];
   const lineStats = lines.map(l=>({l, a:avg(cur.filter(a=>a.line===l).map(a=>a.pct)), b:avg(old.filter(a=>a.line===l).map(a=>a.pct))}));
-  const ser = days.map(d=>({d, v:avg(cur.filter(a=>a.date===d).map(a=>a.pct))}));
-  $('#w-trend').innerHTML = cur.length ? trendSVG(ser) : '<div class="empty">ไม่มีข้อมูลในช่วงนี้</div>';
+  const trendCur = uniq.filter(a=>OK_TYPE(a.type) && PERIOD_TREND.selectedBUs.has(buOf(a.line)) && isReportLine(a.line) && inQ(a,p));
+  PERIOD_TREND.buAverages = new Map(buList().filter(b=>!isVer(b)).map(b=>[
+    b,
+    avg(trendCur.filter(a=>buOf(a.line)===b).map(a=>a.pct))
+  ]));
+  PERIOD_TREND.buSeries = new Map(buList().filter(b=>!isVer(b)).map(b=>[
+    b,
+    days.map(d=>avg(trendCur.filter(a=>a.date===d&&buOf(a.line)===b).map(a=>a.pct)))
+  ]));
+  syncPeriodBUFilter();
+  if (PERIOD_TREND.mode==='line') {
+    const trendLines = [...new Set(trendCur.map(a=>a.line))]
+      .sort((a,b)=>lineNumber(a)-lineNumber(b)||lineResultBURank(a)-lineResultBURank(b)||a.localeCompare(b,undefined,{numeric:true}));
+    const lineAverages = new Map(trendLines.map(line=>[
+      line,
+      avg(trendCur.filter(a=>a.line===line).map(a=>a.pct))
+    ]));
+    PERIOD_TREND.lineSeries = new Map(trendLines.map(line=>[
+      line,
+      days.map(d=>avg(trendCur.filter(a=>a.date===d&&a.line===line).map(a=>a.pct)))
+    ]));
+    PERIOD_TREND.lineAverages = lineAverages;
+    syncPeriodTrendLinePicker(trendLines, lineAverages, PERIOD_TREND.lineSeries);
+    PERIOD_TREND.series = trendLines.filter(line=>PERIOD_TREND.selectedLines.has(line)).map(line=>({
+      line,
+      bu:buOf(line),
+      label:line,
+      ser:days.map(d=>({d,v:avg(trendCur.filter(a=>a.date===d&&a.line===line).map(a=>a.pct))}))
+    })).filter(x=>x.ser.some(s=>s.v!=null));
+  } else {
+    const trendBUs = buList().filter(b=>!isVer(b)&&PERIOD_TREND.selectedBUs.has(b));
+    PERIOD_TREND.series = trendBUs.map(bu=>({
+      bu,
+      label:bu,
+      ser:days.map(d=>({d,v:avg(trendCur.filter(a=>a.date===d&&buOf(a.line)===bu).map(a=>a.pct))}))
+    })).filter(x=>x.ser.some(s=>s.v!=null));
+  }
+  const trendChart = $('#w-trend');
+  const renderTrend = () => {
+    if (!trendChart) return;
+    if (!PERIOD_TREND.series.length) {
+      trendChart.innerHTML = '<div class="empty">ไม่มีข้อมูลในช่วงนี้</div>';
+      return;
+    }
+    if (!trendChart.querySelector('canvas')) {
+      trendChart.innerHTML = '<div class="period-trend-legend" aria-label="ชื่อเส้นตามสี"></div><canvas id="w-trend-canvas" role="img" aria-label="แนวโน้มคะแนนรายวัน"></canvas>';
+    }
+    const legend = trendChart.querySelector('.period-trend-legend');
+    if (legend) {
+      legend.innerHTML = PERIOD_TREND.series.map((item,index)=>`<span><i style="background:${PERIOD_TREND.mode==='line'?periodLineColor(index):periodTrendColor(item.bu)}"></i>${esc(item.label)}</span>`).join('');
+    }
+    drawPeriodTrend(trendChart.querySelector('canvas'), PERIOD_TREND.series);
+  };
+  renderTrend();
+  if (PERIOD_TREND.observer) PERIOD_TREND.observer.disconnect();
+  PERIOD_TREND.size = '';
+  if ('ResizeObserver' in window) {
+    PERIOD_TREND.observer = new ResizeObserver(entries => {
+      const rect = entries[0]?.contentRect;
+      if (!rect) return;
+      const size = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
+      if (size === PERIOD_TREND.size) return;
+      PERIOD_TREND.size = size;
+      renderTrend();
+    });
+    PERIOD_TREND.observer.observe(trendChart);
+  }
   renderHeatmap(lineStats, days, cur);
   const lost = ITEMS.map(it=>({it, lost:0, n:0}));
   cur.forEach(a=>a.scores.forEach((v,i)=>{ if (+v===0){ lost[i].lost++; lost[i].n++; } }));
   const top = lost.filter(x=>x.lost).sort((a,b)=>b.lost-a.lost).slice(0,10);
   $('#w-pareto').innerHTML = top.length ? paretoSVG(top) : '<div class="empty">ไม่มีข้อที่เสียคะแนน</div>';
+  syncPeriodTrendHeight();
 }
 
-/* =================== charts (SVG) =================== */
-function trendSVG(ser){
-  const W0 = 860, H0 = 260, L = 40, R = 78, T = 14, Bm = 34, iw = W0-L-R, ih = H0-T-Bm;
-  const lo = 0, hi = 100;
-  const x = i => L + (ser.length===1 ? iw/2 : i*iw/(ser.length-1)), y = v => T + (hi-v)/(hi-lo)*ih;
-  let g = '';
-  for (let v=lo; v<=hi; v+=20) g += `<line x1="${L}" x2="${W0-R}" y1="${y(v)}" y2="${y(v)}" stroke="#e8ecf2"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="#7a8698">${v}</text>`;
-  g += `<line x1="${L}" x2="${W0-R}" y1="${y(TARGET)}" y2="${y(TARGET)}" stroke="#1f8a5b" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W0-R}" y="${y(TARGET)-5}" text-anchor="end" font-size="11" fill="#1f8a5b">เป้า ${TARGET}%</text>`;
-  const step = Math.ceil(ser.length/16);
-  ser.forEach((s,i)=>{ if (i%step===0) g += `<text x="${x(i)}" y="${H0-12}" text-anchor="middle" font-size="11" fill="#7a8698">${dShort(s.d)}</text>`; });
-  let path = '', open = false;
-  ser.forEach((s,i)=>{ if (s.v==null){ open=false; return; } path += (open?'L':'M')+x(i)+' '+y(s.v)+' '; open = true; });
-  g += `<path d="${path}" fill="none" stroke="#1A4593" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
-  ser.forEach((s,i)=>{ if (s.v==null) return; g += `<circle cx="${x(i)}" cy="${y(s.v)}" r="4.5" fill="#fff" stroke="${col(s.v)}" stroke-width="2.5"><title>${dTH(s.d)}: ${f1(s.v)}%</title></circle>`; if (ser.length<=8) g += `<text x="${x(i)}" y="${y(s.v)-10}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202e">${f1(s.v)}</text>`; });
-  return `<svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="แนวโน้มคะแนนรายวัน">${g}</svg>`;
+/* =================== charts =================== */
+function drawPeriodTrend(canvas, series){
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect(), width = Math.max(320, Math.round(rect.width)), height = Math.max(180, Math.round(rect.height));
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width*dpr);
+  canvas.height = Math.round(height*dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,width,height);
+  const ser = series[0]?.ser || [];
+  const values = series.flatMap(item=>item.ser.map(s=>s.v)).filter(v=>v!=null);
+  const dataMin = values.length ? Math.min(...values) : 0;
+  const dataMax = values.length ? Math.max(...values) : 100;
+  const pad = values.length ? Math.max(2,(dataMax-dataMin)*0.12) : 10;
+  const lo = Math.min(TARGET, Math.max(0, Math.floor((dataMin-pad)/5)*5));
+  const hi = Math.max(TARGET, Math.min(100, Math.ceil((dataMax+pad)/5)*5));
+  const range = Math.max(5, hi-lo);
+  const L = 48, R = 58, T = 18, B = 42, iw = width-L-R, ih = height-T-B;
+  const x = i => L+(ser.length===1?iw/2:i*iw/(ser.length-1)), y = v => T+(hi-v)/range*ih;
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.strokeStyle = '#e8ecf2';
+  ctx.lineWidth = 1;
+  for (let i=0;i<=4;i++) {
+    const v=lo+(hi-lo)*i/4, yy=y(v);
+    ctx.beginPath(); ctx.moveTo(L,yy); ctx.lineTo(width-R,yy); ctx.stroke();
+    ctx.fillStyle='#7a8698'; ctx.fillText(f1(v),L-8,yy);
+  }
+  ctx.strokeStyle='#1f8a5b'; ctx.setLineDash([5,4]); ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(L,y(TARGET)); ctx.lineTo(width-R,y(TARGET)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.textAlign='right'; ctx.fillStyle='#1f8a5b'; ctx.font='600 11px sans-serif'; ctx.fillText(`เป้า ${TARGET}%`,width-R,y(TARGET)-7);
+  ctx.textAlign='center'; ctx.textBaseline='top'; ctx.fillStyle='#7a8698'; ctx.font='11px sans-serif';
+  const step=Math.ceil(ser.length/16);
+  ser.forEach((s,i)=>{ if(i%step===0) ctx.fillText(dShort(s.d),x(i),height-24); });
+  series.forEach((item,index)=>{
+    const color = PERIOD_TREND.mode==='line' ? periodLineColor(index) : periodTrendColor(item.bu);
+    ctx.strokeStyle=color; ctx.lineWidth=2.5; ctx.lineJoin='round'; ctx.lineCap='round';
+    ctx.beginPath(); let open=false;
+    item.ser.forEach((s,i)=>{ if(s.v==null) return; const xx=x(i), yy=y(s.v); if(open) ctx.lineTo(xx,yy); else ctx.moveTo(xx,yy); open=true; });
+    ctx.stroke();
+    item.ser.forEach((s,i)=>{
+      if(s.v==null) return;
+      const xx=x(i), yy=y(s.v);
+      ctx.beginPath(); ctx.arc(xx,yy,4.5,0,Math.PI*2); ctx.fillStyle=color; ctx.fill();
+      if(series.length===1 && ser.length<=8){ ctx.textAlign='center'; ctx.textBaseline='bottom'; ctx.fillStyle='#16202e'; ctx.font='600 11.5px sans-serif'; ctx.fillText(f1(s.v),xx,yy-8); }
+    });
+  });
+}
+function dailyWeeklyLineSVG(series, days, chartWidth = 760, chartHeight = 220){
+  const W0 = 760, H0 = chartWidth && chartHeight ? Math.max(180, Math.round(W0*chartHeight/chartWidth)) : 220;
+  const L = 62, R = 22, T = 18, B = 44;
+  const iw = W0-L-R, ih = H0-T-B;
+  const pointX = i => L+(days.length===1?iw/2:i*iw/(days.length-1));
+  const values = series.flatMap(x=>x.values.map(v=>v.value)).filter(v=>v!=null);
+  const dataMin = values.length ? Math.min(...values) : 0;
+  const dataMax = values.length ? Math.max(...values) : 100;
+  const pad = values.length ? Math.max(2, (dataMax-dataMin)*0.12) : 10;
+  const lo = Math.min(TARGET, Math.max(0, Math.floor((dataMin-pad)/5)*5));
+  const hi = Math.max(TARGET, Math.min(100, Math.ceil((dataMax+pad)/5)*5));
+  const range = Math.max(5, hi-lo);
+  const y = v => T+(hi-v)/range*ih;
+  let grid = '';
+  const tickCount = 4;
+  for (let i=0;i<=tickCount;i++){
+    const v = lo+(range*i/tickCount), yy = y(v);
+    grid += `<line class="daily-weekly-grid" x1="${L}" x2="${W0-R}" y1="${yy}" y2="${yy}"/><text class="daily-weekly-axis" x="${L-8}" y="${yy+4}" text-anchor="end">${f1(v)}%</text>`;
+  }
+  const targetY = y(TARGET);
+  grid += `<line class="daily-weekly-target" x1="${L}" x2="${W0-R}" y1="${targetY}" y2="${targetY}"/><text class="daily-weekly-target-label" x="${W0-R}" y="${targetY-5}" text-anchor="end">เป้า ${TARGET}%</text>`;
+  days.forEach((d,i)=>grid += `<text class="daily-weekly-axis" x="${pointX(i)}" y="${H0-12}" text-anchor="middle">${esc(dShort(d))}</text>`);
+  const palette = ['#1A4593','#127A86','#9A6A00','#5A3EA0','#B5531C','#2E7D4E','#D14A4A','#4D86C6','#8B5CF6','#0F766E'];
+  const lines = series.map((seriesItem,index)=>{
+    const color = palette[index%palette.length];
+    let path = '', open = false;
+    seriesItem.values.forEach(item=>{
+      if (item.value == null) return;
+      const i = days.indexOf(item.date);
+      path += `${open?'L':'M'}${pointX(i)} ${y(item.value)} `;
+      open=true;
+    });
+    const points = seriesItem.values.map(item=>{
+      if (item.value == null) return '';
+      const i = days.indexOf(item.date);
+      return `<circle class="daily-weekly-point" cx="${pointX(i)}" cy="${y(item.value)}" r="5" style="stroke:${color}"><title>${esc(seriesItem.l)} · ${dTH(item.date)}: ${f1(item.value)}%</title></circle>`;
+    }).join('');
+    return `<g aria-label="${esc(seriesItem.l)}"><path class="daily-weekly-line" d="${path}" style="stroke:${color}"/>${points}</g>`;
+  }).join('');
+  return `<svg class="daily-weekly-svg" viewBox="0 0 ${W0} ${H0}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="กราฟผลไลน์รายสัปดาห์ แกน X วันที่ 7 วัน แกน Y คะแนนเปอร์เซ็นต์">${grid}${lines}</svg>`;
 }
 function paretoSVG(top){
   const W0 = 1000, H0 = 300, L = 58, R = 58, T = 22, B = 78;
@@ -4226,6 +4853,7 @@ function route(force){
   if (p === 'line-model') refreshLineModelsFromFile();
   if (p === 'auditors') renderAuditorPage();
   if (p === 'assessment') renderAssessmentPage();
+  if (READY) applyLang();
 }
 // Apps Script adds <base target="_top">, so plain #links would change the outer page: route in-page instead
 function syncRoute(p){ if (p === 'assess' && syncKeyNow()) syncStart(); else if (p !== 'assess') syncStop(); }

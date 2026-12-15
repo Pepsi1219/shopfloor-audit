@@ -3713,19 +3713,54 @@ function photoUrl(v){
   return v ? String(v) : '';
 }
 const arrow = (d, unit='') => d == null ? '' : `<span class="${d>=0?'up':'down'}">${d>=0?'▲':'▼'}${f1(Math.abs(d))}${unit}</span>`;
+const lineArrow = d => d == null ? '' : `<span class="${d>=0?'up':'down'}">${d>=0?'▲':'▼'}${Math.abs(d)} line</span>`;
 
 const SB_RANK_PAGE_SIZE = 7;
 let sbRankPage = 0;
+const activeBUList = buses => buses.filter(b => LINE_MODELS.some(model => model.bu === b && model.active));
+const auditScoreByBUs = (list,buses) => avg(buses.map(b =>
+  avg(list.filter(a=>buOf(a.line)===b).map(a=>a.pct)) ?? 0
+));
+const efficiencyForLine = (line,rawP,kp,p) => {
+  const auditEff = avg(rawP.filter(a=>a.line===line).map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v)));
+  if (auditEff != null) return auditEff;
+  const k = kp.filter(r=>r.line===line && inQ(r,p)).map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number);
+  return avg(k);
+};
+const efficiencyByBUs = (lines,buses,rawP,kp,p) => {
+  const values = lines.map(line => ({bu:buOf(line),eff:efficiencyForLine(line,rawP,kp,p),h1:h1Of(line,rawP)}));
+  const byBU = buses.map(b => {
+    const rows = values.filter(x=>x.bu===b);
+    return {
+      eff:avg(rows.map(x=>x.eff).filter(v=>v!=null)),
+      h1:avg(rows.map(x=>x.h1).filter(v=>v>0))
+    };
+  });
+  return {
+    eff:avg(byBU.map(x=>x.eff ?? 0)),
+    h1:avg(byBU.map(x=>x.h1 ?? 0))
+  };
+};
 function renderSBRank(st){
   const pageCount = Math.ceil(st.length/SB_RANK_PAGE_SIZE);
   sbRankPage = Math.min(sbRankPage, Math.max(0, pageCount-1));
   const start = sbRankPage*SB_RANK_PAGE_SIZE;
   const rows = st.slice(start, start+SB_RANK_PAGE_SIZE).map((x,i)=>{
-    const lv = level(x.a);
-    const msRatio = x.ms ? `${f2(x.ms.ms)} / ${Math.round(x.ms.hc)}` : '–';
+    const msActual = x.ms ? f2(x.ms.ms).replace(/\.?0+$/,'') : '';
+    const msRatio = x.ms ? `${msActual} / ${Math.round(x.ms.hc)}` : '–';
     const msPct = x.ms ? `<b class="${x.ms.pct>=MS_TARGET?'ok-t':'ng-t'}">${f2(x.ms.pct)} %</b>` : '<b>–</b>';
-    const ef = `<b>${x.eff!=null?f1(x.eff)+'%':'–'}</b><small>${x.h1?`H1 ${f1(x.h1)}% `+(x.eff!=null?arrow(x.eff-x.h1):'–'):'ไม่มี H1'}</small>`;
-    return `<tr><td class="rk">${start+i+1}</td><td><div class="who">${avatar(x.l)}<div><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader||'–')}</small></div></div></td><td class="sc-big">${x.a!=null?f1(x.a):'–'}${x.a!=null&&x.b!=null?`<small>${arrow(x.a-x.b)}</small>`:''}</td><td>${lv?`<span class="lvl lvl-${lv}">${lv}</span>`:'<span class="lvl lvl-none">ยังไม่ประเมิน</span>'}</td><td class="n ms-ratio">${msRatio}</td><td class="n ms-percent">${msPct}</td><td class="rt eff-h1">${ef}</td></tr>`;
+    const eff = x.eff!=null ? f1(x.eff)+'%' : '–';
+    const neutralIndicator = '<span class="latest-neutral" aria-label="ไม่มีความต่าง"></span>';
+    const diff = x.eff!=null&&x.h1!=null ? arrow(x.eff-x.h1) : neutralIndicator;
+    const h1Tip = x.h1!=null ? `H1 ${f1(x.h1)}%` : 'ไม่มี H1';
+    const ef = `<span class="eff-h1-value" title="${esc(h1Tip)}" aria-label="${esc(`${eff}, ${h1Tip}`)}"><b>${eff}</b>${diff}</span>`;
+    const latest = x.latest!=null ? f1(x.latest)+'%' : '–';
+    const latestDelta = x.latest!=null&&x.a!=null ? x.latest-x.a : null;
+    const latestDiff = latestDelta==null ? neutralIndicator : Math.round(latestDelta*100)/100===0
+      ? neutralIndicator
+      : arrow(latestDelta);
+    const latestTip = x.latestDate ? `ผลออดิทล่าสุด · ${esc(dmy(x.latestDate))}` : 'ยังไม่มีผลออดิท';
+    return `<tr><td class="rk">${start+i+1}</td><td><div class="who">${avatar(x.l)}<div><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader||'–')}</small></div></div></td><td class="sc-big">${x.a!=null?f1(x.a):'–'}</td><td class="latest-score" title="${latestTip}">${latest}${latestDiff}</td><td class="n ms-ratio">${msRatio}</td><td class="n ms-percent">${msPct}</td><td class="rt eff-h1">${ef}</td></tr>`;
   }).join('');
   const range = st.length ? `แสดง ${start+1}–${Math.min(start+SB_RANK_PAGE_SIZE,st.length)} จาก ${st.length} ไลน์` : 'ไม่มีไลน์';
   const pager = pageCount > 1 ? `<div class="sb-rank-pages">
@@ -3733,7 +3768,7 @@ function renderSBRank(st){
     <span class="sb-rank-page-no">หน้า ${sbRankPage+1} / ${pageCount}</span>
     <button type="button" class="btn sm" data-sb-rank-page="1" ${sbRankPage===pageCount-1?'disabled':''}>ถัดไป</button>
   </div>` : '';
-  $('#sb-rank').innerHTML = `<table><thead><tr><th class="n">#</th><th>อันดับไลน์ / หัวหน้าไลน์</th><th class="n">คะแนนเฉลี่ย</th><th>Result</th><th class="n">Multi-skill</th><th class="n">%</th><th class="rt eff-h1">Eff vs H1</th></tr></thead><tbody>${rows}</tbody></table>
+  $('#sb-rank').innerHTML = `<table><thead><tr><th class="n">#</th><th>อันดับไลน์ / หัวหน้าไลน์</th><th class="n">คะแนนเฉลี่ย</th><th class="n">ล่าสุด</th><th class="n">Multi-skill</th><th class="n">%</th><th class="rt eff-h1">Eff vs H1</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="sb-rank-footer"><span>${range}</span>${pager}</div>`;
   $('#sb-rank').querySelectorAll('[data-sb-rank-page]').forEach(button=>{
     button.addEventListener('click',()=>{
@@ -3974,7 +4009,7 @@ async function renderPeriod(){
   const effOf = (kr, ar) => { const k = kr.map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number); return k.length ? avg(k) : avg(ar.map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v))); };
   /* H1 / Multi-skill: ค่าที่กรอกในหัวตารางประเมิน (ล่าสุดของไลน์) → ถ้าไม่มีใช้ชีต Lines / LineKPI */
   const rawP = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line) && inQ(a,p)));
-  const H1 = avg(lines.map(l=>h1Of(l, rawP)).filter(v=>v>0)), TG = avg(lines.map(l=>LINFO[l]?.target).filter(v=>v>0));
+  const TG = avg(lines.map(l=>LINFO[l]?.target).filter(v=>v>0));
 
   // ---- header
   $('#sb-pill').textContent = W.mode==='week' ? 'Weekly Summary' : 'Monthly Summary';
@@ -3982,27 +4017,40 @@ async function renderPeriod(){
   $('#sb-sub').textContent = `${CUR_BU?'BU '+CUR_BU+' · ':''}ไลน์ ${lines.length} ไลน์ · ผลประเมิน ${cur.length} ครั้ง · Self Assessment`;
 
   // ---- ranking
+  const latestCur = latestBy(cur, x=>x.line);
   const st = lines.map(l => {
     const a = avg(cur.filter(x=>x.line===l).map(x=>x.pct)), b = avg(old.filter(x=>x.line===l).map(x=>x.pct));
     const kr = kCur.filter(r=>r.line===l), eff = effOf(kr, cur.filter(x=>x.line===l));
-    return {l, a, b, n:cur.filter(x=>x.line===l).length, ms: msA(rawP.filter(x=>x.line===l)) || msOf(kr), eff, h1: h1Of(l, rawP)};
+    const latest = latestCur.get(l);
+    return {l, a, b, n:cur.filter(x=>x.line===l).length, latest: latest?.pct ?? null, latestDate: latest?.date || '', ms: msA(rawP.filter(x=>x.line===l)) || msOf(kr), eff, h1: h1Of(l, rawP)};
   }).sort((x,y)=> SHOW_ALL_AUDIT_LINES
     ? lineNumber(x.l) - lineNumber(y.l) || x.l.localeCompare(y.l, undefined, {numeric:true})
     : (y.a ?? -1) - (x.a ?? -1) || x.l.localeCompare(y.l));
   renderSBRank(st);
 
   // ---- KPI tiles
-  const A = avg(cur.map(a=>a.pct)), B = avg(old.map(a=>a.pct));
-  const work = []; for (let d=p.from; d<=p.to && d<=today; d=addD(d,1)) if (pd(d).getDay()!==0) work.push(d);
-  const expected = lines.length*work.length;
-  const sent = Math.min(cur.length, expected), rate = expected ? sent/expected*100 : 0;
-  const E = effOf(kCur, cur);
-  const MS = msA(rawP) || msOf(kCur);
+  const auditBUs = SHOW_ALL_AUDIT_LINES
+    ? buList().filter(b => T.some(a=>buOf(a.line)===b))
+    : activeBUList(buList().filter(b=>CUR_BU?b===CUR_BU:!isVer(b)));
+  const A = auditScoreByBUs(cur,auditBUs), B = prev ? auditScoreByBUs(old,auditBUs) : null;
+  const activeLines = activeLineModels(CUR_BU).filter(model => CUR_BU || !isVer(model.bu));
+  const submittedLines = new Set(cur.map(a=>a.line).filter(line =>
+    activeLines.some(model => sameLine(line, lineModelName(model)))
+  ));
+  const expected = activeLines.length, sent = submittedLines.size, rate = expected ? sent/expected*100 : 0;
+  const previousSubmittedLines = prev ? new Set(old.map(a=>a.line).filter(line =>
+    activeLines.some(model => sameLine(line, lineModelName(model)))
+  )) : null;
+  const previousSent = previousSubmittedLines?.size ?? null;
+  const efficiency = efficiencyByBUs(lines,auditBUs,rawP,kp,p);
+  const E = efficiency.eff, H1 = efficiency.h1;
+  const scopedKCur = kCur.filter(r=>inBU(r.line));
+  const MS = msA(rawP) || msOf(scopedKCur) || {pct:0,ms:0,hc:0};
   $('#sb-kpis').innerHTML = `
-    <div class="sb-kpi"><div class="v" style="color:${A!=null?col(A):'inherit'}">${A!=null?f1(A):'–'}</div><div class="l">คะแนน NiSE เฉลี่ย</div><div class="s">${A!=null&&B!=null?arrow(A-B)+' เทียบช่วงก่อน':A!=null?esc(level(A)):'ยังไม่มีผล'}</div></div>
-    <div class="sb-kpi"><div class="v">${f1(rate)}%</div><div class="l">ส่งผลครบ (${sent}/${expected})</div><div class="s">ไลน์ × วันทำงาน</div></div>
-    <div class="sb-kpi"><div class="v">${E!=null?f1(E)+'%':'–'}</div><div class="l">Eff vs H1</div><div class="s">H1 ${H1!=null?f1(H1)+'%':'–'}</div></div>
-    <div class="sb-kpi"><div class="v">${MS?f2(MS.pct)+'%':'–'}</div><div class="l">Multi-skill</div><div class="s">${MS?`${f2(MS.ms)}/${Math.round(MS.hc)} คน`:''}</div></div>`;
+    <div class="sb-kpi"><div class="v" style="color:${A!=null?col(A):'inherit'}">${A!=null?f1(A):'–'} ${A!=null&&B!=null?arrow(A-B):''}</div><div class="l">Avg. Audit Score</div><div class="s">${A!=null&&B==null?esc(level(A)):''}</div></div>
+    <div class="sb-kpi"><div class="v">${f1(rate)}% ${previousSent!=null?lineArrow(sent-previousSent):''}</div><div class="l">submitted <span>${sent}/${expected}</span></div><div class="s"></div></div>
+    <div class="sb-kpi"><div class="v">${E!=null?f1(E)+'%':'–'} ${E!=null&&H1!=null?exArrow(E-H1):''}</div><div class="l">Eff vs H1</div><div class="s"></div></div>
+    <div class="sb-kpi"><div class="v">${f2(MS.pct)+'%'}</div><div class="l">Multi-skill <span>${scN(MS.ms)}/${Math.round(MS.hc)}</span></div><div class="s"></div></div>`;
 
   // ---- categories
   $('#sb-cat').innerHTML = CATS.map(c => { const v = avg(cur.map(a=>a.hit[c.key])); return `<div class="catrow"><span style="color:${CAT_COL[c.key]};font-weight:500">${esc(c.name)} <small style="color:var(--muted);font-weight:400">/${c.max}</small></span><span class="b"><i style="width:${v??0}%;background:${v!=null?col(v):'transparent'}"></i></span><span class="pv">${v!=null?f1(v)+'%':'–'}</span></div>`; }).join('');
@@ -4174,7 +4222,6 @@ async function renderExec(){
   const okA = a => OK_TYPE(a.type) && isReportLine(a.line) && buOf(a.line) && (CUR_BU ? buOf(a.line) === CUR_BU : !isVer(buOf(a.line)));
   const T = lineDays(all.filter(okA)), cur = T.filter(a=>inQ(a,p)), old = prev ? T.filter(a=>inQ(a,prev)) : [];
   const rawP = perAuditor(all.filter(a => okA(a) && inQ(a,p)));
-  const activeBUList = bus => bus.filter(b => LINE_MODELS.some(model => model.bu === b && model.active));
   const trendAuditedLines = new Set(T.map(a=>a.line));
   const trendAuditedBUs = new Set([...trendAuditedLines].map(buOf));
   const currentAuditedLines = new Set(cur.map(a=>a.line));
@@ -4184,12 +4231,7 @@ async function renderExec(){
   const lines = SHOW_ALL_AUDIT_LINES
     ? [...currentAuditedLines]
     : LINES.filter(l => isKPILine(l) && buOf(l) && (CUR_BU ? buOf(l) === CUR_BU : !isVer(buOf(l))));
-  const effL = l => {
-    const auditEff = avg(rawP.filter(a=>a.line===l).map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v)));
-    if (auditEff != null) return auditEff;
-    const k = kp.filter(r=>r.line===l && inQ(r,p)).map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number);
-    return avg(k);
-  };
+  const effL = l => efficiencyForLine(l,rawP,kp,p);
   const latestCur = latestBy(cur, x=>x.line);
   const LS = lines.map(l => { const a = avg(cur.filter(x=>x.line===l).map(x=>x.pct)), b = avg(old.filter(x=>x.line===l).map(x=>x.pct));
     return { l, bu: buOf(l), a, b, latest: latestCur.get(l)?.pct ?? null, latestDate: latestCur.get(l)?.date || '', n: cur.filter(x=>x.line===l).length, eff: effL(l), h1: h1Of(l, rawP), ms: msA(rawP.filter(x=>x.line===l)) || msOf(kp.filter(r=>r.line===l && inQ(r,p))) }; });
@@ -4205,8 +4247,9 @@ async function renderExec(){
     return {bu:b,count:rows.length,lines:new Set(rows.map(x=>x.line)).size};
   }).sort((a,b)=>buRank(a.bu)-buRank(b.bu));
   EX.efficiencyRows = BS.map(x=>({bu:x.b,eff:x.eff,h1:x.h1,diff:x.eff!=null&&x.h1!=null?x.eff-x.h1:null})).sort((a,b)=>buRank(a.bu)-buRank(b.bu));
-  const A = avg(BS.map(x=>x.a ?? 0)), AO = avg(BS.map(x=>x.o ?? 0)), had = LS.filter(x=>x.a!=null), MS = msA(rawP);
-  const E = avg(BS.map(x=>x.eff ?? 0)), H1 = avg(BS.map(x=>x.h1 ?? 0));
+  const A = auditScoreByBUs(cur,bus), AO = auditScoreByBUs(old,bus), had = LS.filter(x=>x.a!=null), MS = msA(rawP);
+  const efficiencySummary = efficiencyByBUs(lines,bus,rawP,kp,p);
+  const E = efficiencySummary.eff, H1 = efficiencySummary.h1;
   EX.efficiencySummary = {eff:E,h1:H1,diff:E!=null&&H1!=null?E-H1:null};
   const top = (k) => `<div class="s-top"><div class="s-brand">${(document.querySelector('.logo .nyg')||{}).src?`<img src="${document.querySelector('.logo .nyg').src}" alt="">`:''}<div><small>${esc(XT(k))}</small><b>NiSE Assessment · ${CUR_BU || (LANG === 'en' ? 'All BU' : 'ทุก BU')}</b></div></div><div class="s-meta"><b>${esc(p.head)}</b><span>${had.length}/${lines.length} ${esc(XT('lines'))} · ${rawP.length} ${esc(XT('asm'))}</span></div></div>`;
   const wrap = (h, n) => `<div class="sl-wrap" data-name="${n}"><div class="slide">${h}</div></div>`;

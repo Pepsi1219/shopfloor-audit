@@ -2074,7 +2074,7 @@ function setLang(l){
   ITEMS.forEach((_,i) => setScore(i, S.scores[i]));
   Object.entries(S.notes).forEach(([k,v]) => { const inp = document.querySelector(`[data-note="${k}"]`); if (inp) inp.value = v; });
   S.photos = {}; Object.entries(photos).forEach(([no,d]) => setPhoto(+no, d));
-  applyLang(); renderWeekPicker('home', HOME_WEEK); syncPeriodBUFilter(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP(); if (PAGE === 'period') renderSR(); if (PAGE === 'exec') renderExec(); translateThaiDOM();
+  applyLang(); renderWeekPicker('home', HOME_WEEK); syncPeriodBUFilter(); updateTotals(); renderHome(); if (!$('#h-who').hidden) showWho($('#h-who').dataset.line); if (!$('#h-lines').hidden) $('#bu-cur').textContent = buName(CUR_BU); if (PAGE === 'improve' && IMP.A) drawIMP(); if (PAGE === 'period') renderPeriod(); if (PAGE === 'exec') renderExec(); translateThaiDOM();
 }
 const BU_COL = { NYG1:'#1A4593', NYG2:'#127A86', NYG3:'#9A6A00', NYG4:'#5A3EA0', TRM:'#B5531C', EA:'#2E7D4E', CENTER:'#5B6B82' };
 const HOME_WEEK = { mode:'week', selectedDate:'', draftDate:'' };
@@ -4000,8 +4000,8 @@ async function renderPeriod(){
   let all, kp;
   try { [all, kp] = await Promise.all([audits(tq[0].from, p.to), kpis(tq[0].from, p.to)]); } catch(e) { $('#sb-rank').innerHTML = `<div class="empty">โหลดข้อมูลไม่ได้: ${esc(e)}</div>`; return; }
   const uniq = lineDays(all);
-  const T = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line));
-  const cur = T.filter(a=>inQ(a,p)), old = prev ? T.filter(a=>inQ(a,prev)) : [];
+  const scopedAudits = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line));
+  const cur = scopedAudits.filter(a=>inQ(a,p)), old = prev ? scopedAudits.filter(a=>inQ(a,prev)) : [];
   const kCur = kp.filter(r=>inQ(r,p) && isReportLine(r.line)), kOld = prev ? kp.filter(r=>inQ(r,prev) && isReportLine(r.line)) : [];
   const lines = SHOW_ALL_AUDIT_LINES
     ? [...new Set(cur.map(a=>a.line).filter(l=>inBU(l)&&isReportLine(l)))]
@@ -4030,7 +4030,7 @@ async function renderPeriod(){
 
   // ---- KPI tiles
   const auditBUs = SHOW_ALL_AUDIT_LINES
-    ? buList().filter(b => T.some(a=>buOf(a.line)===b))
+    ? buList().filter(b => scopedAudits.some(a=>buOf(a.line)===b))
     : activeBUList(buList().filter(b=>CUR_BU?b===CUR_BU:!isVer(b)));
   const A = auditScoreByBUs(cur,auditBUs), B = prev ? auditScoreByBUs(old,auditBUs) : null;
   const activeLines = activeLineModels(CUR_BU).filter(model => CUR_BU || !isVer(model.bu));
@@ -4053,23 +4053,116 @@ async function renderPeriod(){
     <div class="sb-kpi"><div class="v">${f2(MS.pct)+'%'}</div><div class="l">Multi-skill <span>${scN(MS.ms)}/${Math.round(MS.hc)}</span></div><div class="s"></div></div>`;
 
   // ---- categories
-  $('#sb-cat').innerHTML = CATS.map(c => { const v = avg(cur.map(a=>a.hit[c.key])); return `<div class="catrow"><span style="color:${CAT_COL[c.key]};font-weight:500">${esc(c.name)} <small style="color:var(--muted);font-weight:400">/${c.max}</small></span><span class="b"><i style="width:${v??0}%;background:${v!=null?col(v):'transparent'}"></i></span><span class="pv">${v!=null?f1(v)+'%':'–'}</span></div>`; }).join('');
+  const summaryBUs = CUR_BU ? [CUR_BU] : BU_ORDER.slice(0,6);
+  const summaryAverage = selector => CUR_BU
+    ? avg(cur.map(selector).filter(value=>value!=null))
+    : avg(summaryBUs.map(b=>avg(cur.filter(a=>buOf(a.line)===b).map(selector).filter(value=>value!=null)) ?? 0));
+  const categoryRows = CATS.map(c => {
+    const v = summaryAverage(a=>a.hit[c.key]);
+    return {label:tCat(c)[0],color:CAT_COL[c.key],value:v};
+  });
+  const summaryMetrics = [
+    ['summaryEfficiency','effHit','#1F4E78',W_EFF],
+    ['summaryQuality','qHit','#B5531C',W_Q],
+    ['summaryPTP','ptpHit','#5A3EA0',W_PTP]
+  ];
+  const metricRows = summaryMetrics.map(([label,key,color,weight]) => {
+    const v = summaryAverage(a=>a[key]);
+    return {label:T(label),color,value:v};
+  });
+  const processPct = summaryAverage(a=>a.procPct);
+  const processContribution = processPct==null ? null : processPct*W_PROC/100;
+  const metricContribution = CUR_BU && !cur.length ? null
+    : summaryMetrics.reduce((total,[,key,,weight])=>total+(summaryAverage(a=>a[key] ?? 0) ?? 0)*weight/100,0);
+  const renderSummaryRows = rows => rows.map(({label,color,value}) =>
+    `<div class="sb-cat-row"><span class="sb-cat-label" title="${esc(label)}">${esc(label)}</span><span class="sb-cat-bar"><i style="width:${value??0}%;background:${value!=null?col(value):'transparent'}"></i></span><b class="sb-cat-value">${value!=null?f1(value)+'%':'–'}</b></div>`
+  ).join('');
+  const renderSummaryGroup = (rows, contribution, kind, extraClass='') => {
+    const label = T(kind==='process'?'summaryProcessHelpTitle':'summaryMetricHelpTitle');
+    return `<div class="sb-cat-group ${extraClass}"><div class="sb-cat-rows">${renderSummaryRows(rows)}</div><button type="button" class="sb-cat-summary" data-sb-cat-help="${kind}" title="${esc(label)}" aria-label="${esc(label)}"><svg viewBox="0 0 16 100" preserveAspectRatio="none" aria-hidden="true"><path d="M2 0 C13 0 5 35 14 50 C5 65 13 100 2 100"/></svg><b>${contribution!=null?f1(contribution)+'%':'–'}</b></button></div>`;
+  };
+  $('#sb-cat').innerHTML = renderSummaryGroup(categoryRows,processContribution,'process') + renderSummaryGroup(metricRows,metricContribution,'metrics','sb-cat-extra');
+  if (!$('#sb-cat').dataset.summaryHelpBound) {
+    $('#sb-cat').dataset.summaryHelpBound = 'true';
+    $('#sb-cat').addEventListener('click',e=>{
+      const button = e.target.closest('[data-sb-cat-help]');
+      if (button) openSummaryCalcModal(button.dataset.sbCatHelp,button);
+    });
+  }
 
   // ---- grades by line
   const gradeCounts = {'ผ่าน':0,'ไม่ผ่าน':0,'ยังไม่ประเมิน':0};
-  st.forEach(({a,n}) => {
+  const gradeLines = SHOW_ALL_AUDIT_LINES ? [...new Set([...BL(), ...lines])] : lines;
+  const summaryByLine = new Map(st.map(row=>[row.l,row]));
+  gradeLines.forEach(line => {
+    const {a,n} = summaryByLine.get(line) || {};
     if (!n) gradeCounts['ยังไม่ประเมิน']++;
     else if (a != null && a >= PASS_MIN) gradeCounts['ผ่าน']++;
     else gradeCounts['ไม่ผ่าน']++;
   });
-  const gradeTotal = lines.length;
+  const gradeTotal = gradeLines.length;
   const gradeLevels = [...LEVELS,['ยังไม่ประเมิน',null,'#9aa3ae']];
   $('#sb-grade-total').textContent = gradeTotal;
   $('#sb-grade').innerHTML = `<div class="gbar" role="img" aria-label="ผลประเมินจากทั้งหมด ${gradeTotal} ไลน์: ผ่าน ${gradeCounts['ผ่าน']}, ไม่ผ่าน ${gradeCounts['ไม่ผ่าน']}, ยังไม่ประเมิน ${gradeCounts['ยังไม่ประเมิน']}">${gradeTotal?gradeLevels.map(l=>{const pct=gradeCounts[l[0]]/gradeTotal*100;return gradeCounts[l[0]]?`<i style="width:${pct}%;background:${l[2]}" title="${l[0]}: ${gradeCounts[l[0]]} ไลน์ (${pct.toFixed(1)}%)"><span>${Math.round(pct)}%</span></i>`:''}).join(''):''}</div><div class="glg">${gradeLevels.map(l=>`<span><i style="background:${l[2]}"></i>${l[0]} <b>${gradeCounts[l[0]]}</b></span>`).join('')}</div>`;
 
-  W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line) && inQ(a,prev))) : [], A, E, H1, MS };
+  W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line) && inQ(a,prev))) : [], A, E, H1, MS, summaryBUs, summaryIsAllBU:!CUR_BU };
   renderSR();
   renderDetail(p, prev, uniq, type);
+}
+
+function openSummaryCalcModal(kind,returnFocus){
+  const state = W.sr;
+  if (!state) return;
+  const allBU = state.summaryIsAllBU;
+  const formatPct = value => value==null ? '–' : f1(value)+'%';
+  const values = state.summaryBUs.map(bu=>{
+    const records = state.cur.filter(a=>buOf(a.line)===bu);
+    const mean = selector => {
+      const selected = records.map(selector).filter(value=>value!=null&&!isNaN(value));
+      return selected.length ? avg(selected) : allBU ? 0 : null;
+    };
+    const process = mean(a=>a.procPct);
+    const efficiency = mean(a=>a.effHit ?? 0);
+    const quality = mean(a=>a.qHit ?? 0);
+    const ptp = mean(a=>a.ptpHit ?? 0);
+    return {
+      bu,
+      process,
+      processContribution:process==null?null:process*W_PROC/100,
+      efficiency,
+      quality,
+      ptp,
+      metricContribution:efficiency==null||quality==null||ptp==null
+        ? null
+        : efficiency*W_EFF/100+quality*W_Q/100+ptp*W_PTP/100
+    };
+  });
+  const overall = selector => allBU
+    ? avg(values.map(row=>selector(row) ?? 0))
+    : values.length ? selector(values[0]) : null;
+  const source = T('summaryHelpSource',{
+    n:state.summaryBUs.length,
+    missing:allBU?'0':'–'
+  });
+  const intro = `<div class="ex-pass-help"><p>${esc(source)}</p><div class="ex-pass-formula">${esc(T(kind==='process'?'summaryProcessHelpFormula':'summaryMetricHelpFormula'))}</div></div>`;
+  let title, result, table;
+  if (kind==='process'){
+    const processPct = overall(row=>row.process);
+    const contribution = overall(row=>row.processContribution);
+    title = T('summaryProcessHelpTitle');
+    result = `<div class="ex-pass-formula">${formatPct(processPct)} × 50% = ${formatPct(contribution)}</div>`;
+    table = `<div class="ex-pass-list"><table class="ex-pass-table"><thead><tr><th>${esc(T('summaryBU'))}</th><th class="n">${esc(T('summaryProcessPct'))}</th><th class="n">${esc(T('summaryContribution'))}</th></tr></thead><tbody>${values.map(row=>`<tr><td>${esc(row.bu)}</td><td class="n">${formatPct(row.process)}</td><td class="n"><b>${formatPct(row.processContribution)}</b></td></tr>`).join('')}</tbody></table></div>`;
+  } else {
+    const efficiency = overall(row=>row.efficiency);
+    const quality = overall(row=>row.quality);
+    const ptp = overall(row=>row.ptp);
+    const contribution = overall(row=>row.metricContribution);
+    title = T('summaryMetricHelpTitle');
+    result = `<div class="ex-pass-formula">${formatPct(efficiency)} × 15% + ${formatPct(quality)} × 15% + ${formatPct(ptp)} × 20% = ${formatPct(contribution)}</div>`;
+    table = `<div class="ex-pass-list"><table class="ex-pass-table"><thead><tr><th>${esc(T('summaryBU'))}</th><th class="n">${esc(T('summaryEffHit'))}</th><th class="n">${esc(T('summaryQualityHit'))}</th><th class="n">${esc(T('summaryPTPHit'))}</th><th class="n">${esc(T('summaryContribution'))}</th></tr></thead><tbody>${values.map(row=>`<tr><td>${esc(row.bu)}</td><td class="n">${formatPct(row.efficiency)}</td><td class="n">${formatPct(row.quality)}</td><td class="n">${formatPct(row.ptp)}</td><td class="n"><b>${formatPct(row.metricContribution)}</b></td></tr>`).join('')}</tbody></table></div>`;
+  }
+  const period = state.p.head || `${state.p.from} – ${state.p.to}`;
+  openExecModal(title,period,`${intro}${result}${table}`,returnFocus);
 }
 
 /* =================== Summary Result (สไลด์นำเสนอ 16:9 · 4 ภาษา) =================== */
@@ -4228,9 +4321,8 @@ async function renderExec(){
   const bus = SHOW_ALL_AUDIT_LINES
     ? buList().filter(b => trendAuditedBUs.has(b))
     : activeBUList(buList().filter(b => CUR_BU ? b === CUR_BU : !isVer(b)));
-  const lines = SHOW_ALL_AUDIT_LINES
-    ? [...currentAuditedLines]
-    : LINES.filter(l => isKPILine(l) && buOf(l) && (CUR_BU ? buOf(l) === CUR_BU : !isVer(buOf(l))));
+  const kpiLines = LINES.filter(l => isKPILine(l) && buOf(l) && (CUR_BU ? buOf(l) === CUR_BU : !isVer(buOf(l))));
+  const lines = SHOW_ALL_AUDIT_LINES ? [...currentAuditedLines] : kpiLines;
   const effL = l => efficiencyForLine(l,rawP,kp,p);
   const latestCur = latestBy(cur, x=>x.line);
   const LS = lines.map(l => { const a = avg(cur.filter(x=>x.line===l).map(x=>x.pct)), b = avg(old.filter(x=>x.line===l).map(x=>x.pct));
@@ -4258,10 +4350,10 @@ async function renderExec(){
   
   const s1 = wrap(`${top('t1')}
     <div class="ex-kp">
-      <div class="ex-kpi ex-kpi-nise" data-ex-audit-card tabindex="0" role="button" aria-label="${esc(XT('nise'))}"><button type="button" class="ex-kpi-help" data-ex-audit-help aria-label="${LANG==='en'?'How Audit Score is calculated':'วิธีคำนวณ Audit Score'}" title="${LANG==='en'?'How it is calculated':'วิธีคำนวณ'}">?</button><span>${esc(XT('nise'))}</span><b style="color:${A!=null?col(A):'inherit'}">${pc(A)}</b><small>${prev ? esc(XT('vs',{p:prev.short})) + ' ' + (A!=null&&AO!=null ? exArrow(A-AO) : '–') : ''}</small></div>
-      <div class="ex-kpi ex-kpi-pass" data-ex-pass-card tabindex="0" role="button" aria-label="${esc(XT('pass'))}"><button type="button" class="ex-kpi-help" data-ex-pass-help aria-label="${LANG==='en'?'How Lines passing is calculated':'วิธีคำนวณ Lines passing'}" title="${LANG==='en'?'How it is calculated':'วิธีคำนวณ'}">?</button><span>${esc(XT('pass'))}</span><b>${passLines.length}<small style="display:inline;font-size:18px"> / ${had.length}</small></b><small>${esc(XT('lines'))}</small></div>
-      <div class="ex-kpi ex-kpi-assess" data-ex-assess-card tabindex="0" role="button" aria-label="${esc(XT('asm'))}"><button type="button" class="ex-kpi-help" data-ex-assess-help aria-label="${LANG==='en'?'How Assessments is calculated':'วิธีคำนวณผลประเมิน'}" title="${LANG==='en'?'How it is calculated':'วิธีคำนวณ'}">?</button><span>${esc(XT('asm'))}</span><b>${rawP.length}</b><small>${esc(XT('times'))}</small></div>
-      <div class="ex-kpi ex-kpi-eff" data-ex-eff-card tabindex="0" role="button" aria-label="${esc(XT('eff'))}"><button type="button" class="ex-kpi-help" data-ex-eff-help aria-label="${LANG==='en'?'How Eff vs H1 is calculated':'วิธีคำนวณ Eff vs H1'}" title="${LANG==='en'?'How it is calculated':'วิธีคำนวณ'}">?</button><span>${esc(XT('eff'))}</span><b>${pc(E)}</b><small>H1 ${pc(H1)} ${E!=null&&H1!=null?exArrow(E-H1):''}</small></div>
+      <div class="ex-kpi ex-kpi-nise" data-ex-audit-card tabindex="0" role="button" aria-label="${esc(XT('nise'))}"><button type="button" class="ex-kpi-help" data-ex-audit-help aria-label="${LANG==='en'?'How Audit Score is calculated':'วิธีคำนวณ Audit Score'}" title="${LANG==='en'?'How it is calculated':'วิธีคำนวณ'}">?</button><span>${esc(XT('nise'))}</span><b style="color:${A!=null?col(A):'inherit'}">${pc(A)} ${A!=null&&AO!=null?exArrow(A-AO):''}</b></div>
+      <div class="ex-kpi ex-kpi-pass" data-ex-pass-card tabindex="0" role="button" aria-label="${esc(XT('pass'))}"><button type="button" class="ex-kpi-help" data-ex-pass-help aria-label="${LANG==='en'?'How Lines passing is calculated':'วิธีคำนวณ Lines passing'}" title="${LANG==='en'?'How it is calculated':'วิธีคำนวณ'}">?</button><span>${esc(XT('pass'))}</span><b>${passLines.length}<small style="display:inline;font-size:18px"> / ${kpiLines.length}</small><small class="ex-kpi-unit">${esc(XT('lines'))}</small></b></div>
+      <div class="ex-kpi ex-kpi-assess" data-ex-assess-card tabindex="0" role="button" aria-label="${esc(XT('asm'))}"><button type="button" class="ex-kpi-help" data-ex-assess-help aria-label="${LANG==='en'?'How Assessments is calculated':'วิธีคำนวณผลประเมิน'}" title="${LANG==='en'?'How it is calculated':'วิธีคำนวณ'}">?</button><span>${esc(XT('asm'))}</span><b>${rawP.length}<small class="ex-kpi-unit">${esc(XT('times'))}</small></b></div>
+      <div class="ex-kpi ex-kpi-eff" data-ex-eff-card tabindex="0" role="button" aria-label="${esc(XT('eff'))}"><button type="button" class="ex-kpi-help" data-ex-eff-help aria-label="${LANG==='en'?'How Eff vs H1 is calculated':'วิธีคำนวณ Eff vs H1'}" title="${LANG==='en'?'How it is calculated':'วิธีคำนวณ'}">?</button><span>${esc(XT('eff'))}</span><b>${pc(E)} ${E!=null&&H1!=null?exArrow(E-H1):''}</b></div>
     </div>
     <div class="ex-bu" style="--n:${bus.length}">${BS.map(x => `<div class="ex-bc${x.a==null?' na':''}" style="--c:${BU_COL[x.b] || '#5B6B82'}"><h4>${esc(x.b)}</h4>
       <div class="score-label">${esc(XT('auditScore'))}</div><div class="v" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</div><div class="d">${x.a!=null&&x.o!=null ? exArrow(x.a-x.o) : '&nbsp;'}</div>
@@ -4506,8 +4598,8 @@ function openExecPassHelp(returnFocus){
   const en = LANG === 'en';
   const body = `<div class="ex-pass-help">
     <p>${en?'Lines passing uses the latest audit result of each line within the selected period.':'Lines passing ใช้ผลประเมินล่าสุดของแต่ละไลน์ในช่วงเวลาที่เลือก'}</p>
-    <ol><li>${en?'Find the latest audit result for each line.':'หาผลประเมินล่าสุดของแต่ละไลน์'}</li><li>${en?'A line passes when its latest score is 90% or higher.':'ไลน์จะผ่านเมื่อคะแนนล่าสุด ≥ 90%'}</li><li>${en?'Count passing lines and divide by the number of lines with audit data.':'นับไลน์ที่ผ่านแล้วหารด้วยจำนวนไลน์ที่มีข้อมูลประเมิน'}</li></ol>
-    <div class="ex-pass-formula">${en?'Passing lines / Lines with audit data':'ไลน์ที่ผ่าน / ไลน์ที่มีข้อมูลประเมิน'}</div>
+    <ol><li>${en?'Find the latest audit result for each line.':'หาผลประเมินล่าสุดของแต่ละไลน์'}</li><li>${en?'A line passes when its latest score is 90% or higher.':'ไลน์จะผ่านเมื่อคะแนนล่าสุด ≥ 90%'}</li><li>${en?'Count the passing lines against the total number of lines.':'นับจำนวนไลน์ที่ผ่าน โดยเทียบกับจำนวนไลน์ทั้งหมด'}</li></ol>
+    <div class="ex-pass-formula">${en?'Passing lines compared with total lines':'ไลน์ที่ผ่าน เทียบกับ ไลน์ทั้งหมด'}</div>
   </div>`;
   openExecModal(en?'How Lines passing is calculated':'วิธีคำนวณ Lines passing', en?'Latest result per line':'ผลล่าสุดต่อไลน์', body, returnFocus);
 }

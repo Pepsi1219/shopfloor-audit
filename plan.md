@@ -6,6 +6,8 @@
 
 **สถานะปัจจุบัน (ตรวจ workspace 2026-12-11):** Frontend ยังเป็น Static Read-only และอ่าน `data/g1.json` กับ `data/g3-supplement.json` ตาม `data/manifest.json`; ข้อมูล G3 จาก workbook เพิ่ม 29 audits ใหม่ และมี alias 68 รายการที่ชี้กลับไปยัง audit IDs เดิม รายละเอียด inventory ปัจจุบันอยู่ในขั้นที่ 1 และหัวข้อ 2.8 ข้อมูลใน working tree ยังมีการเปลี่ยนแปลงที่ไม่ commit จึงยังไม่ใช่ชุดข้อมูลที่ยืนยันสำหรับ production เจ้าของงานอนุมัติ staging-only Supabase schema/Auth/RLS PoC ด้วยข้อมูลทดสอบหรือข้อมูลปกปิด แต่ยังไม่อนุมัติ production schema/data migration, เปิด write หรือ production deployment
 
+**อัปเดตข้อกำหนดจากเจ้าของงาน (2026-12-15):** ยืนยันความหมายของ `date`, `ts`, KPI fields, Multi-skill และ `ext`; ยืนยันว่า `data/auditor.json` เป็น roster ที่ครบถ้วน ณ ปัจจุบันและแก้ไขเพิ่ม/ลบได้; ต้องรองรับผู้ประเมินหลายคนโดยเลือกจาก roster และผูกกับ auditor master พร้อมเก็บชื่อ snapshot; audit ทุกใบต้องอ้างอิง assessment version; ระบุความสัมพันธ์ audit/finding/action/photo และหน้า/รายงานที่ Viewer เปิดได้ ดูรายละเอียดและรายการที่ยังต้องตัดสินใจในหัวข้อ 2.2 และ 2.8 การอัปเดตนี้ไม่เปลี่ยนขอบเขต staging-only หรืออนุมัติ production migration/write
+
 ## ขอบเขตและหลักการ
 
 - ดูคำอธิบายข้อมูลและสูตรคำนวณ NiSE ได้ที่ [docs/score-calculation.md](docs/score-calculation.md)
@@ -22,7 +24,7 @@
 
 - `data/manifest.json` ปัจจุบันระบุ `g1.json` และ `g3-supplement.json`; ไม่มี `g2.json`, `g3.json`, `g4.json`, `trm.json` หรือ `ea.json`
 - มีไฟล์ JSON ระดับ `data/` ได้แก่ `g1.json`, `g3-supplement.json`, `audit-id-aliases.json`, `audit-findings.json`, `assessment.json`, `line.json`, `auditor.json` และ `manifest.json`; รูปหลักฐานอยู่ใน `data/audit_photos/`
-- `data/line.json` มี 35 รายการและ active ทั้งหมด; `data/auditor.json` มี roster 16 รายการ (ต้องยืนยันความครบถ้วนกับเจ้าของข้อมูลก่อน migration)
+- `data/line.json` มี 35 รายการและ active ทั้งหมด; `data/auditor.json` มี roster 16 รายการและเจ้าของงานยืนยันว่าครบถ้วน ณ 2026-12-15 โดยสามารถเพิ่ม/ลบรายการได้; ต้องบันทึก snapshot/สถานะให้ประวัติ audit เดิมยังอ้างอิงได้
 - `data/audit-findings.json` และภาพที่ดาวน์โหลดมีข้อมูลประกอบเพิ่มเติมจาก source record; ต้อง reconcile ความสัมพันธ์/สถานะไฟล์ก่อนใช้เป็นชุด migration
 - รายการนับและขนาดเป็น snapshot ของ working tree ณ 2026-12-11 ไม่ใช่ข้อมูลที่ commit หรือรับรองเป็น production baseline
 
@@ -37,21 +39,22 @@
 - `data/manifest.json` ระบุ `g1.json` และ `g3-supplement.json`; ไฟล์ legacy `g3.txt` มี 113 records (Self 93, Master 20) โดย Self IDs ทั้ง 93 มีอยู่ใน `g1.json` แล้ว จึงห้าม decode แล้วนำ `g3.json` มารวมซ้ำ และห้ามสร้าง `ea.json` หากไม่มีข้อมูลต้นทาง
 - `data/audit-findings.json` ยังคงมี 2,241 findings: Self 1,922 และ Master 319; ช่วงวันที่ 2026-11-12 ถึง 2026-12-11 และทุก `auditId` อ้างถึง record เดิมใน `g1.json`; ยังไม่มี findings ที่ผูกกับ 29 audits ใหม่
 - เทียบกับ Git `HEAD` ในเวลาตรวจ `audit-findings.json` เพิ่มจาก 2,128 เป็น 2,241 records; ต้องยืนยันความเป็น source-of-truth และ reconciliation กับ GAS/Sheets ก่อน migration
-- `data/assessment.json` มี 73 รายการใน 31 topics; `data/line.json` มี 35 lines ที่ active; `data/auditor.json` มี 16 roster entries ซึ่งยังต้องตรวจสอบความครบถ้วนกับเจ้าของข้อมูล
+- `data/assessment.json` มี 73 รายการใน 31 topics; `data/line.json` มี 35 lines ที่ active; `data/auditor.json` มี 16 roster entries ซึ่งเจ้าของงานยืนยันว่าครบถ้วน ณ 2026-12-15
 - `g1.json` มี 73 binary scores ต่อ audit, KPI ใน `k`, `notes`, `photos` และ `acts`; Action Plan ที่ฝังใน audit มี fields owner/note/due/by/action/after/updated/status
 - ข้อมูล findings แยก field `criteria` ออกจาก `note` และมีรูปเป็น array; ห้ามถือ `criteria` ว่าเป็น action/วิธีแก้ไข
 - รูปใน `data/audit_photos/`: 960 ไฟล์ รวม 181,116,673 bytes (~181.1 MB); 931 tracked และ 29 ไฟล์ใหม่ที่ยัง untracked
 - `data/audit_photos/manifest.json` มี 973 rows: downloaded 959, skipped_existing 13 และ failed 1; rows ที่ skipped ซ้ำ path ที่มีอยู่ 12 paths ทำให้มี 960 unique paths ที่ตรงกับไฟล์ local ส่วน failed 1 รายการยังไม่มีไฟล์/path ให้ยืนยัน
 - จาก Self audit 209 รายการใน `g1.json` มี 144 รายการที่มีรูป และ 900 photo references; supplement ใหม่มี 93 photo references ที่เก็บตาม workbook แต่ยังไม่ได้ดาวน์โหลด/เพิ่มเข้า local photo manifest; จำนวนไฟล์ในโฟลเดอร์รวมรูปประเภทอื่นด้วย จึงต้อง reconcile ด้วย audit ID/photo key ไม่ใช่เทียบยอดรวมอย่างเดียว
 - ตรวจสอบความหมายที่เจ้าของงานให้มาเทียบกับข้อมูลและโค้ด:
-  - `date` ใช้กรองวันตรวจ และ `ts` ใช้เรียงลำดับรายการล่าสุด
+  - `date` คือวันที่อ้างอิงการประเมินที่ Auditor เลือกในหน้าแบบประเมิน; `ts` คือ timestamp เวลาที่ Google บันทึกข้อมูล
   - `type` ที่พบคือ `Self` และ `Master`; Reader ปัจจุบันโหลด Self จาก manifest
   - `scores` มี 73 ค่า ตรงกับ checklist ปัจจุบันและเป็น binary; `assessment_item_ids` ใช้จับคู่เมื่อมี ไม่เช่นนั้นมี fallback ตามลำดับรายการ
   - keys ของ `notes`/`photos` เป็นหมายเลขหัวข้อที่ผูกกับ topic ไม่ใช่ตำแหน่ง score ทั้ง 73 ข้อ
-  - โค้ดคำนวณ `ms / hc` เป็นอัตรา Multi-skill; ความหมายเชิงธุรกิจของ H1, PTP และ `ext` ยังต้องยืนยัน
+  - `h1` คือ benchmark Efficiency/H1 ล่าสุดของแต่ละไลน์สำหรับเปรียบเทียบกับ Efficiency จริง; `ptpT`/`ptpA` คือ Production Planning target/actual สำหรับคำนวณ PTP Hit; `ms` คือจำนวนพนักงาน Multi-skill จาก `MS_Actual`; `hc` คือ Headcount และเป็นตัวหารของ Multi-skill
+  - `ext` ระบุแหล่งภายนอก/ผลจาก WEB; ค่า `""` หมายถึงไม่ระบุ และ converter อาจกำหนด `"NYG3"`; ไม่จำเป็นต้องนำ field นี้เข้า schema ระยะแรก และต้องไม่ใช้เป็นเงื่อนไขการให้สิทธิ์
   - `id` ใช้ระบุ audit; ไม่พบการลบ record จากหน้าเว็บ Static ปัจจุบัน
 
-**ข้อจำกัดข้อมูลที่ยังคงอยู่:** inventory นี้เป็น snapshot ที่ยังไม่ commit; ต้องยืนยัน source-of-truth, ความครบถ้วนของ roster, ความหมาย H1/PTP/`ext`, รูปที่ failed และการจับคู่รูปกับ audit ก่อนกำหนด migration baseline
+**ข้อจำกัดข้อมูลที่ยังคงอยู่:** inventory นี้เป็น snapshot ที่ยังไม่ commit; ต้องยืนยัน source-of-truth, รูปที่ failed, การจับคู่รูปกับ audit และ reconciliation กับ GAS/Sheets ก่อนกำหนด migration baseline; คำตอบด้านความหมายของ KPI และความครบถ้วนของ auditor roster ได้รับการยืนยันจากเจ้าของงานเมื่อ 2026-12-15 แล้ว
 
 ### ขั้นที่ 2: แยกชั้นอ่านข้อมูล Static — เสร็จแล้ว
 
@@ -71,7 +74,7 @@
 - ปิด route และซ่อน UI แบบประเมิน; ถอด Admin/QR controls และเปิด Executive โดยไม่ต้องใช้รหัส Admin
 - จำกัด `call()` ไว้เฉพาะ `getConfig`, `getAudits`, `getKPI` และ `getActions`; operation อื่นถูกปฏิเสธ
 - คง Daily, Line Result, Action Plan, Summary W/M และ Executive ในโหมดอ่านอย่างเดียว; ปิดช่องแก้ Action และ KPI
-- มี `data/auditor.json` 16 roster entries และ `data/line.json` 35 active lines; ยอดเหล่านี้ยังต้อง reconcile กับ roster/line master ที่เจ้าของงานยืนยันก่อน migration
+- มี `data/auditor.json` 16 roster entries ซึ่งเจ้าของงานยืนยันว่าครบถ้วน ณ 2026-12-15 และ `data/line.json` 35 active lines; ก่อน migration ให้ reconcile IDs/สถานะ roster และ line master กับ source-of-truth โดยไม่ตีความ roster ว่าเป็นบัญชี Auth
 - แจ้งผู้ใช้เมื่อโหลดข้อมูล Static ไม่สำเร็จ และไม่มีข้อมูลตัวอย่างเป็น fallback
 
 **จุดตรวจ:** ไม่พบ `google.script.run`, `DEMO`, ปุ่ม Admin หรือปุ่ม QR ในไฟล์หน้าเว็บ/แอป; reader มีเฉพาะ operations อ่านข้อมูล
@@ -110,7 +113,7 @@ Auditor/Admin (ต้อง sign-in)
 
 - การเข้าถึงข้อมูลจาก browser ใช้ publishable/anon key ร่วมกับ RLS ที่ทดสอบแล้วเท่านั้น; ห้ามใส่ `service_role` key, database password หรือ secret ในไฟล์ frontend, GitHub repository หรือ build artifact
 - Viewer ไม่ต้อง sign-in ตามที่เจ้าของงานกำหนด; ต้องถือว่าข้อมูลที่ Viewer อ่านได้เป็นข้อมูลที่เปิดเผยต่อผู้ใช้อินเทอร์เน็ตทั่วไป และอนุญาตด้วย RLS/view เฉพาะ field/records ที่ผ่านการจัดชั้นข้อมูลแล้ว ไม่ใช้การซ่อน UI เป็น security boundary
-- Auditor/Admin ต้อง sign-in และถูกบังคับสิทธิ์ที่ฐานข้อมูล/API; รูปหลักฐานใน private Storage ไม่เปิดให้ Viewer แบบ anonymous โดยปริยาย ใช้ signed URL/authenticated access สำหรับผู้มีสิทธิ์เท่านั้น
+- Auditor/Admin ต้อง sign-in และถูกบังคับสิทธิ์ที่ฐานข้อมูล/API; bucket รูปหลักฐานคงเป็น private และไม่เปิด listing/อ่านตรงจาก Storage ให้ Viewer; Viewer อาจเห็นเฉพาะรูปที่เจ้าของงานอนุมัติไว้ในรายงาน ผ่านเส้นทางส่งรูปที่จำกัดเฉพาะ object ที่ได้รับอนุญาต (เช่น signed URL ระยะสั้น) โดยต้องถือว่ารูป/URL เหล่านั้นเปิดเผยต่อสาธารณะได้
 - ใช้ migration files ที่ version control ได้สำหรับ schema; มี dev/staging/prod แยกกันและใช้ secrets แยกตาม environment
 - ก่อนนำข้อมูลจริงเข้า ให้ทำ proof of concept ที่ทดสอบ public Viewer โดยไม่ sign-in, Auth/RLS ของ Auditor/Admin, query รายงานหลัก, การอัปโหลด/อ่านรูป และค่าใช้จ่ายโดยประมาณ; การเลือกแพลตฟอร์มนี้ไม่ได้เท่ากับอนุมัติ production migration หรือเปิดระบบเขียน
 - ใช้ Supabase Free Plan ในช่วงเริ่ม production ประมาณ 3 เดือน แล้ววางแผนย้าย PostgreSQL, Auth และไฟล์ใน Storage ไปยัง server ของบริษัท; Cloudflare Pages คงเป็น frontend ตามแผนปัจจุบัน เว้นแต่บริษัทกำหนดอย่างอื่น
@@ -121,7 +124,7 @@ Auditor/Admin (ต้อง sign-in)
 
 | บทบาท | สิทธิ์ที่เสนอ |
 |---|---|
-| ผู้ชม (Viewer) | ไม่ต้อง sign-in; อ่านรายงาน/ผลที่เจ้าของงานอนุมัติให้เปิดเผยแบบสาธารณะเท่านั้น; ไม่มีสิทธิ์สร้าง แก้ไข หรือลบข้อมูล และไม่มีสิทธิ์ดูรูปหลักฐานส่วนตัวโดยปริยาย |
+| ผู้ชม (Viewer) | ไม่ต้อง sign-in; เข้าถึง Assess แบบอ่านอย่างเดียว, Daily report, Line results, Action plan, Summary และ Executive; อนุญาตให้แสดงชื่อ Auditor, ผู้รับผิดชอบ Action, รายละเอียด Action, due date/status และรูปหลักฐานในรายงาน; ไม่มีสิทธิ์สร้าง แก้ไข หรือลบข้อมูล และไม่มีสิทธิ์เข้าหน้า Assessment criteria master โดยตรง (แต่ดู criteria snapshot ที่แสดงใน audit ได้ตามขอบเขต read-only) |
 | Auditor | ต้อง sign-in; ดูแบบประเมินที่ได้รับมอบหมาย, กรอกและส่งผลประเมิน, แนบหลักฐาน; แก้ไข Draft ของตนได้ แต่หลังส่งแล้วถูกล็อก |
 | Admin | จัดการผู้ใช้และการกำหนดบทบาท, เปิด/ปิดการใช้งาน, จัดการแบบประเมิน/จำนวนคำถาม/เวอร์ชันแบบประเมิน, กำหนด auditor และการตั้งค่าระบบ; ไม่ควรแก้ผล audit โดยไม่มีประวัติการเปลี่ยนแปลง |
 
@@ -129,7 +132,9 @@ Auditor/Admin (ต้อง sign-in)
 - ใช้ role assignment ฝั่ง server/database และ RLS; แยกการตั้งค่าแบบประเมินกับผลที่บันทึกแล้ว เพื่อให้การเปลี่ยนแบบสอบถามในอนาคตไม่เปลี่ยนความหมายของ audit เก่า
 - กำหนดสถานะ audit (Draft, Submitted/Locked, Reopened) ให้ Auditor แก้ไข Draft ได้เท่านั้น; หลังส่งแล้ว Admin เป็นผู้ปลดล็อก โดยบันทึกผู้ปลดล็อก, เวลา, เหตุผล และประวัติค่าก่อน/หลังการแก้ไข
 - กำหนดให้มีผู้ดูแลระบบอย่างน้อยสองบัญชี, ขั้นตอนเชิญ/ปิดบัญชี และการกู้คืนสิทธิ์โดยไม่พึ่งการแก้ role ผ่าน client
-- เนื่องจาก Viewer ไม่ต้อง sign-in ข้อมูลที่ API/RLS เปิดให้ role `anon` อ่านได้ถือว่าเปิดเผยต่อสาธารณะ; ก่อนเปิด production ต้องตรวจและอนุมัติ field/รายงานที่จะเผยแพร่ รวมถึงชื่อ Auditor, ข้อมูลส่วนบุคคล, Action Plan และรูปหลักฐาน
+- เนื่องจาก Viewer ไม่ต้อง sign-in ข้อมูลที่ API/RLS เปิดให้ role `anon` อ่านได้ถือว่าเปิดเผยต่อสาธารณะ; เจ้าของงานอนุมัติให้รายงานแสดงชื่อ Auditor, ผู้รับผิดชอบ/รายละเอียด Action, due date/status และรูปหลักฐานแล้ว แต่ก่อน production ยังต้องตรวจ row/record scope และเนื้อหารูปจริงว่าไม่มีข้อมูลที่ห้ามเผยแพร่
+- รายการหน้า Viewer และ field ที่อนุญาตยืนยันแล้ว แต่สิทธิ์ต้องจำกัดไว้ที่ public-safe views/RLS ไม่ใช่เปิดตาราง master; การเปิดชื่อ Auditor/owner และรูปหลักฐานถือเป็นการเปิดเผยต่อผู้ใช้อินเทอร์เน็ตทั่วไป
+- แยกหน้า Assessment criteria master ออกจาก criteria snapshot ของ audit: Viewer ห้ามเข้าถึงหน้า/รายการ master โดยตรง แต่เจ้าของงานอนุมัติให้แสดงข้อความเกณฑ์ที่ผูกกับ assessment version ภายในหน้า Assess แบบ read-only เพื่อให้ดูผลประเมินย้อนหลังได้
 
 ### 2.3 UX/UI, Responsive และการเข้าถึง
 
@@ -179,17 +184,34 @@ Auditor/Admin (ต้อง sign-in)
 
 ### 2.8 แผนย้ายข้อมูลและ cutover ในอนาคต
 
-1. **Inventory และ data contract:** ระบุ field/ความหมาย/nullable/ความสัมพันธ์จาก GAS/Sheets และ JSON จริง; ยืนยันความหมาย H1, PTP, `ext`, roster, ownership ของรูป และนโยบาย retention กับเจ้าของข้อมูลก่อนออกแบบ schema
-2. **ออกแบบ schema:** แยก audit template/version, question, line, user/role/assignment, audit response/score, action, attachment และ configuration; กำหนด stable IDs, foreign keys, unique constraints, timestamps และสถานะการส่ง/ล็อก
+1. **Inventory และ data contract:** ระบุ field/ความหมาย/nullable/ความสัมพันธ์จาก GAS/Sheets และ JSON จริง; ความหมาย KPI, `ext` และสถานะ roster ได้รับการยืนยันตามบันทึก 2026-12-15; ยังต้องยืนยันนโยบาย N/A, source-of-truth, ownership/การจับคู่รูป และ retention ก่อนกำหนด migration baseline
+2. **ออกแบบ schema:** แยก assessment template/version และ criteria, line master, auditor master, user/role/assignment, audits, audit-auditor join, audit response/score, findings, actions/history, attachments และ configuration; กำหนด stable IDs, foreign keys, unique constraints, timestamps และสถานะการส่ง/ล็อก
+   - ทุก audit ต้องอ้างอิง assessment version ที่ใช้ขณะตรวจ; version เก่าต้องคง criteria และกติกาคำนวณเดิมเพื่อคำนวณย้อนหลังได้
+   - รองรับ `audit_auditors` แบบหลายต่อหลาย พร้อม `auditor_id` ที่อ้างถึง auditor master และ `auditor_name_snapshot` บนความสัมพันธ์/ผลตรวจ เพื่อรักษาชื่อ ณ เวลาประเมินเมื่อ master เปลี่ยน
+   - เลือก Auditor จากรายการที่ขึ้นทะเบียนเท่านั้น; ห้ามรับ free-text name เป็นตัวตนใหม่จากแบบประเมิน
+   - ข้อมูลเดิมที่เก็บ auditor เป็น string ต้อง map เข้ากับ master อย่างตรวจสอบย้อนกลับได้; ชื่อที่จับคู่ไม่ได้หรือ string ที่มีหลายชื่อกำกวมต้องรายงานให้ reconcile ห้ามเดา/รวมเป็นบัญชีผู้ใช้
+   - คะแนนเดิมเป็น 0/1; schema รองรับ `null` สำหรับ N/A/ไม่ตรวจได้ โดยข้อกำหนด migration ที่เจ้าของงานยืนยันคือให้ `null` มีผลเท่ากับ 0 และคงตัวหารเดิมสำหรับ `TOPIC_RULE = 'ratio'` (ไม่ตัด N/A ออกจากตัวหาร); บันทึกกติกานี้ไว้กับ assessment version และทดสอบกรณี N/A ก่อนคำนวณ/migrate
+   - ใช้ `date` เป็น business date ที่ Auditor เลือก; เก็บ `ts` เป็น source timestamp จาก Google แยกกัน ไม่ใช้แทนกัน
+   - ความสัมพันธ์: audit 1:N findings; finding 1:0..N actions; attachments/photos อ้างอิง audit, finding หรือ action ได้ตามระดับหลักฐาน โดยเก็บ metadata/reference ใน DB และไฟล์ใน object storage ไม่เก็บ Base64 ในตารางหลัก
 3. **กำหนดวิธีนำเข้ารูป:** รูปใหม่ต้องผ่าน client-side compression ก่อน upload; รูปเก่าจาก Drive ต้องประเมินการดึง/แปลงรูปและสิทธิ์เข้าถึงเป็นงาน migration แยก พร้อมรายงานรูปที่หายหรือจับคู่ไม่ได้
 4. **ทำ migration แบบทำซ้ำได้:** สร้าง importer ที่มี dry-run, validation, error report และ idempotency; เก็บ source ID เพื่อ trace กลับ, ตรวจ duplicate/conflict และบันทึก mapping ของไฟล์/รูป โดยไม่เขียนทับข้อมูลต้นทาง
 5. **Reconcile:** เปรียบเทียบ record counts, unique IDs, คะแนน, KPI/report aggregates, Action Plan และภาพตัวอย่างระหว่างต้นทางกับฐานใหม่; เจ้าของงานลงนามรับรองผล
 6. **Staging และ pilot:** ทดสอบ Viewer/Auditor/Admin, RLS, แบบประเมินเวอร์ชันใหม่, upload, การแก้ไขตามสถานะ, การ restore และรายงานกับข้อมูลที่ปกปิดหรืออนุมัติแล้ว
 7. **Cutover:** เลือกช่วง freeze/แหล่งข้อมูลหลัก, สำรองและ reconcile รอบสุดท้าย, เปลี่ยน frontend ไป API/database, เฝ้าดู error/metrics และเตรียม rollback; คงต้นทาง GAS/Sheets แบบ read-only ตามช่วงเวลาที่ตกลงจนยืนยันระบบใหม่
 
-**Inventory สำหรับ migration (snapshot 2026-12-11):** ใช้ตัวเลขในขั้นที่ 1 เป็น working baseline เท่านั้น; source manifest มี 258 audits (238 Self), มี 68 source-ID aliases, 2,241 findings และรูป local 960 ไฟล์ (~181.1 MB) โดย photo manifest มี failed 1 รายการ และ G3 supplement เพิ่ม 93 photo references ที่ยังไม่อยู่ใน local photo manifest ยอด audit/findings/รูปยังต้อง reconcile กับ GAS/Sheets และยืนยันความครบถ้วนของ roster ก่อนนำเข้าฐานข้อมูล ไม่ถือว่าไฟล์ใน working tree ได้รับอนุมัติให้เผยแพร่หรือ migrate แล้ว
+**Inventory สำหรับ migration (snapshot 2026-12-11):** ใช้ตัวเลขในขั้นที่ 1 เป็น working baseline เท่านั้น; source manifest มี 258 audits (238 Self), มี 68 source-ID aliases, 2,241 findings และรูป local 960 ไฟล์ (~181.1 MB) โดย photo manifest มี failed 1 รายการ และ G3 supplement เพิ่ม 93 photo references ที่ยังไม่อยู่ใน local photo manifest ยอด audit/findings/รูปยังต้อง reconcile กับ GAS/Sheets; แม้เจ้าของงานยืนยันว่า roster ครบถ้วน ณ 2026-12-15 ก็ยังต้องตรวจ mapping/สถานะ auditor และความสัมพันธ์ในชุด migration ไม่ถือว่าไฟล์ใน working tree ได้รับอนุมัติให้เผยแพร่หรือ migrate แล้ว
 
-**ข้อควรระวัง:** มี `auditor.json` 16 รายการ แต่ยังไม่ยืนยันว่าเป็น roster ที่ครบถ้วนหรือเป็นบัญชีผู้ใช้สำหรับ Auth; ห้ามนำชื่อผู้ตรวจจาก JSON ไปใช้เป็นตัวตน/สิทธิ์โดยอัตโนมัติ และห้ามตีความจำนวนรายการเป็นจำนวนผู้ใช้หรือจำนวน audit ทั้งหมดของระบบต้นทาง
+**ข้อกำหนดและข้อควรระวังที่ยืนยันแล้ว:** `data/auditor.json` มี roster ครบถ้วน ณ 2026-12-15 และเจ้าของงานอาจเพิ่ม/ลบผู้ประเมินในอนาคต; roster นี้เป็น master สำหรับตัวเลือกผู้ประเมิน ไม่ใช่ Auth account หรือหลักฐานสิทธิ์โดยตัวมันเอง การลบ/ปิดรายการต้องไม่ทำให้ auditor references และชื่อ snapshot ใน audit เก่าสูญหาย ทั้งนี้รูปแบบ active/inactive หรือการเก็บประวัติ roster ต้องกำหนดใน schema PoC
+
+**ข้อยืนยันเพิ่มเติมจากเจ้าของงาน (2026-12-15):**
+
+- `date` คือวันที่ประเมินที่ Auditor เลือก; `ts` คือเวลาบันทึกจาก Google
+- `h1` คือ benchmark Efficiency/H1 ล่าสุดต่อไลน์; PTP ใช้ target/actual เพื่อคำนวณ PTP Hit; `ms` คือจำนวนพนักงานที่มี Multi-skill จาก `MS_Actual`; `hc` คือ Headcount/ตัวหาร
+- `ext` เป็นแหล่งที่มา/ตัวบ่งชี้ external WEB; ค่าว่างคือไม่ระบุ และไม่จำเป็นต้องนำเข้าใน schema ระยะแรก
+- คะแนน checklist มี 73 เกณฑ์; เจ้าของงานยืนยันว่า `null` ที่หมายถึง N/A/ไม่ตรวจให้นับเป็น 0 และคงตัวหารเดิมตาม ratio rule; ต้องบันทึกกติกานี้กับ assessment version และตรวจว่า input `null` แยกจาก 0 ได้ใน data contract
+- ผู้ประเมินรองรับหลายคนในอนาคต แต่เลือกจาก auditor master เท่านั้น; ข้อมูลประวัติต้องมี ID reference และชื่อ snapshot
+- Viewer เปิดหน้า Assess แบบ read-only โดยเห็น criteria snapshot ของ audit, Daily report, Line results, Action plan, Summary และ Executive ได้; อนุญาตให้รายงานแสดงชื่อ Auditor, ผู้รับผิดชอบ/รายละเอียด Action, due date/status และรูปหลักฐาน; ไม่เปิด Line model, Auditor master หรือหน้า Assessment criteria master โดยตรง
+- audit มี findings ได้หลายรายการ; finding มี actions ได้ศูนย์หรือหลายรายการ; รูปหลักฐานผูกได้กับ audit/finding/action โดยเก็บไฟล์ใน object storage และ metadata ในฐานข้อมูล
 
 ### 2.9 การจัดการรูปหลักฐานและการเก็บรักษา 3 เดือน
 
@@ -300,6 +322,8 @@ ORDER BY a.closed_at ASC;
 
 เจ้าของงานอนุมัติให้ดำเนินการขั้นที่ 1–2 และภายหลังอนุมัติขั้นที่ 3–4 แล้ว โดยกำหนด `g1.json`/Self เป็นแหล่งข้อมูล, คงรายงานเดิมรวม Executive และไม่ใช้รหัส Admin ในเว็บ Static
 
-**สถานะการตัดสินใจระยะที่ 2:** ยืนยันแล้วว่า Supabase (PostgreSQL + Auth + Storage) และ Cloudflare Pages เป็นแพลตฟอร์มเป้าหมาย; Viewer ไม่ต้อง sign-in; Auditor แก้ไขได้ก่อนส่งเท่านั้น และหลังส่ง Admin ต้องปลดล็อกพร้อมประวัติ; เจ้าของงานจะลบรูปด้วยตนเองใน Supabase ประมาณทุก 3 เดือน; ใช้ Supabase Free ใน production ช่วงเริ่มต้นประมาณ 3 เดือนแล้ววางแผนย้ายไป server บริษัท; เจ้าของงานเป็นผู้ push GitHub เอง; อนุมัติ staging-only schema/Auth/RLS PoC ด้วยข้อมูลทดสอบหรือปกปิดแล้ว
+**สถานะการตัดสินใจระยะที่ 2 (อัปเดต 2026-12-15):** ยืนยันแล้วว่า Supabase (PostgreSQL + Auth + Storage) และ Cloudflare Pages เป็นแพลตฟอร์มเป้าหมาย; Viewer ไม่ต้อง sign-in และเปิดหน้า/รายงานตามรายการในหัวข้อ 2.2; Auditor เลือกได้จาก roster ที่ยืนยันว่าครบถ้วนและรองรับหลายคน พร้อม auditor master reference/name snapshot; audit ต้องผูก assessment version; ความหมาย `date`, `ts`, KPI, `ext`, ms/hc และความสัมพันธ์ audit/finding/action/photo บันทึกไว้ในหัวข้อ 2.8; Auditor แก้ไขได้ก่อนส่งเท่านั้น และหลังส่ง Admin ต้องปลดล็อกพร้อมประวัติ; เจ้าของงานจะลบรูปด้วยตนเองใน Supabase ประมาณทุก 3 เดือน; ใช้ Supabase Free ใน production ช่วงเริ่มต้นประมาณ 3 เดือนแล้ววางแผนย้ายไป server บริษัท; เจ้าของงานเป็นผู้ push GitHub เอง; อนุมัติ staging-only schema/Auth/RLS PoC ด้วยข้อมูลทดสอบหรือปกปิดแล้ว
+
+**ประเด็นค้างก่อนปิด data/security contract:** (1) การจัดการ auditor ที่ถูกนำออกจาก roster โดยไม่ทำลายประวัติ; (2) reconciliation source-of-truth, รูปที่ failed และ mapping ระหว่างรูปกับ audit ก่อน migration. กติกา N/A, ขอบเขต Assess แบบ read-only/criteria snapshot และ Viewer-visible fields ตามที่ระบุข้างต้นได้รับการยืนยันจากเจ้าของงานแล้ว
 
 การอนุมัติ PoC ไม่ใช่การอนุมัติ production schema/งบประมาณ, การนำข้อมูลจริงเข้า Supabase หรือ deploy production; ก่อน go-live ต้องยืนยันขอบเขตข้อมูลสาธารณะสำหรับ Viewer และความพร้อม/ขอบเขตของ server บริษัท ส่วนการเปิดระบบเขียน, ย้าย production data/รูป, ลบไฟล์จริง และ cutover ต้องผ่านการตรวจรับ/อนุมัติตามแต่ละจุดในแผน

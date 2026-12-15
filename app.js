@@ -3992,6 +3992,20 @@ const efficiencyByBUs = (lines,buses,rawP,kp,p) => {
     h1:avg(byBU.map(x=>x.h1 ?? 0))
   };
 };
+function renderSBCategoryRows(rows){
+  return rows.map(({label,color,value}) =>
+    `<div class="sb-cat-row"><span class="sb-cat-label" title="${esc(label)}">${esc(label)}</span><span class="sb-cat-bar"><i style="width:${value??0}%;background:${value!=null?col(value):'transparent'}"></i></span><b class="sb-cat-value">${value!=null?f1(value)+'%':'–'}</b></div>`
+  ).join('');
+}
+function renderSBSummaryGroup(rows, contribution, kind, extraClass='', interactive=true){
+  const label = periodText(kind==='process'?'processHelpTitle':'metricHelpTitle');
+  const value = contribution!=null ? f1(contribution)+'%' : '–';
+  const tag = interactive ? 'button' : 'div';
+  const attrs = interactive
+    ? `type="button" data-sb-cat-help="${kind}" title="${esc(label)}" aria-label="${esc(label)}"`
+    : `role="group" aria-label="${esc(`${label}: ${value}`)}"`;
+  return `<div class="sb-cat-group ${extraClass}"><div class="sb-cat-rows">${renderSBCategoryRows(rows)}</div><${tag} class="sb-cat-summary" ${attrs}><svg viewBox="0 0 16 100" preserveAspectRatio="none" aria-hidden="true"><path d="M2 0 C13 0 5 35 14 50 C5 65 13 100 2 100"/></svg><b>${value}</b></${tag}></div>`;
+}
 function renderSBRank(st){
   const pageCount = Math.ceil(st.length/SB_RANK_PAGE_SIZE);
   sbRankPage = Math.min(sbRankPage, Math.max(0, pageCount-1));
@@ -4011,7 +4025,8 @@ function renderSBRank(st){
       ? neutralIndicator
       : arrow(latestDelta);
     const latestTip = x.latestDate ? periodText('latestAudit', {date:dmy(x.latestDate)}) : periodText('noLatestAudit');
-    return `<tr><td class="rk">${start+i+1}</td><td><div class="who">${avatar(x.l)}<div><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader||'–')}</small></div></div></td><td class="sc-big">${x.a!=null?f1(x.a):'–'}</td><td class="latest-score" title="${latestTip}">${latest}${latestDiff}</td><td class="n ms-ratio">${msRatio}</td><td class="n ms-percent">${msPct}</td><td class="rt eff-h1">${ef}</td></tr>`;
+    const lineLabel = `${x.l} ${LINFO[x.l]?.leader||'–'}`;
+    return `<tr><td class="rk">${start+i+1}</td><td><button type="button" class="who sb-rank-line-trigger" data-sb-rank-line="${esc(x.l)}" title="${esc(lineLabel)}" aria-label="${esc(lineLabel)}">${avatar(x.l)}<div><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader||'–')}</small></div></button></td><td class="sc-big">${x.a!=null?f1(x.a):'–'}</td><td class="latest-score" title="${latestTip}">${latest}${latestDiff}</td><td class="n ms-ratio">${msRatio}</td><td class="n ms-percent">${msPct}</td><td class="rt eff-h1">${ef}</td></tr>`;
   }).join('');
   const range = st.length
     ? periodText('showingRange', {from:start+1,to:Math.min(start+SB_RANK_PAGE_SIZE,st.length),total:st.length})
@@ -4023,12 +4038,91 @@ function renderSBRank(st){
   </div>` : '';
   $('#sb-rank').innerHTML = `<table><thead><tr><th class="n">#</th><th>${esc(periodText('line'))}</th><th class="n">${esc(periodText('average'))}</th><th class="n">${esc(periodText('latest'))}</th><th class="n">${esc(periodText('multiSkill'))}</th><th class="n">%</th><th class="rt eff-h1">${esc(periodText('effVsH1'))}</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="sb-rank-footer"><span>${range}</span>${pager}</div>`;
+  const rank = $('#sb-rank');
+  if (!rank.dataset.lineModalBound) {
+    rank.dataset.lineModalBound = 'true';
+    rank.addEventListener('click',event=>{
+      const button = event.target.closest('[data-sb-rank-line]');
+      if (button) openSBRankLineModal(button.dataset.sbRankLine,button);
+    });
+  }
   $('#sb-rank').querySelectorAll('[data-sb-rank-page]').forEach(button=>{
     button.addEventListener('click',()=>{
       sbRankPage += Number(button.dataset.sbRankPage);
       renderSBRank(st);
     });
   });
+}
+function openSBRankLineModal(line,returnFocus){
+  const state = W.sr;
+  if (!state) return;
+  const summaryMetrics = [
+    ['summaryEfficiency','effHit','#1F4E78',W_EFF],
+    ['summaryQuality','qHit','#B5531C',W_Q],
+    ['summaryPTP','ptpHit','#5A3EA0',W_PTP]
+  ];
+  const renderChart = (heading,records) => {
+    const mean = selector => {
+      const values = records.map(selector).filter(value=>value!=null&&!isNaN(value));
+      return values.length ? avg(values) : null;
+    };
+    const categoryRows = CATS.map(category=>({
+      label:tCat(category)[0],
+      color:CAT_COL[category.key],
+      value:mean(a=>a.hit[category.key])
+    }));
+    const metricRows = summaryMetrics.map(([label,key,color])=>({
+      label:periodText(label),
+      color,
+      value:mean(a=>a[key])
+    }));
+    const processPct = mean(a=>a.procPct);
+    const processContribution = processPct==null ? null : processPct*W_PROC/100;
+    const metricContribution = records.length
+      ? summaryMetrics.reduce((total,[,key,,weight])=>total+(mean(a=>a[key] ?? 0) ?? 0)*weight/100,0)
+      : null;
+    return `<section class="sb-line-auditor-chart"><h4 class="sb-line-auditor-title">${esc(heading)}</h4>${renderSBSummaryGroup(categoryRows,processContribution,'process','',false)}${renderSBSummaryGroup(metricRows,metricContribution,'metrics','sb-cat-extra',false)}</section>`;
+  };
+  const averageRecords = state.cur.filter(a=>a.line===line);
+  const auditorRecords = new Map();
+  state.rawP.filter(a=>a.line===line).forEach(record=>{
+    const name = String(record.auditor || '').trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    if (!auditorRecords.has(key)) auditorRecords.set(key,{name,records:[]});
+    auditorRecords.get(key).records.push(record);
+  });
+  const auditors = [...auditorRecords.values()].sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));
+  const charts = auditors.length > 1
+    ? [renderChart(periodText('average'),averageRecords),...auditors.map(auditor=>renderChart(auditor.name,auditor.records))]
+    : auditors.length === 1
+      ? [renderChart(auditors[0].name,auditors[0].records)]
+      : [renderChart(periodText('average'),averageRecords)];
+  const leader = LINFO[line]?.leader || '–';
+  const period = state.p.head || `${state.p.from} – ${state.p.to}`;
+  const subtitle = [leader,period].filter(Boolean).join(' · ');
+  const body = `<div class="sb-line-auditor-summaries">${charts.join('')}</div>`;
+  document.querySelectorAll('.scrim.sb-rank-line-scrim').forEach(modal=>modal.remove());
+  const scrim = document.createElement('div');
+  scrim.className = 'scrim sb-rank-line-scrim';
+  scrim.innerHTML = `<div class="modal sb-rank-line-modal" role="dialog" aria-modal="true" aria-labelledby="sb-rank-line-title"><div class="manage-modal-head"><div><h3 id="sb-rank-line-title">${esc(line)}</h3><div class="sub" style="margin:0">${esc(subtitle)}</div></div><button type="button" class="btn sm" data-a="close" aria-label="${esc(I18N.t('reports.common.close'))}">×</button></div>${body}</div>`;
+  document.body.appendChild(scrim);
+  const close = () => {
+    scrim.remove();
+    document.removeEventListener('keydown',onKey);
+    if (returnFocus?.isConnected) returnFocus.focus();
+  };
+  const onKey = event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+    }
+  };
+  scrim.addEventListener('click',event=>{
+    if (event.target===scrim || event.target.closest('[data-a="close"]')) close();
+  });
+  document.addEventListener('keydown',onKey);
+  scrim.querySelector('[data-a="close"]').focus();
 }
 
 function mountPeriodTrendRow(){
@@ -4254,7 +4348,6 @@ async function renderPeriod(){
   const idx = +$('#w-period').value || 0, p = W.list[idx], prev = W.list[idx+1];
   const span = W.mode==='week' ? 8 : 6, tq = W.list.slice(idx, idx+span).reverse();
   const type = AUDIT_TYPE, today = reportToday();
-  $('#w-sub').textContent = `${dTH(p.from)} – ${dTH(p.to)} · ${periodText('selfAssessment')}`;
   ['#sb-rank','#sb-trend','#sb-kpis','#sb-cat','#sb-grade','#w-trend','#w-heat','#w-pareto'].forEach(s=>{
     const el = $(s);
     if (el) el.innerHTML=i18nEmpty('common.loading');
@@ -4347,16 +4440,9 @@ async function renderPeriod(){
   const processContribution = processPct==null ? null : processPct*W_PROC/100;
   const metricContribution = CUR_BU && !cur.length ? null
     : summaryMetrics.reduce((total,[,key,,weight])=>total+(summaryAverage(a=>a[key] ?? 0) ?? 0)*weight/100,0);
-  const renderSummaryRows = rows => rows.map(({label,color,value}) =>
-    `<div class="sb-cat-row"><span class="sb-cat-label" title="${esc(label)}">${esc(label)}</span><span class="sb-cat-bar"><i style="width:${value??0}%;background:${value!=null?col(value):'transparent'}"></i></span><b class="sb-cat-value">${value!=null?f1(value)+'%':'–'}</b></div>`
-  ).join('');
-  const renderSummaryGroup = (rows, contribution, kind, extraClass='') => {
-    const label = periodText(kind==='process'?'processHelpTitle':'metricHelpTitle');
-    return `<div class="sb-cat-group ${extraClass}"><div class="sb-cat-rows">${renderSummaryRows(rows)}</div><button type="button" class="sb-cat-summary" data-sb-cat-help="${kind}" title="${esc(label)}" aria-label="${esc(label)}"><svg viewBox="0 0 16 100" preserveAspectRatio="none" aria-hidden="true"><path d="M2 0 C13 0 5 35 14 50 C5 65 13 100 2 100"/></svg><b>${contribution!=null?f1(contribution)+'%':'–'}</b></button></div>`;
-  };
   const categoryHeading = $('#sb-cat').closest('.sb-card').querySelector('.sb-h');
   if (categoryHeading) categoryHeading.textContent = periodText('categoryAverage');
-  $('#sb-cat').innerHTML = renderSummaryGroup(categoryRows,processContribution,'process') + renderSummaryGroup(metricRows,metricContribution,'metrics','sb-cat-extra');
+  $('#sb-cat').innerHTML = renderSBSummaryGroup(categoryRows,processContribution,'process') + renderSBSummaryGroup(metricRows,metricContribution,'metrics','sb-cat-extra');
   if (!$('#sb-cat').dataset.summaryHelpBound) {
     $('#sb-cat').dataset.summaryHelpBound = 'true';
     $('#sb-cat').addEventListener('click',e=>{

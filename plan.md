@@ -71,13 +71,13 @@
 
 - ย้าย CSS, JavaScript และ dictionary ภาษาออกจาก `index.html` เป็น `styles.css`, `data-reader.js`, `locales.js` และ `app.js`
 - หน้าเริ่มต้นเป็น Overview สำหรับเลือก BU; รายงานเริ่มช่วงวันที่จากวันที่ล่าสุดใน JSON (`2026-12-11` ตาม snapshot ที่ตรวจ)
-- ปิด route และซ่อน UI แบบประเมิน; ถอด Admin/QR controls และเปิด Executive โดยไม่ต้องใช้รหัส Admin
+- ปิด route และซ่อน UI แบบประเมิน; มี Admin prototype สำหรับช่วยพัฒนาหน้าและตรวจ flow ต่อไปจน backend authentication พร้อม โดยไม่ถือเป็นระบบยืนยันตัวตน; QR controls ถูกถอด และ Executive เปิดได้โดยไม่ต้องใช้รหัส Admin
 - จำกัด `call()` ไว้เฉพาะ `getConfig`, `getAudits`, `getKPI` และ `getActions`; operation อื่นถูกปฏิเสธ
 - คง Daily, Line Result, Action Plan, Summary W/M และ Executive ในโหมดอ่านอย่างเดียว; ปิดช่องแก้ Action และ KPI
 - มี `data/auditor.json` 16 roster entries ซึ่งเจ้าของงานยืนยันว่าครบถ้วน ณ 2026-12-15 และ `data/line.json` 35 active lines; ก่อน migration ให้ reconcile IDs/สถานะ roster และ line master กับ source-of-truth โดยไม่ตีความ roster ว่าเป็นบัญชี Auth
 - แจ้งผู้ใช้เมื่อโหลดข้อมูล Static ไม่สำเร็จ และไม่มีข้อมูลตัวอย่างเป็น fallback
 
-**จุดตรวจ:** ไม่พบ `google.script.run`, `DEMO`, ปุ่ม Admin หรือปุ่ม QR ในไฟล์หน้าเว็บ/แอป; reader มีเฉพาะ operations อ่านข้อมูล
+**จุดตรวจ:** ไม่พบ `google.script.run`, `DEMO` หรือปุ่ม QR; มีปุ่ม/ล็อกอิน Admin prototype สำหรับการพัฒนาเท่านั้น; reader อนุญาตเฉพาะ operations อ่านข้อมูล
 
 ### ขั้นที่ 4: ตรวจสอบผลลัพธ์และถดถอย — เสร็จแล้ว
 
@@ -184,13 +184,13 @@ Auditor/Admin (ต้อง sign-in)
 
 ### 2.8 แผนย้ายข้อมูลและ cutover ในอนาคต
 
-1. **Inventory และ data contract:** ระบุ field/ความหมาย/nullable/ความสัมพันธ์จาก GAS/Sheets และ JSON จริง; ความหมาย KPI, `ext` และสถานะ roster ได้รับการยืนยันตามบันทึก 2026-12-15; ยังต้องยืนยันนโยบาย N/A, source-of-truth, ownership/การจับคู่รูป และ retention ก่อนกำหนด migration baseline
+1. **Inventory และ data contract:** ระบุ field/ความหมาย/nullable/ความสัมพันธ์จาก GAS/Sheets และ JSON จริง; ความหมาย KPI, `ext`, สถานะ roster และพฤติกรรมคะแนนปัจจุบันได้รับการยืนยันแล้ว; ยังต้องยืนยัน source-of-truth, ownership/การจับคู่รูป และ retention ก่อนกำหนด migration baseline
 2. **ออกแบบ schema:** แยก assessment template/version และ criteria, line master, auditor master, user/role/assignment, audits, audit-auditor join, audit response/score, findings, actions/history, attachments และ configuration; กำหนด stable IDs, foreign keys, unique constraints, timestamps และสถานะการส่ง/ล็อก
    - ทุก audit ต้องอ้างอิง assessment version ที่ใช้ขณะตรวจ; version เก่าต้องคง criteria และกติกาคำนวณเดิมเพื่อคำนวณย้อนหลังได้
    - รองรับ `audit_auditors` แบบหลายต่อหลาย พร้อม `auditor_id` ที่อ้างถึง auditor master และ `auditor_name_snapshot` บนความสัมพันธ์/ผลตรวจ เพื่อรักษาชื่อ ณ เวลาประเมินเมื่อ master เปลี่ยน
    - เลือก Auditor จากรายการที่ขึ้นทะเบียนเท่านั้น; ห้ามรับ free-text name เป็นตัวตนใหม่จากแบบประเมิน
    - ข้อมูลเดิมที่เก็บ auditor เป็น string ต้อง map เข้ากับ master อย่างตรวจสอบย้อนกลับได้; ชื่อที่จับคู่ไม่ได้หรือ string ที่มีหลายชื่อกำกวมต้องรายงานให้ reconcile ห้ามเดา/รวมเป็นบัญชีผู้ใช้
-   - คะแนนเดิมเป็น 0/1; schema รองรับ `null` สำหรับ N/A/ไม่ตรวจได้ โดยข้อกำหนด migration ที่เจ้าของงานยืนยันคือให้ `null` มีผลเท่ากับ 0 และคงตัวหารเดิมสำหรับ `TOPIC_RULE = 'ratio'` (ไม่ตัด N/A ออกจากตัวหาร); บันทึกกติกานี้ไว้กับ assessment version และทดสอบกรณี N/A ก่อนคำนวณ/migrate
+   - คะแนนที่บันทึกใน JSON ปัจจุบันเป็น 0/1; เมื่อนำคะแนนไปจับกับ assessment ปัจจุบัน เกณฑ์ที่ไม่มีใน audit เก่าอาจได้ค่า `null`; ใช้ logic ปัจจุบันเป็น calculation contract: `topicScore()` ไม่นับ `null` ในตัวหาร และคืน `null` เมื่อทุกเกณฑ์ในหัวข้อนั้นเป็น `null`; ห้ามเปลี่ยนเป็นนับศูนย์หรือเปลี่ยนตัวหารระหว่าง migration โดยไม่มีการยืนยันและ regression tests
    - ใช้ `date` เป็น business date ที่ Auditor เลือก; เก็บ `ts` เป็น source timestamp จาก Google แยกกัน ไม่ใช้แทนกัน
    - ความสัมพันธ์: audit 1:N findings; finding 1:0..N actions; attachments/photos อ้างอิง audit, finding หรือ action ได้ตามระดับหลักฐาน โดยเก็บ metadata/reference ใน DB และไฟล์ใน object storage ไม่เก็บ Base64 ในตารางหลัก
 3. **กำหนดวิธีนำเข้ารูป:** รูปใหม่ต้องผ่าน client-side compression ก่อน upload; รูปเก่าจาก Drive ต้องประเมินการดึง/แปลงรูปและสิทธิ์เข้าถึงเป็นงาน migration แยก พร้อมรายงานรูปที่หายหรือจับคู่ไม่ได้
@@ -208,7 +208,7 @@ Auditor/Admin (ต้อง sign-in)
 - `date` คือวันที่ประเมินที่ Auditor เลือก; `ts` คือเวลาบันทึกจาก Google
 - `h1` คือ benchmark Efficiency/H1 ล่าสุดต่อไลน์; PTP ใช้ target/actual เพื่อคำนวณ PTP Hit; `ms` คือจำนวนพนักงานที่มี Multi-skill จาก `MS_Actual`; `hc` คือ Headcount/ตัวหาร
 - `ext` เป็นแหล่งที่มา/ตัวบ่งชี้ external WEB; ค่าว่างคือไม่ระบุ และไม่จำเป็นต้องนำเข้าใน schema ระยะแรก
-- คะแนน checklist มี 73 เกณฑ์; เจ้าของงานยืนยันว่า `null` ที่หมายถึง N/A/ไม่ตรวจให้นับเป็น 0 และคงตัวหารเดิมตาม ratio rule; ต้องบันทึกกติกานี้กับ assessment version และตรวจว่า input `null` แยกจาก 0 ได้ใน data contract
+- คะแนน checklist ปัจจุบันมี 73 เกณฑ์; ให้ยึดพฤติกรรมจากโค้ดเป็น baseline: `null` ไม่รวมในตัวหารของ `ratio` และหัวข้อที่ทุกค่าเป็น `null` คืน `null` ก่อนที่ aggregate จะใช้ logic เดิมของรายงาน; ห้ามอนุมานหรือเปลี่ยน semantics เป็น `null = 0` โดยไม่อนุมัติ
 - ผู้ประเมินรองรับหลายคนในอนาคต แต่เลือกจาก auditor master เท่านั้น; ข้อมูลประวัติต้องมี ID reference และชื่อ snapshot
 - Viewer เปิดหน้า Assess แบบ read-only โดยเห็น criteria snapshot ของ audit, Daily report, Line results, Action plan, Summary และ Executive ได้; อนุญาตให้รายงานแสดงชื่อ Auditor, ผู้รับผิดชอบ/รายละเอียด Action, due date/status และรูปหลักฐาน; ไม่เปิด Line model, Auditor master หรือหน้า Assessment criteria master โดยตรง
 - audit มี findings ได้หลายรายการ; finding มี actions ได้ศูนย์หรือหลายรายการ; รูปหลักฐานผูกได้กับ audit/finding/action โดยเก็บไฟล์ใน object storage และ metadata ในฐานข้อมูล
@@ -316,14 +316,14 @@ ORDER BY a.closed_at ASC;
 - **ระบบปัจจุบัน:** Frontend คง Static Read-only; ยังไม่เชื่อม Supabase, เพิ่ม login/สิทธิ์, sync หรือเขียน production data
 - **PoC ที่อนุมัติ:** สร้าง/ทดสอบ schema/Auth/RLS ใน staging ด้วยข้อมูลทดสอบหรือข้อมูลปกปิดเท่านั้น; ห้าม import ข้อมูล production หรือใช้ service key ใน frontend
 - **ต้องอนุมัติแยกก่อน production:** ยืนยัน schema และงบ/ข้อจำกัด, ขอบเขตข้อมูล Viewer, ย้าย production data/รูป, เปิด login/การเขียน, ยุติ GAS/Sheets และ production deployment
-- ห้ามเก็บรหัสผ่าน, service key หรือ credential ใด ๆ ในไฟล์ Static; การซ่อนหน้า/ปุ่มใน JavaScript ไม่ใช่การควบคุมสิทธิ์ที่ปลอดภัย
+- ห้ามเก็บ production password, service key หรือ credential จริงในไฟล์ Static; ยกเว้น Admin prototype ชั่วคราวที่คงไว้เพื่อพัฒนา ซึ่งมีรหัสทดสอบฝังใน client และไม่ใช่ security boundary/authentication; ห้ามใช้ป้องกันข้อมูลหรือเปิด production writes
 
 ## การอนุมัติ
 
-เจ้าของงานอนุมัติให้ดำเนินการขั้นที่ 1–2 และภายหลังอนุมัติขั้นที่ 3–4 แล้ว โดยกำหนด `g1.json`/Self เป็นแหล่งข้อมูล, คงรายงานเดิมรวม Executive และไม่ใช้รหัส Admin ในเว็บ Static
+เจ้าของงานอนุมัติให้ดำเนินการขั้นที่ 1–2 และภายหลังอนุมัติขั้นที่ 3–4 แล้ว โดยกำหนด `g1.json`/Self เป็นแหล่งข้อมูลและคงรายงานเดิมรวม Executive; ล่าสุดสั่งให้คืน Admin prototype ไว้ระหว่างพัฒนา และให้ถอด/แทนที่เมื่อ backend authentication พร้อม
 
 **สถานะการตัดสินใจระยะที่ 2 (อัปเดต 2026-12-15):** ยืนยันแล้วว่า Supabase (PostgreSQL + Auth + Storage) และ Cloudflare Pages เป็นแพลตฟอร์มเป้าหมาย; Viewer ไม่ต้อง sign-in และเปิดหน้า/รายงานตามรายการในหัวข้อ 2.2; Auditor เลือกได้จาก roster ที่ยืนยันว่าครบถ้วนและรองรับหลายคน พร้อม auditor master reference/name snapshot; audit ต้องผูก assessment version; ความหมาย `date`, `ts`, KPI, `ext`, ms/hc และความสัมพันธ์ audit/finding/action/photo บันทึกไว้ในหัวข้อ 2.8; Auditor แก้ไขได้ก่อนส่งเท่านั้น และหลังส่ง Admin ต้องปลดล็อกพร้อมประวัติ; เจ้าของงานจะลบรูปด้วยตนเองใน Supabase ประมาณทุก 3 เดือน; ใช้ Supabase Free ใน production ช่วงเริ่มต้นประมาณ 3 เดือนแล้ววางแผนย้ายไป server บริษัท; เจ้าของงานเป็นผู้ push GitHub เอง; อนุมัติ staging-only schema/Auth/RLS PoC ด้วยข้อมูลทดสอบหรือปกปิดแล้ว
 
-**ประเด็นค้างก่อนปิด data/security contract:** (1) การจัดการ auditor ที่ถูกนำออกจาก roster โดยไม่ทำลายประวัติ; (2) reconciliation source-of-truth, รูปที่ failed และ mapping ระหว่างรูปกับ audit ก่อน migration. กติกา N/A, ขอบเขต Assess แบบ read-only/criteria snapshot และ Viewer-visible fields ตามที่ระบุข้างต้นได้รับการยืนยันจากเจ้าของงานแล้ว
+**ประเด็นค้างก่อนปิด data/security contract:** (1) การจัดการ auditor ที่ถูกนำออกจาก roster โดยไม่ทำลายประวัติ; (2) reconciliation source-of-truth, รูปที่ failed และ mapping ระหว่างรูปกับ audit ก่อน migration. ขอบเขต Assess แบบ read-only/criteria snapshot และ Viewer-visible fields ตามที่ระบุข้างต้นได้รับการยืนยันแล้ว; พฤติกรรม `null` ให้ยึด logic ปัจจุบันตามข้อกำหนด migration ไม่ใช่เปลี่ยนไปนับเป็น 0
 
 การอนุมัติ PoC ไม่ใช่การอนุมัติ production schema/งบประมาณ, การนำข้อมูลจริงเข้า Supabase หรือ deploy production; ก่อน go-live ต้องยืนยันขอบเขตข้อมูลสาธารณะสำหรับ Viewer และความพร้อม/ขอบเขตของ server บริษัท ส่วนการเปิดระบบเขียน, ย้าย production data/รูป, ลบไฟล์จริง และ cutover ต้องผ่านการตรวจรับ/อนุมัติตามแต่ละจุดในแผน

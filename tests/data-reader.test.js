@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { createDataReader, groupFindings, matchFindings, getLatestIssueStatuses, countLatestIssueStatuses } = require('../data-reader.js');
+const { createDataReader, createReadOnlyAdapter, groupFindings, matchFindings, getLatestIssueStatuses, countLatestIssueStatuses } = require('../data-reader.js');
 
 const dataDir = path.join(__dirname, '..', 'data');
 const manifest = JSON.parse(fs.readFileSync(path.join(dataDir, 'manifest.json'), 'utf8'));
@@ -25,6 +25,31 @@ test('identifies latest open issues that remain from before the selected date', 
     { line: 'Line 1', topic: 1, date: '2026-12-10', status: 'Done' },
     { line: 'Line 1', topic: 2, date: '2026-12-08', status: 'Open' }
   ]);
+});
+
+test('exposes only the static reader contract and propagates read errors', async () => {
+  const readError = new Error('source unavailable');
+  const adapter = createReadOnlyAdapter({
+    getConfig: async () => ({ lines: [] }),
+    getAudits: async (from, to) => ({ from, to }),
+    getKPI: async () => [],
+    getAssessment: async () => [],
+    getFindings: async () => [],
+    getActions: async () => { throw readError; }
+  });
+
+  assert.deepEqual(adapter.operationNames, [
+    'getConfig', 'getAudits', 'getKPI', 'getAssessment', 'getFindings', 'getActions'
+  ]);
+  assert.deepEqual(await adapter.call('getAudits', '2026-12-01', '2026-12-02'), {
+    from: '2026-12-01',
+    to: '2026-12-02'
+  });
+  await assert.rejects(adapter.call('saveAudit', {}), /Read-only mode does not allow "saveAudit"/);
+  await assert.rejects(adapter.call('adminCheck', 'token'), /Read-only mode does not allow "adminCheck"/);
+  await assert.rejects(adapter.call('toString'), /Read-only mode does not allow "toString"/);
+  await assert.rejects(adapter.call('getActions', '2026-12-01'), error => error === readError);
+  assert.throws(() => createReadOnlyAdapter({}), /missing required operation "getConfig"/);
 });
 
 function fileFetch(overrides) {

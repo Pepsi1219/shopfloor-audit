@@ -1,4 +1,4 @@
-window.APP_VER = '0.1.21';
+window.APP_VER = '0.1.24';
 (function(){
   function bar(msg, key, params){
     var el = document.getElementById('errbar');
@@ -1065,19 +1065,16 @@ const PASS_MIN = 90;
 const LEVELS = [['ผ่าน',PASS_MIN,'#1f8a5b'],['ไม่ผ่าน',0,'#c23a3a']];
 const level = p => p == null ? null : LEVELS.find(l => p >= l[1])[0];
 function topicScore(tp, scores){
-  let pass = 0, ans = 0; for (let k=0;k<tp.n;k++){ const v = scores[tp.first+k]; if (v != null) { ans++; if (+v === 1) pass++; } }
-  if (!ans) return null;
-  return TOPIC_RULE === 'all' ? (pass === ans ? tp.points : 0) : tp.points * pass / ans;
+  return window.NiseRules.topicScore(tp, scores, TOPIC_RULE);
 }
-const hitOf = (t, a) => { t = parseFloat(t); a = parseFloat(a); return t > 0 && a >= 0 ? Math.min(100, a/t*100) : null; };
+const hitOf = (t, a) => window.NiseRules.hitOf(t, a);
  
 const ACTUAL_DEADLINE_HOUR = 10;
 const kpiMissing = k => !k || ['effT','effA','qT','qA','ptpT','ptpA'].some(f => k[f] === '' || k[f] == null || isNaN(parseFloat(k[f])));
 function deadlineOf(dateStr){ const [y,m,d] = dateStr.split('-').map(Number); return new Date(y, m-1, d+1, ACTUAL_DEADLINE_HOUR, 0, 0); }
 const canEditKPI = () => false;
 function totalOf(k, proc, zeroMissing){
-  const parts = [[hitOf(k.effT,k.effA),W_EFF],[hitOf(k.qT,k.qA),W_Q],[hitOf(k.ptpT,k.ptpA),W_PTP],[proc,W_PROC]].map(x => zeroMissing && x[0]==null ? [0,x[1]] : x).filter(x=>x[0]!=null);
-  const w = parts.reduce((s,x)=>s+x[1],0); return w ? parts.reduce((s,x)=>s+x[0]*x[1],0)/w : null;
+  return window.NiseRules.totalOf(k, proc, zeroMissing, [W_EFF, W_Q, W_PTP, W_PROC]);
 }
 
  
@@ -1153,30 +1150,20 @@ function summarize(a){
   const scores = scoresForAssessment(a);
   if (!scores) return null;
   const cats = {}; CATS.forEach(c=>cats[c.key]=0);
-  let proc = 0;
-  TOPICS.forEach(tp => { const s = topicScore(tp, scores) || 0; cats[tp.cat] += s; proc += s; });
+  const process = window.NiseRules.processScore(TOPICS, scores, TOPIC_RULE);
+  TOPICS.forEach((tp, index) => { cats[tp.cat] += process.topicScores[index] || 0; });
+  const proc = process.score;
   const hit = {}; CATS.forEach(c=>hit[c.key]=cats[c.key]/c.max*100);
   const k = a.k || {};
   const missing = kpiMissing(k), open = a.date ? canEditKPI(a.date) : false;
-  const procPct = proc/PROC_MAX*100, total = totalOf(k, procPct, missing && !open);
+  const procPct = process.percent, total = totalOf(k, procPct, missing && !open);
   return {...a, scores, k, cats, hit, proc, procPct, effHit:hitOf(k.effT,k.effA), qHit:hitOf(k.qT,k.qA), ptpHit:hitOf(k.ptpT,k.ptpA), pct: total, grade: level(total), pendingKPI: missing && open, missingKPI: missing};
 }
 
  
 const staticDataReader = window.NiseDataReader.createDataReader();
-const READ_OPERATIONS = {
-  getConfig: () => staticDataReader.getConfig(),
-  getAudits: (from, to) => staticDataReader.getAudits(from, to),
-  getKPI: (from, to) => staticDataReader.getKPI(from, to),
-  getAssessment: () => staticDataReader.getAssessment(),
-  getFindings: date => staticDataReader.getFindings(date),
-  getActions: date => staticDataReader.getActions(date)
-};
-function call(fn, ...args){
-  const operation = READ_OPERATIONS[fn];
-  if (!operation) return Promise.reject(new Error('Read-only mode does not allow "' + fn + '".'));
-  return operation(...args);
-}
+const DATA_ADAPTER = window.NiseDataReader.createReadOnlyAdapter(staticDataReader);
+function call(operation, ...args){ return DATA_ADAPTER.call(operation, ...args); }
 const cache = {};
  
 const CACHE_MS = 30000, cacheAt = {};
@@ -1219,6 +1206,11 @@ const buName = b => b || I18N.t('common.otherBU');
 const lineModelName = model => `${model.bu} ${model.line}`;
 const lineModelsForBU = (bu, activeOnly) => LINE_MODELS.filter(model => model.bu === bu && (!activeOnly || model.active));
 const activeLineModels = bu => LINE_MODELS.filter(model => model.active && (!bu || model.bu === bu));
+const configuredReportLines = () => (CUR_BU
+  ? lineModelsForBU(CUR_BU, false)
+  : LINE_MODELS.filter(model => !isVer(model.bu)))
+  .map(lineModelName)
+  .filter((line,index,lines) => lines.findIndex(x => sameLine(x,line)) === index);
 const isLineActive = line => LINE_MODELS.some(model => model.active && sameLine(lineModelName(model), line));
 const isLineConfigured = line => LINE_MODELS.some(model => sameLine(lineModelName(model), line));
 const isKPILine = line => !LINE_MODELS.length || isLineActive(line);
@@ -1287,7 +1279,7 @@ function setPhoto(no, data){
   PH_REV++;
   const b = document.querySelector(`[data-cam="${no}"]`); if (!b) return;
   b.classList.toggle('has', !!list.length);
-  b.style.backgroundImage = list.length ? `url('${photoSrc(list[list.length-1], 200)}')` : '';
+  b.style.backgroundImage = list.length ? cssImageUrl(list[list.length-1]) : '';
   if (list.length > 1) b.dataset.n = list.length; else b.removeAttribute('data-n');
   b.setAttribute('aria-label', list.length
     ? I18N.t('assessment.ui.photo', {code:TOPIC[no].code})
@@ -1982,6 +1974,7 @@ function buildBuBars(){
         const toggle = e.target.closest('[data-bu-line-toggle]');
         if (toggle) {
           SHOW_ALL_AUDIT_LINES = !SHOW_ALL_AUDIT_LINES;
+          sbRankPage = 0;
           syncReportLineToggle();
           route(PAGE);
           return;
@@ -2011,13 +2004,8 @@ function applyAdmin(){
   if (READY && PAGE === 'daily') renderDailyLines();
   if (READY && PAGE === 'exec' && !isAdmin()) go('home');
 }
-async function adminInit(){
-  const t = store.get('nise-admin', '');
-  if (t) { try { const r = await call('adminCheck', t); ADMIN = r && r.ok ? t : ''; } catch(e) { ADMIN = ''; } if (!ADMIN) store.set('nise-admin', ''); }
-  applyAdmin();
-}
 function adminModal(){
-  const alreadyAdmin=isAdmin();
+  const alreadyAdmin = isAdmin();
   const el = document.createElement('div'); el.className = 'scrim';
   el.innerHTML = `<div class="modal manage-modal" role="dialog" aria-modal="true" aria-labelledby="admin-dialog-title">
     <div class="manage-modal-head"><div><h3 id="admin-dialog-title" data-i18n="${alreadyAdmin?'manage.admin.access':'manage.admin.loginTitle'}">${esc(MT(alreadyAdmin?'admin.access':'admin.loginTitle'))}</h3><div class="sub" style="margin:0" data-i18n="${alreadyAdmin?'manage.admin.prototypeTitle':'manage.admin.browserOnly'}">${esc(MT(alreadyAdmin?'admin.prototypeTitle':'admin.browserOnly'))}</div></div><button type="button" class="btn" data-a="close" aria-label="${esc(MT('admin.close'))}" data-i18n-aria-label="manage.admin.close">×</button></div>
@@ -2025,21 +2013,21 @@ function adminModal(){
     ${alreadyAdmin?`<div class="manage-form-actions"><button type="button" class="btn" data-a="close" data-i18n="manage.admin.close">${esc(MT('admin.close'))}</button><button type="button" class="btn pri" data-a="logout" data-i18n="manage.admin.logout">${esc(MT('admin.logout'))}</button></div>`:''}
   </div>`;
   document.body.appendChild(el);
-  const passwordInput=el.querySelector('#admin-password');
-  if(passwordInput)passwordInput.focus();
+  const passwordInput = el.querySelector('#admin-password');
+  if (passwordInput) passwordInput.focus();
   el.addEventListener('click', e => {
-    if(e.target===el||e.target.closest('[data-a="close"]')){el.remove();return;}
-    if(e.target.closest('[data-a="logout"]')){ADMIN='';applyAdmin();el.remove();go('home');toast(MT('admin.logoutSucceeded'));}
+    if (e.target === el || e.target.closest('[data-a="close"]')) { el.remove(); return; }
+    if (e.target.closest('[data-a="logout"]')) { ADMIN = ''; applyAdmin(); el.remove(); go('home'); toast(MT('admin.logoutSucceeded')); }
   });
-  const form=el.querySelector('#admin-login-form');
-  if(form)form.addEventListener('submit',e=>{
+  const form = el.querySelector('#admin-login-form');
+  if (form) form.addEventListener('submit', e => {
     e.preventDefault();
-    if(form.elements.password.value!=='1234'){
-      openAdminModalError(form,'manage.admin.invalidPassword');
+    if (form.elements.password.value !== '1234') {
+      openAdminModalError(form, 'manage.admin.invalidPassword');
       form.elements.password.select();
       return;
     }
-    ADMIN='prototype-admin';applyAdmin();el.remove();go('line-model');toast(MT('admin.loginSucceeded'));
+    ADMIN = 'prototype-admin'; applyAdmin(); el.remove(); go('line-model'); toast(MT('admin.loginSucceeded'));
   });
 }
 /* หน้าประเมิน: แสดง Target / Actual ที่ Admin กรอกไว้แล้วของไลน์+วันนี้ (อ่านอย่างเดียวสำหรับ auditor) */
@@ -2499,7 +2487,6 @@ function bindHome(){
     setTheme(THEME === 'dark' ? 'light' : 'dark');
     updateThemeToggleLabel();
   });
-  $('#admin-btn').addEventListener('click', adminModal);
   $('#qr-btn').addEventListener('click', showQR);
   $('#as-back').addEventListener('click', () => { go('home'); pickBU(CUR_BU); });
   $('#blank-btn').addEventListener('click', printBlank);
@@ -2560,7 +2547,7 @@ function sortLinesByAudit(lines, submittedLines){
 }
 
 /* latest audit per line for a list */
-function latestBy(list, keyFn){ const m = new Map(); list.forEach(a => { const k = keyFn(a); const p = m.get(k); if (!p || a.ts > p.ts) m.set(k, a); }); return m; }
+function latestBy(list, keyFn){ return window.NiseRules.latestBy(list, keyFn); }
 const mbar = p => `<div class="mbar"><span><i style="width:${Math.min(100,p)}%;background:${col(p)}"></i></span><b>${f1(p)}%</b></div>`;
 
 /* =================== PAGE 2 : DAILY =================== */
@@ -2630,7 +2617,10 @@ function lineIssues(g){
     return { tp, title, subtitle, n: who.length, lost, crit, notes };
   }).filter(x => x.n).sort((a, b) => b.n - a.n || b.lost - a.lost || a.tp.no - b.tp.no);
 }
-const phLinks = l => phList(l).map((u, k) => ` <a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--brand);white-space:nowrap">📷 ${esc(I18N.t('assessment.ui.photoAlt', {number:k+1}))}</a>`).join('');
+const phLinks = l => phList(l).map((u, k) => {
+  const safeUrl = photoUrl(u);
+  return safeUrl ? ` <a href="${esc(safeUrl)}" target="_blank" rel="noopener" style="color:var(--brand);white-space:nowrap">📷 ${esc(I18N.t('assessment.ui.photoAlt', {number:k+1}))}</a>` : '';
+}).join('');
 const audLabel = a => buOf(a.line) || '';
 async function renderDaily(){
   const date = $('#d-date').value || reportToday(), type = AUDIT_TYPE; REPORT_DATE = date;
@@ -2821,11 +2811,11 @@ async function renderDaily(){
     pageLines.forEach(l => {
       const g = groups.get(l), A = g.length ? avgAudit(g) : null, roster = audsOf(l);
       const lineParts = l.match(/^(.*?)\s+(Line\s+\S+)$/i), displayLine = lineParts ? `${esc(lineParts[1])}<br><span style="font-weight:400">${esc(lineParts[2])}</span>` : esc(l);
-      body += A ? `<tr class="lrow"><td><b>${displayLine}</b></td>${CATS.map(c=>hc(A.hit[c.key], 1)).join('')}<td class="n"><span style="font-size:12.5px;color:var(--muted)">${f1(A.procPct)}%</span></td>${hc(A.effHit,1)}${hc(A.qHit,1)}${hc(A.ptpHit,1)}<td>${mbar(A.pct)}</td><td class="n"><span class="lvl lvl-${A.grade}">${esc(reportGrade(A.grade))}</span></td></tr>`
+      body += A ? `<tr class="lrow"><td><b>${displayLine}</b></td>${CATS.map(c=>hc(A.hit[c.key], 1)).join('')}<td class="n"><span class="dtab-process-score">${f1(A.procPct)}%</span></td>${hc(A.effHit,1)}${hc(A.qHit,1)}${hc(A.ptpHit,1)}<td>${mbar(A.pct)}</td><td class="n"><span class="lvl lvl-${A.grade}">${esc(reportGrade(A.grade))}</span></td></tr>`
             : `<tr class="lrow"><td><b>${displayLine}</b></td>${CATS.map(()=>hc(null)).join('')}<td class="n">–</td>${hc(null)}${hc(null)}${hc(null)}<td></td><td class="n"></td></tr>`;
       g.forEach(a => {
         const parts = a.auditor.trim().split(/\s+/), displayAuditor = parts.length > 1 ? `${parts[0]} ...` : a.auditor;
-        body += `<tr class="arow"><td><button type="button" class="dline" data-da="${esc(a.id)}" title="${esc(a.auditor)}">${esc(displayAuditor)}</button></td>${CATS.map(c=>`<td class="n"><button type="button" class="dcell" data-da="${esc(a.id)}" data-dc="${c.key}" title="${esc(rT('reports.daily.failedCriteriaTitle', {category:tCat(c)[0],score:scN(a.cats[c.key]),max:c.max}))}"><span class="cell ${cls(a.hit[c.key])}">${fmtInt(Math.round(a.hit[c.key]))}%</span></button></td>`).join('')}<td class="n"><span style="font-size:12.5px;color:var(--muted)">${f1(a.procPct)}%</span></td>${hc(a.effHit)}${hc(a.qHit)}${hc(a.ptpHit)}<td>${a.pct!=null?mbar(a.pct):'–'}${a.pendingKPI?`<span class="tag" style="background:#fff5d1;color:#7a5600">${esc(rT('reports.daily.pendingActual'))}</span>`:''}</td><td class="n">${a.grade?`<span class="lvl lvl-${a.grade}">${esc(reportGrade(a.grade))}</span>`:''}</td></tr>`;
+        body += `<tr class="arow"><td><button type="button" class="dline" data-da="${esc(a.id)}" title="${esc(a.auditor)}">${esc(displayAuditor)}</button></td>${CATS.map(c=>`<td class="n"><button type="button" class="dcell" data-da="${esc(a.id)}" data-dc="${c.key}" title="${esc(rT('reports.daily.failedCriteriaTitle', {category:tCat(c)[0],score:scN(a.cats[c.key]),max:c.max}))}"><span class="cell ${cls(a.hit[c.key])}">${fmtInt(Math.round(a.hit[c.key]))}%</span></button></td>`).join('')}<td class="n"><span class="dtab-process-score">${f1(a.procPct)}%</span></td>${hc(a.effHit)}${hc(a.qHit)}${hc(a.ptpHit)}<td>${a.pct!=null?mbar(a.pct):'–'}${a.pendingKPI?`<span class="tag" style="background:#fff5d1;color:#7a5600">${esc(rT('reports.daily.pendingActual'))}</span>`:''}</td><td class="n">${a.grade?`<span class="lvl lvl-${a.grade}">${esc(reportGrade(a.grade))}</span>`:''}</td></tr>`;
       });
       roster.filter(r => !g.some(a => a.auditor.trim().toLowerCase() === r.name.toLowerCase())).forEach(r => {
         const parts = r.name.trim().split(/\s+/), displayName = parts.length > 1 ? `${parts[0]} ...` : r.name;
@@ -3315,7 +3305,7 @@ function drawIMP(){
         subs.map((s, k) => { const i = tp.first + k, rt = IMP.rate[i], nP = Math.round(rt * g.length);
           return rt >= 1 ? `<div class="im-it lock" title="ทุก auditor ให้ผ่าน · ล็อก"><span class="bx">✓</span><span>${esc(s)}</span><span class="rt">${nP}/${g.length} 🔒</span></div>`
             : `<button type="button" class="im-it open" data-i="${i}" aria-pressed="${!!IMP.items[i]}"><span class="bx">✓</span><span>${esc(s)}</span><span class="rt">${IMP.items[i] ? 'แก้ไขแล้ว' : `${nP}/${g.length} ผ่าน`}</span></button>`; }).join('')
-      }</div><div class="ev">${allok ? '✓ ผ่านทุกคน' : `<textarea data-imn="${no}" placeholder="สิ่งที่ปรับปรุง / หลักฐาน">${esc(IMP.notes[no] || '')}</textarea><div class="im-ph">${ph.map((u, k) => `<button type="button" data-imz="${no}|${k}" style="background-image:url('${esc(photoSrc(u, 200))}')" aria-label="รูปหลังปรับปรุง ${k+1}"><span class="x" data-imd="${no}|${k}">×</span></button>`).join('')}${ph.length < MAX_PHOTOS ? `<button type="button" class="add" data-imc="${no}" aria-label="ถ่ายรูปหลังปรับปรุง">📷</button>` : ''}</div>`}</div></div>`;
+      }</div><div class="ev">${allok ? '✓ ผ่านทุกคน' : `<textarea data-imn="${no}" placeholder="สิ่งที่ปรับปรุง / หลักฐาน">${esc(IMP.notes[no] || '')}</textarea><div class="im-ph">${ph.map((u, k) => `<button type="button" data-imz="${no}|${k}" style="background-image:${esc(cssImageUrl(u))}" aria-label="รูปหลังปรับปรุง ${k+1}"><span class="x" data-imd="${no}|${k}">×</span></button>`).join('')}${ph.length < MAX_PHOTOS ? `<button type="button" class="add" data-imc="${no}" aria-label="ถ่ายรูปหลังปรับปรุง">📷</button>` : ''}</div>`}</div></div>`;
     });
     h += `</div>`;
   });
@@ -3654,7 +3644,7 @@ function apItem(date, l, n, x){
 }
 /* รูปหลังแก้ (สูงสุด 5 รูป) */
 function afterHTML(list, code, ro){ list = list || [];
-  return list.map((u, i) => `<button type="button" data-ph="${esc(u)}" data-cap="${esc(code + ' · ' + I18N.t('reports.action.afterFix'))}" style="background-image:url('${esc(/^data:/.test(u) ? u : photoSrc(u, 400))}')" aria-label="${esc(I18N.t('reports.action.photoAfterFixAlt', {number:i+1}))}"><svg class="ap-photo-hidden-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m21 15-5-5L5 20"></path></svg>${ro ? '' : `<i data-afdel="${i}" title="${esc(I18N.t('reports.action.deletePhoto'))}">×</i>`}</button>`).join('')
+  return list.map((u, i) => `<button type="button" data-ph="${esc(photoUrl(u))}" data-cap="${esc(code + ' · ' + I18N.t('reports.action.afterFix'))}" style="background-image:${esc(cssImageUrl(u))}" aria-label="${esc(I18N.t('reports.action.photoAfterFixAlt', {number:i+1}))}"><svg class="ap-photo-hidden-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m21 15-5-5L5 20"></path></svg>${ro ? '' : `<i data-afdel="${i}" title="${esc(I18N.t('reports.action.deletePhoto'))}">×</i>`}</button>`).join('')
     + (ro ? (list.length ? '' : `<span class="none" title="${esc(I18N.t('reports.action.noPhoto'))}" aria-label="${esc(I18N.t('reports.action.noPhoto'))}"><svg class="ap-no-photo-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m21 15-5-5L5 20M3 3l18 18"></path></svg></span>`) : list.length < 5 ? `<span class="ap-pk"><label class="ap-add">📷 ${esc(I18N.t('reports.action.takePhoto'))}<input type="file" accept="${IMG_ACCEPT}" capture="environment" data-afadd hidden></label><label class="ap-add">🖼️ ${esc(I18N.t('reports.action.choosePhoto'))}<input type="file" accept="${IMG_ACCEPT}" data-afadd hidden></label></span>` : ''); }
 function apAfter(row, list){ const k = row.dataset.ak, a = Object.assign({}, AP.acts.get(k) || {}, {after: list}); AP.acts.set(k, a);
   row.querySelector('.ap-col.af .ap-ph').innerHTML = afterHTML(list, row.querySelector('.cd').textContent); apSave(row, true); }
@@ -3670,13 +3660,14 @@ function apSave(row, now){
 }
 function apZoom(u, cap){
   const el = document.createElement('div'); el.className = 'scrim';
-  el.innerHTML = `<div class="modal ap-zoom" role="dialog" aria-modal="true" style="width:min(100%,900px)" data-photo-url="${esc(u)}" data-photo-caption="${esc(cap)}"><h3>${esc(cap)}</h3><img src="${esc(photoSrc(u, 1600))}" alt="">${/^https?:/.test(u) ? `<div class="note"><a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--brand)">${esc(I18N.t('reports.action.openOriginal'))}</a></div>` : ''}<div class="ctl" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-a="close">${esc(I18N.t('reports.action.close'))}</button></div></div>`;
+  const safeUrl = photoUrl(u);
+  el.innerHTML = `<div class="modal ap-zoom" role="dialog" aria-modal="true" style="width:min(100%,900px)" data-photo-url="${esc(safeUrl)}" data-photo-caption="${esc(cap)}"><h3>${esc(cap)}</h3><img src="${esc(safeUrl)}" alt="">${/^https:\/\//i.test(safeUrl) ? `<div class="note"><a href="${esc(safeUrl)}" target="_blank" rel="noopener" style="color:var(--brand)">${esc(I18N.t('reports.action.openOriginal'))}</a></div>` : ''}<div class="ctl" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-a="close">${esc(I18N.t('reports.action.close'))}</button></div></div>`;
   document.body.appendChild(el);
   bindAPZoomDismiss(el);
 }
 function apZoomGallery(photos, cap){
   const el = document.createElement('div'); el.className = 'scrim';
-  el.innerHTML = `<div class="modal ap-zoom" role="dialog" aria-modal="true" style="width:min(100%,900px)" data-gallery-photos="${esc(JSON.stringify(photos))}" data-gallery-caption="${esc(cap)}"><h3>${esc(cap)}</h3><div class="ap-photo-gallery">${photos.map((p, i) => `<figure><img src="${esc(photoSrc(p.u, 1600))}" alt="${esc(I18N.t('reports.action.finding'))} ${i + 1}">${p.by ? `<figcaption>${esc(p.by)}</figcaption>` : ''}${/^https?:/.test(p.u) ? `<a href="${esc(p.u)}" target="_blank" rel="noopener">${esc(I18N.t('reports.action.openOriginal'))}</a>` : ''}</figure>`).join('')}</div><div class="ctl" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-a="close">${esc(I18N.t('reports.action.close'))}</button></div></div>`;
+  el.innerHTML = `<div class="modal ap-zoom" role="dialog" aria-modal="true" style="width:min(100%,900px)" data-gallery-photos="${esc(JSON.stringify(photos))}" data-gallery-caption="${esc(cap)}"><h3>${esc(cap)}</h3><div class="ap-photo-gallery">${photos.map((p, i) => { const safeUrl = photoUrl(p.u); return `<figure><img src="${esc(safeUrl)}" alt="${esc(I18N.t('reports.action.finding'))} ${i + 1}">${p.by ? `<figcaption>${esc(p.by)}</figcaption>` : ''}${/^https:\/\//i.test(safeUrl) ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener">${esc(I18N.t('reports.action.openOriginal'))}</a>` : ''}</figure>`; }).join('')}</div><div class="ctl" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-a="close">${esc(I18N.t('reports.action.close'))}</button></div></div>`;
   document.body.appendChild(el);
   bindAPZoomDismiss(el);
 }
@@ -3959,12 +3950,11 @@ function avatar(l){
   const ini = esc((lineLab(l).match(/\d+/)||[lineLab(l).slice(0,2)])[0]);
   return `<span class="av">${ini}${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
 }
-const photoSrc = v => /^data:/.test(v || '') ? v : photoUrl(v);
-function photoUrl(v){
-  return v ? String(v) : '';
-}
+const photoSrc = v => photoUrl(v);
+const photoUrl = v => window.NiseUrlSafety.safeMediaUrl(v);
+const cssImageUrl = v => window.NiseUrlSafety.cssImageUrl(v);
 const arrow = (d, unit='') => d == null ? '' : `<span class="${d>=0?'up':'down'}">${d>=0?'▲':'▼'}${f1(Math.abs(d))}${unit}</span>`;
-const lineArrow = d => d == null ? '' : `<span class="${d>=0?'up':'down'}">${d>=0?'▲':'▼'}${Math.abs(d)} line</span>`;
+const lineArrow = d => d == null ? '' : `<span class="${d>=0?'up':'down'}">${d>=0?'▲':'▼'}${Math.abs(d)}&nbsp;line</span>`;
 
 const SB_RANK_PAGE_SIZE = 7;
 let sbRankPage = 0;
@@ -4331,6 +4321,7 @@ function syncPeriodBUFilter(){
 function mountPeriodSummaryHeatRow(){
   const summarySlide = $('#sr-slide');
   const heatCard = $('#w-heat').closest('.card');
+  heatCard?.classList.add('sr-strength-card');
   let row = $('#period-summary-heat-row');
   if (!row) {
     row = document.createElement('div');
@@ -4339,6 +4330,55 @@ function mountPeriodSummaryHeatRow(){
     summarySlide.parentElement.insertBefore(row, summarySlide);
   }
   row.append(summarySlide, heatCard);
+}
+
+function renderTopStrengths(rawP,p){
+  const box = $('#w-heat');
+  if (!box) return;
+  if (!box.dataset.top5HelpBound) {
+    box.dataset.top5HelpBound='true';
+    box.addEventListener('click',e=>{
+      const help=e.target.closest('[data-top5-help]');
+      if(help){e.stopPropagation();openTop5Help(help.dataset.top5Help,help);}
+      const strength=e.target.closest('[data-sr-strength]');
+      if(strength){e.stopPropagation();openSrStrengthDetail(strength);}
+    });
+  }
+  const strengths = TOPICS.map(tp => {
+    const linePass = {};
+    let pass = 0, available = 0;
+    const itemPass = [];
+    rawP.forEach(a => {
+      for (let i=tp.first; i<tp.first+tp.n; i++) {
+        if (+a.scores[i]===1 || +a.scores[i]===0) available++;
+        if (+a.scores[i]===1) {
+          pass++;
+          linePass[a.line] = (linePass[a.line] || 0)+1;
+          itemPass[i] = (itemPass[i] || 0)+1;
+        }
+      }
+    });
+    const pct = available ? pass/available*100 : 0;
+    const mostLine = Object.entries(linePass).sort((a,b)=>b[1]-a[1])[0]?.[0];
+    const bestItem = Object.entries(itemPass).sort((a,b)=>b[1]-a[1])[0]?.[0];
+    return {tp,pct,pass,available,linePass,itemPass,mostLine,bestItem:+bestItem};
+  }).filter(x=>x.available).sort((a,b)=>b.pct-a.pct||b.pass-a.pass).slice(0,5);
+  W.srStrengths=strengths;
+  const rows = strengths.length ? strengths.map((x,i)=>{
+    const label = topicLab(x.tp);
+    const cat = CATS.find(c=>c.key===x.tp.cat);
+    const pct = f1(x.pct);
+    const lineCount = Object.keys(x.linePass).length;
+    const note = x.bestItem!=null ? tCriterion(ITEMS[x.bestItem]) : label[2]?.[0];
+    const colors=['#2E7D4E','#1A4593','#5A3EA0','#B5531C','#127A86'];
+    return `<button type="button" class="sr-fi sr-fi-trigger sr-strength-item" data-sr-strength="${i}" aria-haspopup="dialog" aria-label="${esc(label[0])} · ${esc(pct)}%">
+      <span class="no" style="background:${colors[i]}">${i+1}</span>
+      <div class="bd"><div class="tt"><b>${esc(label[0])}</b><span class="ct" style="background:${cat?CAT_COL[cat.key]:'#7a8698'}">${esc(x.tp.cat)}</span></div>
+      <div class="mt">${esc(ST('topStrengthSummary',{pct,pass:x.pass,lines:lineCount,most:x.mostLine||'–'}))}</div>
+      <div class="cr">• ${esc(note||label[0])}</div></div>
+    </button>`;
+  }).join('') : `<div class="empty">${esc(ST('noData'))}</div>`;
+  box.innerHTML = `<div class="sr-strength-box"><h4><span class="sr-card-title">${esc(ST('strengthTitle'))} · ${esc(srNext(p))}</span><button type="button" class="sr-card-help" data-top5-help="strengths" aria-label="${esc(ST('strengthsHelpTitle'))}" title="${esc(ST('howCalculated'))}">?</button></h4><div class="sr-fx sr-fx-compact sr-strength-list">${rows}</div></div>`;
 }
 
 async function renderPeriod(){
@@ -4359,9 +4399,10 @@ async function renderPeriod(){
   const scopedAudits = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line));
   const cur = scopedAudits.filter(a=>inQ(a,p)), old = prev ? scopedAudits.filter(a=>inQ(a,prev)) : [];
   const kCur = kp.filter(r=>inQ(r,p) && isReportLine(r.line)), kOld = prev ? kp.filter(r=>inQ(r,prev) && isReportLine(r.line)) : [];
+  const auditedLines = [...new Set(cur.map(a=>a.line).filter(l=>inBU(l)&&isReportLine(l)))];
   const lines = SHOW_ALL_AUDIT_LINES
-    ? [...new Set(cur.map(a=>a.line).filter(l=>inBU(l)&&isReportLine(l)))]
-    : [...new Set([...BL(), ...cur.map(a=>a.line).filter(l=>inBU(l)&&isReportLine(l))])];
+    ? [...new Set([...configuredReportLines(), ...auditedLines])]
+    : [...new Set([...BL(), ...auditedLines])];
   const effOf = (kr, ar) => { const k = kr.map(r=>r.eff).filter(v=>v!=null&&v!==''&&!isNaN(v)).map(Number); return k.length ? avg(k) : avg(ar.map(a=>parseFloat(a.k.effA)).filter(v=>!isNaN(v))); };
   /* H1 / Multi-skill: ค่าที่กรอกในหัวตารางประเมิน (ล่าสุดของไลน์) → ถ้าไม่มีใช้ชีต Lines / LineKPI */
   const rawP = perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line) && inQ(a,p)));
@@ -4390,9 +4431,11 @@ async function renderPeriod(){
     const kr = kCur.filter(r=>r.line===l), eff = effOf(kr, cur.filter(x=>x.line===l));
     const latest = latestCur.get(l);
     return {l, a, b, n:cur.filter(x=>x.line===l).length, latest: latest?.pct ?? null, latestDate: latest?.date || '', ms: msA(rawP.filter(x=>x.line===l)) || msOf(kr), eff, h1: h1Of(l, rawP)};
-  }).sort((x,y)=> SHOW_ALL_AUDIT_LINES
-    ? lineNumber(x.l) - lineNumber(y.l) || x.l.localeCompare(y.l, undefined, {numeric:true})
-    : (y.a ?? -1) - (x.a ?? -1) || x.l.localeCompare(y.l));
+  }).sort((x,y)=>
+    (y.a ?? -1) - (x.a ?? -1)
+    || lineNumber(x.l) - lineNumber(y.l)
+    || x.l.localeCompare(y.l, undefined, {numeric:true,sensitivity:'base'})
+  );
   renderSBRank(st);
 
   // ---- KPI tiles
@@ -4400,13 +4443,15 @@ async function renderPeriod(){
     ? buList().filter(b => scopedAudits.some(a=>buOf(a.line)===b))
     : activeBUList(buList().filter(b=>CUR_BU?b===CUR_BU:!isVer(b)));
   const A = auditScoreByBUs(cur,auditBUs), B = prev ? auditScoreByBUs(old,auditBUs) : null;
-  const activeLines = activeLineModels(CUR_BU).filter(model => CUR_BU || !isVer(model.bu));
+  const scopedLines = SHOW_ALL_AUDIT_LINES
+    ? (CUR_BU ? lineModelsForBU(CUR_BU, false) : LINE_MODELS.filter(model => !isVer(model.bu)))
+    : activeLineModels(CUR_BU).filter(model => CUR_BU || !isVer(model.bu));
   const submittedLines = new Set(cur.map(a=>a.line).filter(line =>
-    activeLines.some(model => sameLine(line, lineModelName(model)))
+    scopedLines.some(model => sameLine(line, lineModelName(model)))
   ));
-  const expected = activeLines.length, sent = submittedLines.size, rate = expected ? sent/expected*100 : 0;
+  const expected = scopedLines.length, sent = submittedLines.size, rate = expected ? sent/expected*100 : 0;
   const previousSubmittedLines = prev ? new Set(old.map(a=>a.line).filter(line =>
-    activeLines.some(model => sameLine(line, lineModelName(model)))
+    scopedLines.some(model => sameLine(line, lineModelName(model)))
   )) : null;
   const previousSent = previousSubmittedLines?.size ?? null;
   const efficiency = efficiencyByBUs(lines,auditBUs,rawP,kp,p);
@@ -4454,7 +4499,7 @@ async function renderPeriod(){
 
   // ---- grades by line
   const gradeCounts = {pass:0,fail:0,unassessed:0};
-  const gradeLines = SHOW_ALL_AUDIT_LINES ? [...new Set([...BL(), ...lines])] : lines;
+  const gradeLines = lines;
   const summaryByLine = new Map(st.map(row=>[row.l,row]));
   gradeLines.forEach(line => {
     const {a,n} = summaryByLine.get(line) || {};
@@ -4470,6 +4515,7 @@ async function renderPeriod(){
 
   W.sr = { p, prev, idx, lines, st, cur, old, rawP, rawO: prev ? perAuditor(all.filter(a => OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line) && inQ(a,prev))) : [], A, E, H1, MS, summaryBUs, summaryIsAllBU:!CUR_BU };
   renderSR();
+  renderTopStrengths(rawP,p);
   renderDetail(p, prev, uniq, type);
 }
 
@@ -4566,36 +4612,80 @@ function srMain(){
   W.srIssues = tps;
   const NC = ['#E36C0A', '#2E7D4E', '#1A4593', '#5A3EA0', '#B5531C'];
   const fx = tps.length ? tps.map((x,i) => { const L = topicLab(x.tp), mi = +Object.entries(x.it).sort((a,b)=>b[1]-a[1])[0][0], ml = Object.entries(x.ls).sort((a,b)=>b[1]-a[1])[0][0], c = CATS.find(c => c.key === x.tp.cat);
-      return `<button type="button" class="sr-fi sr-fi-trigger" data-sr-issue="${i}" aria-haspopup="dialog" aria-label="${esc(L[0])} · ${esc(ST('times', {n: x.n}))}"><span class="no" style="background:${NC[i]}">${i+1}</span><div class="bd"><div class="tt"><b>${x.tp.no}. ${esc(L[0])}</b><span class="ct" style="background:${CAT_COL[c.key]}">${esc(c.key)}</span></div>
+      return `<button type="button" class="sr-fi sr-fi-trigger" data-sr-issue="${i}" aria-haspopup="dialog" aria-label="${esc(L[0])} · ${esc(ST('times', {n: x.n}))}"><span class="no" style="background:${NC[i]}">${i+1}</span><div class="bd"><div class="tt"><b>${esc(L[0])}</b><span class="ct" style="background:${CAT_COL[c.key]}">${esc(c.key)}</span></div>
         <div class="mt">${esc(L[1])} · ${esc(ST('times', {n: x.n}))} · ${esc(ST('lines', {n: Object.keys(x.ls).length}))} · ${esc(ST('most', {l: ml}))}</div>
         <div class="cr">• ${esc(L[2][mi - x.tp.first] || tCriterion(ITEMS[mi]))}</div>${x.note ? `<div class="nt">${esc(ST('note', {t: x.note.t}))}</div>` : ''}</div></button>`; }).join('')
     : `<div class="empty">${esc(R.cur.length ? ST('none') : ST('noData'))}</div>`;
-  return srWrap(`<div class="sr-body"><div class="sr-box"><h4>${esc(ST('categoryTitle'))} <small>${esc(W.mode === 'week' ? ST('wholeWeek') : ST('wholeMonth'))}</small></h4>${tbl}</div>
-    <div class="sr-box"><h4>${esc(ST('fixFirst'))} · ${esc(srNext(p))}</h4><div class="sr-fx${tps.length > 3 ? ' sr-fx-compact' : ''}">${fx}</div></div></div>`, 'SummaryResult');
+  return srWrap(`<div class="sr-body"><div class="sr-box"><h4><span class="sr-card-title">${esc(ST('fixFirst'))} · ${esc(srNext(p))}</span><button type="button" class="sr-card-help" data-top5-help="issues" aria-label="${esc(ST('issuesHelpTitle'))}" title="${esc(ST('howCalculated'))}">?</button></h4><div class="sr-fx${tps.length > 3 ? ' sr-fx-compact' : ''}">${fx}</div></div></div>`, 'SummaryResult');
 }
+function openSrStrengthDetail(button){
+  const index=Number(button.dataset.srStrength);
+  const x=W.srStrengths?.[index];
+  if(!Number.isInteger(index)||!x)return;
+  const label=topicLab(x.tp);
+  const cat=CATS.find(c=>c.key===x.tp.cat);
+  const pct=f1(x.pct);
+  const itemPass=[];
+  Object.entries(x.itemPass||{}).forEach(([i,n])=>itemPass.push([Number(i),n]));
+  const criteria=itemPass.length
+    ? itemPass.sort((a,b)=>b[1]-a[1]).map(([i,n])=>{
+        const itemLabel=label[2]?.[i-x.tp.first]||tCriterion(ITEMS[i]);
+        return `<div class="top5-detail-row"><span>${esc(itemLabel)}</span><b>${esc(fmtInt(n))}</b></div>`;
+      }).join('')
+    : `<div class="empty">${esc(ST('noData'))}</div>`;
+  const lines=Object.entries(x.linePass).sort((a,b)=>b[1]-a[1]).map(([line,n])=>
+    `<div class="top5-detail-row"><span>${esc(line)}</span><b>${esc(ST('strengthPassCount',{n}))}</b></div>`).join('');
+  const body = `<div class="top5-summary">
+    <div><span>${esc(ST('strengthPassRate'))}</span><b>${pct}%</b></div>
+    <div><span>${esc(ST('strengthPassedCount'))}</span><b>${fmtInt(x.pass)}</b></div>
+    <div><span>${esc(ST('strengthLineCount'))}</span><b>${fmtInt(Object.keys(x.linePass).length)}</b></div>
+  </div>
+  <div class="top5-detail-columns">
+    <section><h4>${esc(ST('topStrengthCriteria'))}</h4><div class="top5-detail-list">${criteria}</div></section>
+    <section><h4>${esc(ST('topStrengthLines'))}</h4><div class="top5-detail-list">${lines}</div></section>
+  </div>`;
+  openExecModal(label[0], `${cat?.key||x.tp.cat} · ${pct}% ${ST('strengthPassRate')}`, body, button, 'strengthDetail');
+}
+
+function openTop5Help(kind, returnFocus){
+  const isStrength = kind==='strengths';
+  const title = ST(isStrength?'strengthsHelpTitle':'issuesHelpTitle');
+  const sub = ST(isStrength?'strengthsHelpSub':'issuesHelpSub');
+  const intro = ST(isStrength?'strengthsHelpIntro':'issuesHelpIntro');
+  const formula = ST(isStrength?'strengthsFormula':'issuesFormula');
+  const steps = isStrength
+    ? [ST('strengthsStep1'),ST('strengthsStep2'),ST('strengthsStep3'),ST('strengthsStep4')]
+    : [ST('issuesStep1'),ST('issuesStep2'),ST('issuesStep3'),ST('issuesStep4')];
+  const body = `<div class="top5-help">
+    <p class="top5-help-intro">${esc(intro)}</p>
+    <div class="top5-help-steps">${steps.map((step,i)=>`<div class="top5-help-step"><span>${i+1}</span><p>${esc(step)}</p></div>`).join('')}</div>
+    <div class="top5-help-formula"><span>${esc(ST('formula'))}</span><strong>${esc(formula)}</strong></div>
+  </div>`;
+  openExecModal(title,sub,body,returnFocus, isStrength?'strengthHelp':'issueHelp');
+}
+
 function srIssueDetail(button){
   const index = Number(button.dataset.srIssue), x = W.srIssues[index];
   if (!Number.isInteger(index) || !x) return;
   const L = topicLab(x.tp), c = CATS.find(c => c.key === x.tp.cat);
   const items = Object.entries(x.it).sort((a,b)=>b[1]-a[1]).map(([i,n]) => {
     const itemIndex = Number(i);
-    return `<div class="sr-issue-row"><span>${esc(L[2][itemIndex - x.tp.first] || tCriterion(ITEMS[itemIndex]))}</span><b>${esc(ST('times', {n}))}</b></div>`;
+    return `<div class="top5-detail-row"><span>${esc(L[2][itemIndex - x.tp.first] || tCriterion(ITEMS[itemIndex]))}</span><b>${esc(ST('times', {n}))}</b></div>`;
   }).join('');
   const lines = Object.entries(x.ls).sort((a,b)=>b[1]-a[1]).map(([line,n]) =>
-    `<div class="sr-issue-row"><span>${esc(line)}</span><b>${esc(ST('times', {n}))}</b></div>`).join('');
+    `<div class="top5-detail-row"><span>${esc(line)}</span><b>${esc(ST('times', {n}))}</b></div>`).join('');
   const notes = x.notes.map(note => `<div class="sr-issue-note">${note.by ? `<b>${esc(note.by)}:</b> ` : ''}${esc(note.t)}</div>`).join('');
-  const el = document.createElement('div'); el.className = 'scrim sr-issue-scrim';
-  el.innerHTML = `<div class="modal sr-issue-modal" role="dialog" aria-modal="true" aria-labelledby="sr-issue-title">
-    <div class="sr-issue-head"><div><span class="sr-issue-cat" style="background:${CAT_COL[c.key]}">${esc(c.key)}</span><h3 id="sr-issue-title">${x.tp.no}. ${esc(L[0])}</h3></div><button type="button" class="btn sm" data-a="close" aria-label="${esc(I18N.t('reports.common.close'))}">×</button></div>
-    <div class="sr-issue-meta"><span>${esc(ST('times', {n:x.n}))}</span><span>${esc(ST('lines', {n:Object.keys(x.ls).length}))}</span></div>
-    <div class="sr-issue-columns"><section><h4>${esc(ST('subCriterion'))}</h4><div class="sr-issue-list">${items}</div></section><section><h4>${esc(ST('linesFound'))}</h4><div class="sr-issue-list">${lines}</div></section></div>
-    ${notes ? `<div class="sr-issue-notes">${notes}</div>` : ''}</div>`;
-  document.body.appendChild(el);
-  const close = () => { el.remove(); document.removeEventListener('keydown', onKey); if (button.isConnected) button.focus(); };
-  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
-  el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-a="close"]')) close(); });
-  document.addEventListener('keydown', onKey);
-  el.querySelector('[data-a="close"]').focus();
+  const body = `<div class="top5-summary">
+    <div><span>${esc(ST('issueFailureCount'))}</span><b>${fmtInt(x.n)}</b></div>
+    <div><span>${esc(ST('issueAffectedLines'))}</span><b>${fmtInt(Object.keys(x.ls).length)}</b></div>
+    <div><span>${esc(ST('issueCategory'))}</span><b>${esc(c?.key||x.tp.cat)}</b></div>
+  </div>
+  <div class="top5-detail-columns">
+    <section><h4>${esc(ST('subCriterion'))}</h4><div class="top5-detail-list">${items}</div></section>
+    <section><h4>${esc(ST('linesFound'))}</h4><div class="top5-detail-list">${lines}</div></section>
+  </div>
+  ${notes ? `<section class="top5-detail-notes"><h4>${esc(ST('issueNotes'))}</h4><div class="top5-detail-list">${notes}</div></section>` : ''}`;
+  openExecModal(L[0], `${x.tp.no} · ${ST('issueDetailSub')}`, body, button, 'issueDetail');
 }
 /* สไลด์ 1: ภาพรวม (Weekly / Monthly Summary ด้านบน ย่อให้พอดี 16:9) */
 function srOverview(){
@@ -5048,6 +5138,8 @@ function bindExportMenu(exportButton,exportMenu,onSelect){
 }
 function bindSR(){
   $('#sr-slide').addEventListener('click', e => {
+    const help=e.target.closest('[data-top5-help]');
+    if(help){openTop5Help(help.dataset.top5Help,help);return;}
     const issue = e.target.closest('[data-sr-issue]');
     if (issue) srIssueDetail(issue);
   });
@@ -5120,7 +5212,6 @@ function renderHeatmap(lineStats, days, cur){
   $('#w-heat').querySelectorAll('[data-heat-page]').forEach(button=>{
     button.addEventListener('click',()=>{
       heatPage += Number(button.dataset.heatPage);
-      renderHeatmap(lineStats, days, cur);
     });
   });
 }
@@ -5200,7 +5291,6 @@ function renderDetail(p, prev, uniq, type){
     });
     PERIOD_TREND.observer.observe(trendChart);
   }
-  renderHeatmap(lineStats, days, cur);
   const lost = ITEMS.map(it=>({it, lost:0, n:0}));
   cur.forEach(a=>a.scores.forEach((v,i)=>{ if (+v===0){ lost[i].lost++; lost[i].n++; } }));
   const top = lost.filter(x=>x.lost).sort((a,b)=>b.lost-a.lost).slice(0,10);
@@ -5411,6 +5501,7 @@ async function init(){
   window.addEventListener('resize', () => { setHH(); placeKT(); scrollActiveTabIntoView(); });
   placeKT();
   setHH();
+  $('#admin-btn').addEventListener('click', adminModal);
   document.querySelectorAll('.tabs a[data-p]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); go(a.dataset.p); }));
   $('#action-tab [data-p="action"]').addEventListener('click', () => {
     ACTION_MENU_OPEN = !ACTION_MENU_OPEN;

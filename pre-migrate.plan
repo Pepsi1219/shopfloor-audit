@@ -1,7 +1,7 @@
 # NiSE Assessment - Pre-migration Preparation Plan
 
-วันที่จัดทำ: 2026-12-16
-สถานะ: แผนงานเท่านั้น ยังไม่มีการแก้โค้ดหรือเปิดระบบเขียน
+วันที่อัปเดต: 2026-12-16
+สถานะ: เสร็จแล้วเฉพาะการเตรียม static frontend/data contract ตาม P0/P1; ยังเหลือ staging PoC, importer/reconciliation, production writes, production data import และ deployment
 
 ## 1. เป้าหมายและขอบเขต
 
@@ -50,14 +50,14 @@
 
 - โค้ดปัจจุบันเลือก record ล่าสุดด้วย `ts` ภายในกลุ่ม `date + line + auditor`; ดังนั้นระหว่าง migration ต้องใช้ `ts` เดิมเพื่อรักษาพฤติกรรมนี้ หรือคำนวณ canonical record ด้วย logic เดิมก่อน import แล้ว reconcile ผลให้ตรงกัน
 - `ts` ไม่ต้องเป็น field ที่ผู้ใช้เห็นในระบบใหม่; เก็บเป็น migration/source metadata เฉพาะเมื่อจำเป็นต่อ traceability หรือการพิสูจน์ลำดับ record เก่า
-- ตรวจพบใน manifest ปัจจุบันว่า Self records 345 รายการใน `g1.json` มี 27 รายการที่วันที่ของ `date` กับส่วนวันที่ใน `ts` ไม่ตรงกันหรือ `ts` ขาดค่า บางรายการเป็นการบันทึกหลังเที่ยงคืน; ตัวเลขนี้เป็น snapshot และต้องตรวจใหม่ก่อน import จริง
+- ตรวจซ้ำใน working tree ปัจจุบันเมื่อ 2026-12-16: `g1.json` มี 366 records (346 Self); Self records มี 0 รายการที่ `date`/`ts` ขาดค่า และ 0 รายการที่วันที่ `date` ไม่ตรงกับส่วนวันที่ใน `ts`; ต้องตรวจซ้ำก่อน import จริง เพราะข้อมูลอาจเปลี่ยนได้
 - ห้ามแทน `assessment_date` ด้วยวันที่จาก `ts`, และห้ามแก้หรือ normalize timestamp ผิดปกติโดยเดา; ให้จัดรายการ exception ใน dry-run และใช้ `date` เป็นวันประเมิน
 
 งาน:
 
 1. กำหนด `assessment_date` เป็น business date เดียวของระบบใหม่ และใช้ `created_at` ที่ backend สร้างสำหรับ record ใหม่
 2. ใน dry-run เปรียบเทียบผลการเลือก latest record ก่อน/หลัง migration โดยใช้กติกา `date + line + auditor` และลำดับ `ts` เดิม; สำหรับ `ts` ที่ผิดรูปแบบหรือขาด ให้รายงานเป็น exception แทนการคาดเดา
-3. ตรวจ helper ที่ใช้วันประเมิน, deadline และช่วงรายงานให้ยึด date-only; ทำ focused tests สำหรับการกรองวันและการเลือก latest รวมกรณี record ถูกบันทึกหลังเที่ยงคืน
+3. ตรวจ helper ที่ใช้วันประเมิน, deadline และช่วงรายงานให้ยึด date-only; มี tests สำหรับการกรองวันและการเลือก latest ด้วย `ts` รวมกรณี record ถูกบันทึกหลังเที่ยงคืน
 4. คง deadline และ business behavior ปัจจุบัน; ไม่เพิ่มชุดทดสอบ timezone/ปฏิทินที่ไม่เกี่ยวกับ runtime ที่รองรับ เว้นแต่การทดสอบพบปัญหาจริง
 
 เกณฑ์ผ่าน:
@@ -71,10 +71,10 @@
 
 งาน:
 
-1. เพิ่ม/ปรับ regression tests ให้ตรึง `TOPIC_RULE = 'ratio'`, การตัด `null` ออกจากตัวหาร, ผลเมื่อทุกข้อเป็น `null`, และผลรวมระดับ audit
-2. สร้าง fixtures จากข้อมูลทดสอบที่ปกปิดแล้ว พร้อมผลคาดหวังสำหรับ topic, process score, KPI hit และ Total
-3. ใช้ fixtures เดียวกันทดสอบ static implementation, importer/transformer และ backend query/calculation ที่จะสร้างใน staging
-4. อัปเดต `docs/score-calculation.md` ให้ระบุพฤติกรรม `null` ตามโค้ดปัจจุบันเมื่อเริ่มงาน implementation; ในขั้นนี้ยังไม่แก้เอกสารสูตรและไม่เปลี่ยนโค้ดคำนวณ
+1. เสร็จแล้ว: เพิ่ม regression tests ให้ตรึง `TOPIC_RULE = 'ratio'`, การตัด `null` ออกจากตัวหาร, ผลเมื่อทุกข้อเป็น `null`, process score, KPI hit, Total และ latest selection
+2. เสร็จแล้วสำหรับ static implementation: ใช้ synthetic fixtures ที่ไม่บรรจุข้อมูลบุคคล/production พร้อมผลคาดหวังสำหรับ topic, process score, KPI hit และ Total
+3. งาน staging ต่อไป: นำ fixture/contract เดียวกันไปทดสอบ importer/transformer และ backend query/calculation ก่อนนำข้อมูลจริงเข้า
+4. อัปเดต `docs/score-calculation.md` ให้ระบุพฤติกรรม `null` ตามโค้ดปัจจุบัน และแยก helper คำนวณบริสุทธิ์เพื่อทดสอบ parity โดยไม่เปลี่ยนผลลัพธ์
 
 เกณฑ์ผ่าน:
 
@@ -84,15 +84,21 @@
 
 ### P1 - ทำโหมด Read-only ให้ชัดและปลอดภัย
 
-บริบทปัจจุบัน: `READ_OPERATIONS` อนุญาตเฉพาะ reads และ `call()` ปฏิเสธ operation อื่น แต่ยังมี UI/handlers และ write paths จากพฤติกรรมรุ่นก่อนอยู่ เช่น save audit, update KPI, action/improvement และ draft sync
+บริบทหลังการเตรียม: `createReadOnlyAdapter()` อนุญาตเฉพาะ reads และปฏิเสธ writes/prototype operations; UI write handlers ที่คงไว้ยังไม่สามารถเรียก operation ที่ไม่ได้อนุญาตได้
+
+Inventory ของ `call()` ปัจจุบัน:
+
+- Allowed reads: `getConfig`, `getAudits`, `getKPI`, `getAssessment`, `getFindings`, `getActions`
+- Rejected legacy writes/draft sync: `saveAudit`, `updateKPI`, `saveAction`, `saveImprove`, `draftPatch`, `draftGet`
+- `getImprove` เป็น read ที่ไม่มีใน Static adapter จึงคืน error ที่ UI จัดการ; Admin prototype ถูกคืนไว้สำหรับพัฒนาเท่านั้น และไม่ได้เรียก `adminCheck`
 
 งาน:
 
 1. ทำ inventory ของทุก operation ที่เรียกผ่าน `call()` แยกเป็น read, write/prototype, obsolete; ห้ามเปิด write ด้วยการเพิ่ม operation ลง read allowlist
 2. ตรวจทุกเส้นทางที่เรียก write operation ให้ผู้ใช้ได้รับข้อความ read-only ที่ชัดเจนและไม่มี success-shaped fallback; ปุ่ม/route ที่ไม่สามารถทำงานได้ต้องไม่สื่อว่าสามารถบันทึกได้
 3. ตัดสินใจเป็นราย operation ว่าจะถอดออกจาก static build, ปิดด้วย feature boundary หรือเก็บไว้เฉพาะ branch PoC; ห้ามลบ draft/local functionality ที่ยังต้องใช้โดยไม่ตรวจผลกระทบ
-4. แยก data access ไว้หลัง interface/adapter ขนาดเล็ก เพื่อให้ static reader และ backend client เปลี่ยนแทนกันได้ โดยไม่ย้าย business rules ทั้งก้อนเข้า UI
-5. กำหนด read contract สำหรับรายงานที่ต้องคงไว้: config, audits, KPI, assessment snapshot, findings และ actions; กำหนด request/response, filter/date semantics, error behavior และ versioning
+4. แยก data access ไว้หลัง `createReadOnlyAdapter()` เพื่อให้ static reader และ backend client ใช้ interface เดียวกัน โดยไม่ย้าย business rules ทั้งก้อนเข้า UI
+5. บันทึก request/response, filter/date semantics, error behavior และ versioning ใน `docs/data-contract.md`
 6. Backend writes ในอนาคตต้องเป็นงานแยก มี Auth, RLS, validation, audit trail และ tests; ห้ามเชื่อถือ `ADMIN`, role, token หรือ record ownership ที่ส่งมาจาก client เพียงอย่างเดียว
 
 เกณฑ์ผ่านก่อน production migration:
@@ -102,21 +108,21 @@
 - adapter contract มี tests และไม่ผูก UI เข้ากับ Supabase โดยตรงเกินจำเป็น
 - Staging PoC แยก config/data จาก static production และไม่เปิด writes ให้ผู้ใช้จริง
 
-### P1 - แทนที่ Admin prototype ก่อนเปิดเว็บ production
+### P1 - คง Admin prototype ระหว่างพัฒนา; แทนที่เมื่อ backend authentication พร้อม
 
-บริบทปัจจุบัน: มีรหัสผ่าน `1234` และค่า Admin state ที่กำหนดใน browser; กลไกนี้เป็น prototype ไม่ใช่ authentication และไม่สามารถป้องกันข้อมูลหรือการดำเนินการจากผู้ใช้ได้
+ผลการดำเนินการ: ตามคำสั่งล่าสุด คืนปุ่ม/หน้าล็อกอิน Admin prototype และค่า `prototype-admin` สำหรับพัฒนาหน้า/ตรวจ UI; รหัส `1234` อยู่ใน client จึงไม่ใช่ authentication หรือ access control ที่ปลอดภัย และห้ามใช้เพื่อปกป้องข้อมูลหรือเปิด production writes
 
 งาน:
 
-1. ก่อน deploy static site สู่ผู้ชมจริง ให้ถอด prototype login/route ที่ใช้รหัสคงที่ หรือทำให้ชัดว่าไม่มี Admin function ใน static build
-2. เมื่อเริ่ม backend Admin workflow ให้ใช้ Supabase Auth และ role assignment ที่เชื่อถือได้จาก server/database; ไม่ใช้รหัสผ่านคงที่, localStorage flag หรือ client variable เป็นสิทธิ์
+1. คง Admin prototype ไว้ระหว่างทำ backend เพื่อให้พัฒนาและตรวจ UI/flow ต่อได้; อย่าถือว่าการผ่านรหัสหมายถึงผู้ใช้ได้รับอนุญาตจริง
+2. เมื่อ backend authentication และ authorization พร้อม ให้แทน prototype ด้วย Supabase Auth และ role assignment ที่เชื่อถือได้จาก server/database; จากนั้นจึงถอด client-side password และ `prototype-admin`
 3. วาง RLS allow/deny tests สำหรับ anonymous Viewer, Auditor และ Admin รวมกรณีแก้ request/client state
 4. ห้ามย้าย `service_role` key หรือ secret ไป frontend; การดำเนินการ privileged ต้องอยู่ใน trusted server-side function/tool ที่จำกัดสิทธิ์
-5. ตรวจ session persistence, logout, revoked/disabled users, role changes และ failure cases ก่อนเปิด Admin workflow
+5. ตรวจ session persistence, logout, revoked/disabled users, role changes และ failure cases ก่อนเปลี่ยนไปเปิด Admin workflow จริง
 
 เกณฑ์ผ่าน:
 
-- ไม่พบ client-side hardcoded credential หรือ prototype role elevation ใน production bundle
+- ก่อนเปิด production writes ต้องไม่มีการใช้ client-side hardcoded credential หรือ `prototype-admin` เป็นสิทธิ์จริง; การมี prototype ระหว่างพัฒนาเป็นข้อยกเว้นชั่วคราวที่ไม่ให้การป้องกัน
 - Anonymous ไม่มีสิทธิ์เรียก Admin/Auditor writes ได้ แม้เรียก API โดยตรง
 - RLS tests ตรวจทั้ง allow และ deny cases ผ่าน
 
@@ -129,11 +135,11 @@
 
 งาน:
 
-1. Inventory จุดที่ข้อมูล dynamic ถูกแทรกใน HTML attributes, element text, CSS/style, URL และ JSON-in-attribute; บันทึกแหล่งข้อมูลและ encoding ที่ใช้
-2. ใช้ text APIs/DOM construction เมื่อเหมาะสม; ใช้ HTML escaping สำหรับ text/attribute context, URL scheme/host allowlist สำหรับ URL และ allowlist/clamp สำหรับค่าตัวเลขหรือสีใน style
-3. ปฏิเสธ URL scheme ที่ไม่อนุญาตและกำหนด host ที่อนุญาตให้โหลดภาพ; ไม่ถือว่า URL ที่มาจาก JSON ปลอดภัยโดยอัตโนมัติ
+1. Inventory จุดรูป/URL ที่มาจาก JSON และ draft; ใช้ allowlist scheme/host, raster data URL ที่กำหนด และ CSS URL helper ก่อนใช้ใน `src`, `href` หรือ `background-image`
+2. ใช้ HTML escaping สำหรับ text/attribute context; URL รูปที่ไม่ผ่าน allowlist จะถูกปฏิเสธ และ CSS URL สร้างจากค่า URL ที่ผ่าน validation เท่านั้น
+3. allowlist ปัจจุบัน: path ภายใน same-origin, HTTPS `drive.google.com`, `drive.usercontent.google.com`, subdomains ของ `googleusercontent.com` และ raster base64 data URLs; Supabase/CDN host ต้องเพิ่มผ่านการตรวจและเปลี่ยนแปลงที่อนุมัติภายหลัง
 4. ลดการ serialize gallery/ข้อมูลขนาดใหญ่ลง `data-*` หากเก็บ state ใน Map/DOM reference ได้โดยไม่ทำให้เกิด stale state
-5. เพิ่ม tests ด้วยข้อความ/URL ทดสอบที่มี quotes, angle brackets, ampersands, protocol ที่ไม่อนุญาต และค่าตัวเลขนอกช่วง; ยืนยันว่า render เป็นข้อความ/ถูกปฏิเสธ ไม่กลายเป็น markup หรือ resource ที่ไม่คาดหมาย
+5. เพิ่ม tests URL สำหรับ scheme/host ที่ไม่อนุญาต, traversal, CSS-breaking characters และ data URL; ยืนยันว่า URL ไม่ปลอดภัยถูกปฏิเสธ
 6. ตรวจ CSP/security headers ของ hosting เป็น defense-in-depth หลังเลือก deployment config; อย่าพึ่ง CSP แทน output encoding
 
 เกณฑ์ผ่าน:
@@ -157,13 +163,14 @@
 
 ## 5. ลำดับการดำเนินงานและจุดตรวจ
 
-1. **ตรวจสอบ baseline:** เก็บสถานะ branch/worktree, ยืนยันผล audit กับ `app.js` ปัจจุบัน, รัน tests ปัจจุบันและบันทึกผลโดยไม่แก้ไฟล์ที่ไม่เกี่ยวข้อง
-2. **ปิด P0:** ทำ date/timestamp contract และ calculation-parity tests; แก้ความต่างเฉพาะเมื่อยืนยันแล้วว่าเป็น bug และได้รับอนุมัติ
-3. **ปิด P1 Read-only/Admin:** inventory operations, ลดทางเข้าที่ทำให้เข้าใจผิด, ถอด prototype Admin ก่อน public production และกำหนด backend adapter/read contract
-4. **ปิด P1 rendering safety:** ตรวจ dynamic output ตาม context และเพิ่ม focused tests
-5. **Staging PoC:** สร้าง schema/Auth/RLS ด้วยข้อมูลทดสอบหรือปกปิด; เชื่อมผ่าน adapter เฉพาะ environment ทดสอบ
-6. **Migration rehearsal:** dry-run import, reconciliation จำนวน/IDs/คะแนน/KPI/findings/actions/photos และ role allow/deny; แก้ discrepancies หรือบันทึกข้อยกเว้นที่เจ้าของงานอนุมัติ
-7. **Production gate:** ต้องมีอนุมัติแยกสำหรับ schema/งบ, public Viewer fields, production data import, รูป, เปิด write, deployment และ cutover; ผ่าน backup/restore และ rollback plan ก่อนใช้งานจริง
+1. **Baseline:** ก่อนแก้ tests ผ่าน JavaScript 36/36 และ Python 9/9; Self 346 records ได้ 0 missing และ 0 mismatch ของ `date`/`ts`
+2. **P0 static prep:** เพิ่ม regression tests สำหรับ ratio/null/process/KPI/total/latest; เพิ่ม `docs/data-contract.md` และแก้ score documentation โดยคง business behavior เดิม
+3. **P1 Read-only/Admin:** เพิ่ม/test read-only adapter, คืน Admin prototype สำหรับพัฒนา (ไม่ใช่ auth) และบันทึก inventory ของ reads กับ operations ที่ถูกปฏิเสธ; แทน prototype หลัง backend auth พร้อม
+4. **P1 rendering safety:** เพิ่ม media URL/host validation และ CSS URL builder พร้อม tests สำหรับ input ที่ไม่ปลอดภัย; browser smoke test โหลดหน้าและข้อมูลโดยไม่มี console errors
+5. **Post-change verification:** JavaScript 45/45, Python 9/9, syntax checks ผ่าน และ `git diff --check` ผ่าน
+6. **Staging PoC (ยังไม่ทำในงานนี้):** สร้าง schema/Auth/RLS ด้วยข้อมูลทดสอบหรือปกปิด; เชื่อมผ่าน adapter เฉพาะ environment ทดสอบ
+7. **Migration rehearsal (ยังไม่ทำในงานนี้):** dry-run import, reconciliation จำนวน/IDs/คะแนน/KPI/findings/actions/photos และ role allow/deny; แก้ discrepancies หรือบันทึกข้อยกเว้นที่เจ้าของงานอนุมัติ
+8. **Production gate:** ต้องมีอนุมัติแยกสำหรับ schema/งบ, public Viewer fields, production data import, รูป, เปิด write, deployment และ cutover; ผ่าน backup/restore และ rollback plan ก่อนใช้งานจริง
 
 ## 6. เกณฑ์พร้อมก่อน migration จริง
 
@@ -171,15 +178,15 @@
 - Calculation parity ผ่านตาม logic ปัจจุบัน รวม `TOPIC_RULE = 'ratio'` และการไม่นับ `null` ใน denominator
 - Importer dry-run ทำซ้ำได้ มี error report/idempotency และไม่เขียนทับ source
 - Viewer public views/RLS จำกัดข้อมูลตามที่อนุมัติ; Auditor/Admin allow/deny tests ผ่าน
-- ไม่มี prototype Admin credential/role logic ใน production client
+- Admin prototype ไม่ถูกใช้เป็น authorization; ต้องแทนด้วย backend Auth/RLS ก่อนเปิด production writes
 - Dynamic rendering/URL checks ผ่าน tests ที่ครอบคลุมข้อมูลไม่เชื่อถือ
 - Reconciliation ของ audits, findings, actions, KPI และ attachments ผ่านหรือมีข้อยกเว้นลงนามรับรอง
 - Backup/restore, rollback, secrets และ environment separation พร้อม
 - เจ้าของงานอนุมัติแต่ละ production gate แยกต่างหาก
 
-## 7. ข้อจำกัดของแผน
+## 7. ข้อจำกัดและสิ่งที่ยังไม่ดำเนินการ
 
-- แผนนี้ยังไม่อนุมัติการเปลี่ยนโค้ด, schema production, import production data, deploy production หรือเปิด writes
+- การดำเนินการนี้ครอบคลุมการเตรียม frontend/tests/docs เท่านั้น; ไม่ได้อนุมัติ schema production, import production data, migrate รูป, deploy production หรือเปิด writes
 - ค่า/จำนวนข้อมูลปัจจุบันเป็น snapshot; ต้องตรวจ source-of-truth และสถานะ working tree ก่อนสร้าง migration baseline
 - รายงาน code audit เป็นจุดเริ่มตรวจ ไม่ใช่หลักฐานยืนยันช่องโหว่หรือข้อผิดพลาดทุกข้อ
 - หากการตรวจพบ behavior ที่ขัดกับผลลัพธ์ปัจจุบันที่เจ้าของงานยืนยัน ให้หยุดการเปลี่ยน behavior และเสนอความต่างพร้อมผลกระทบก่อน

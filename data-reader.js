@@ -439,8 +439,38 @@
     return Object.freeze({ load, getAudits, getKPI, getAssessment, getFindings, getConfig, getActions });
   }
 
+  const READ_OPERATIONS = Object.freeze([
+    'getConfig',
+    'getAudits',
+    'getKPI',
+    'getAssessment',
+    'getFindings',
+    'getActions'
+  ]);
+
+  function createReadOnlyAdapter(reader) {
+    const operations = Object.create(null);
+    READ_OPERATIONS.forEach(name => {
+      if (!reader || typeof reader[name] !== 'function') {
+        throw new TypeError('Read adapter is missing required operation "' + name + '".');
+      }
+      operations[name] = (...args) => reader[name](...args);
+    });
+
+    return Object.freeze({
+      operationNames: READ_OPERATIONS,
+      call(operation, ...args) {
+        if (!Object.prototype.hasOwnProperty.call(operations, operation)) {
+          return Promise.reject(new Error('Read-only mode does not allow "' + operation + '".'));
+        }
+        return operations[operation](...args);
+      }
+    });
+  }
+
   const api = Object.freeze({
     createDataReader,
+    createReadOnlyAdapter,
     groupFindings,
     matchFindings,
     getLatestIssueStatuses,

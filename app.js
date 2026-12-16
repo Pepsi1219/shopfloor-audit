@@ -1960,7 +1960,8 @@ function syncReportLineToggle(){
     toggle.setAttribute('aria-checked', String(SHOW_ALL_AUDIT_LINES));
     toggle.setAttribute('aria-label', label);
     toggle.title = label;
-    toggle.querySelector('b').textContent = label;
+    toggle.querySelector('[data-line-label="kpi"]').textContent = I18N.t('home.showKpiLines');
+    toggle.querySelector('[data-line-label="all"]').textContent = I18N.t('home.showAllAuditLines');
   });
 }
 function buildBuBars(){
@@ -1968,15 +1969,15 @@ function buildBuBars(){
   [...(IMP_ON ? ['p-improve'] : []),'p-daily','p-line','p-action','p-period','p-exec'].forEach(id => {
     const sec = $('#' + id); if (!sec) return; let bar = sec.querySelector(':scope > .bu-bar');
     if (!bar) { bar = document.createElement('div'); bar.className = 'bu-bar noprint'; sec.insertBefore(bar, sec.firstElementChild); }
-    if (!bar.dataset.bound) {
-      bar.dataset.bound = 'true';
-      bar.addEventListener('click', e => {
+    if (!sec.dataset.buBarBound) {
+      sec.dataset.buBarBound = 'true';
+      sec.addEventListener('click', e => {
         const toggle = e.target.closest('[data-bu-line-toggle]');
         if (toggle) {
           SHOW_ALL_AUDIT_LINES = !SHOW_ALL_AUDIT_LINES;
           sbRankPage = 0;
-          syncReportLineToggle();
           route(PAGE);
+          syncReportLineToggle();
           return;
         }
         const b = e.target.closest('[data-bu]');
@@ -1985,9 +1986,24 @@ function buildBuBars(){
         route(PAGE);
       });
     }
+    const showLineToggleInHeader = ['p-period','p-exec'].includes(id);
+    const showLineToggleInDailyToolbar = id === 'p-daily';
+    if (showLineToggleInHeader) sec.querySelector(':scope > .card-h > [data-bu-line-toggle]')?.remove();
+    if (showLineToggleInDailyToolbar) sec.querySelector('.daily-view-controls > [data-bu-line-toggle]')?.remove();
     const hasLineToggle = ['p-daily','p-action','p-period','p-exec'].includes(id);
-    const lineToggle = hasLineToggle ? `<button type="button" class="bu-line-toggle" data-bu-line-toggle role="switch" aria-checked="${SHOW_ALL_AUDIT_LINES}" aria-label="${esc(reportLineToggleLabel())}" title="${esc(reportLineToggleLabel())}"><span class="bu-line-toggle-track" aria-hidden="true"><i></i></span><b>${esc(reportLineToggleLabel())}</b></button>` : '';
+    const lineToggle = hasLineToggle ? `<button type="button" class="bu-line-toggle" data-bu-line-toggle role="switch" aria-checked="${SHOW_ALL_AUDIT_LINES}" aria-label="${esc(reportLineToggleLabel())}" title="${esc(reportLineToggleLabel())}"><span class="bu-line-toggle-track" aria-hidden="true"><i></i></span><b><span data-line-label="kpi">${esc(I18N.t('home.showKpiLines'))}</span><span data-line-label="all">${esc(I18N.t('home.showAllAuditLines'))}</span></b></button>` : '';
     bar.innerHTML = '<span>BU</span>' + buList().map(b => `<button type="button" data-bu="${esc(b)}" aria-pressed="${b === CUR_BU && !!b}"${isVer(b) ? ` class="ver" title="${esc(rT('reports.common.verificationBU'))}"` : ''}>${esc(buName(b))}${isVer(b) ? ' 🔒' : ''}</button>`).join('') + `<button type="button" data-bu="*" aria-pressed="${!CUR_BU}">${esc(rT('reports.common.allBU'))}</button>` + lineToggle;
+    if (showLineToggleInHeader) {
+      const toggle = bar.querySelector('[data-bu-line-toggle]');
+      const header = sec.querySelector(':scope > .card-h');
+      const controls = header?.querySelector('.period-controls,.ctl');
+      if (toggle && header) header.insertBefore(toggle, controls);
+    }
+    if (showLineToggleInDailyToolbar) {
+      const toggle = bar.querySelector('[data-bu-line-toggle]');
+      const controls = sec.querySelector('.daily-view-controls');
+      if (toggle && controls) controls.appendChild(toggle);
+    }
   });
 }
 function applyAdmin(){
@@ -2027,7 +2043,7 @@ function adminModal(){
       form.elements.password.select();
       return;
     }
-    ADMIN = 'prototype-admin'; applyAdmin(); el.remove(); go('line-model'); toast(MT('admin.loginSucceeded'));
+    ADMIN = 'prototype-admin'; applyAdmin(); el.remove(); ADMIN_MENU_OPEN = true; go('line-model'); toast(MT('admin.loginSucceeded'));
   });
 }
 /* หน้าประเมิน: แสดง Target / Actual ที่ Admin กรอกไว้แล้วของไลน์+วันนี้ (อ่านอย่างเดียวสำหรับ auditor) */
@@ -2068,7 +2084,7 @@ function applyReportLanguage(){
   text('#p-daily .daily-report-grid .card:last-child .card-h h2', 'reports.daily.issuesTitle');
   text('#d-pdf .d-pdf-label', 'reports.common.export');
   text('#p-line h1', 'reports.line.title');
-  text('#lr-png .lr-png-label', 'reports.line.export');
+  text('#lr-png .lr-png-label', 'reports.common.export');
   text('#p-action h1', 'reports.action.title');
   text('#ap-photo-toggle + .ap-picture-switch + svg + span', 'reports.action.showPhotos');
   text('#ap-filter option[value=""]', 'reports.action.allItems');
@@ -2567,6 +2583,7 @@ let renderDailyTablePage = null, renderDailyIssuePage = null;
 let renderDailyWeeklyChart = null;
 let dailyWeeklyChartObserver = null, dailyWeeklyChartSize = '';
 const PERIOD_TREND = { mode:'bu', series:[], selectedLines:new Set(), selectionScope:'', selectedBUs:new Set(), selectedBUScope:'', lineAverages:new Map(), buAverages:new Map(), lineSeries:new Map(), buSeries:new Map(), observer:null, size:'', paretoObserver:null };
+const PERIOD_PARETO = { items:[] };
 const periodTrendColor = bu => ({
   NYG1:'#5B84D6',
   NYG2:'#50A5AD',
@@ -2634,10 +2651,23 @@ async function renderDaily(){
   const list = perAuditor(all.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line)));
   const submittedLines = new Set(list.map(a=>a.line));
   const lineOrder = (a,b) => Number(submittedLines.has(b))-Number(submittedLines.has(a))||lineNumber(a)-lineNumber(b)||lineResultBURank(a)-lineResultBURank(b)||a.localeCompare(b,undefined,{numeric:true});
+  const auditedLines = [...new Set(list.map(a=>a.line).filter(inBU))];
   const lines = (SHOW_ALL_AUDIT_LINES
-    ? [...new Set(list.map(a=>a.line).filter(inBU))]
-    : [...new Set([...BL(), ...list.map(a=>a.line).filter(inBU)])]).sort(lineOrder);
+    ? [...new Set([...configuredReportLines(), ...auditedLines])]
+    : [...new Set([...BL(), ...auditedLines])]).sort(lineOrder);
   const kpiLines = lines;
+  const shortLineLabel = line => line.match(/Line\s+\S+/i)?.[0] || line;
+  const shortLineLabelCounts = new Map();
+  kpiLines.forEach(line => {
+    const label = shortLineLabel(line);
+    shortLineLabelCounts.set(label, (shortLineLabelCounts.get(label) || 0) + 1);
+  });
+  const kpiLineLabel = line => {
+    const label = shortLineLabel(line);
+    return shortLineLabelCounts.get(label) > 1 && buOf(line)
+      ? `${buOf(line)} ${label.replace(/^Line\s*/i, '')}`
+      : label;
+  };
   const groups = new Map(lines.map(l => [l, list.filter(a => a.line === l).sort((a,b)=>(b.pct??-1)-(a.pct??-1))]));
   Object.assign(DR, { date, lines, groups, byId: new Map(list.map(a=>[a.id,a])) });
   const reportPageKey = `${date}|${CUR_BU}`;
@@ -2715,7 +2745,7 @@ async function renderDaily(){
       <span class="kpi-line-page-info">${esc(rT('reports.common.showingRange', {from:start + 1,to:Math.min(start + DAILY_AUDITOR_KPI_PAGE_SIZE, kpiLines.length),total:kpiLines.length}))}</span>
     </nav>` : '<div class="kpi-line-pagination-placeholder noprint" aria-hidden="true"></div>';
     const items = pageLines.map(l=>{
-      const submitted=groups.get(l).length>0, roster=audsOf(l).length, label=l.match(/Line\s+\S+/i)?.[0]||l;
+      const submitted=groups.get(l).length>0, roster=audsOf(l).length, label=kpiLineLabel(l);
       const average=submitted ? avgAudit(groups.get(l)) : null;
       const passed=average?.pct != null && average.pct >= TARGET;
       const failed=average?.pct != null && average.pct < TARGET;
@@ -3015,9 +3045,28 @@ function syncLinePicker(config){
   ).join('');
 }
 function setLinePickerOpen(config, open, focusSelected = false){
-  const trigger = $('#'+config.trigger), menu = $('#'+config.menu);
+  const picker = $('#'+config.picker), trigger = $('#'+config.trigger), menu = $('#'+config.menu);
+  if (open) {
+    document.body.appendChild(menu);
+    menu.classList.add('is-portaled');
+    menu.hidden = false;
+    const rect = trigger.getBoundingClientRect();
+    menu.style.minWidth = `${rect.width}px`;
+    menu.style.maxWidth = 'min(360px, calc(100vw - 16px))';
+    const menuWidth = menu.getBoundingClientRect().width;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
+    const top = rect.bottom + menu.offsetHeight + 8 <= window.innerHeight
+      ? rect.bottom + 4
+      : Math.max(8, rect.top - menu.offsetHeight - 4);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  } else {
+    menu.hidden = true;
+    menu.classList.remove('is-portaled');
+    menu.removeAttribute('style');
+    if (menu.parentElement !== picker) picker.appendChild(menu);
+  }
   trigger.setAttribute('aria-expanded', String(open));
-  menu.hidden = !open;
   if (open && focusSelected) (menu.querySelector('[aria-selected="true"]') || menu.firstElementChild)?.focus();
 }
 function chooseLinePickerOption(config, option){
@@ -3065,10 +3114,10 @@ function bindLinePicker(config){
     options[next]?.focus();
   });
   picker.addEventListener('focusout', e => {
-    if (!picker.contains(e.relatedTarget)) setLinePickerOpen(config, false);
+    if (!picker.contains(e.relatedTarget) && !menu.contains(e.relatedTarget)) setLinePickerOpen(config, false);
   });
   document.addEventListener('click', e => {
-    if (!picker.contains(e.target)) setLinePickerOpen(config, false);
+    if (!picker.contains(e.target) && !menu.contains(e.target)) setLinePickerOpen(config, false);
   });
 }
 async function renderLR(){
@@ -3098,9 +3147,7 @@ const slideScaleObserver = typeof ResizeObserver === 'function'
 const observedSlideWraps = new Set();
 function lrScale(){
   const wraps = [...document.querySelectorAll('.sl-wrap')];
-  if (slideScaleObserver) observedSlideWraps.forEach(w => {
-    if (!w.isConnected) { slideScaleObserver.unobserve(w); observedSlideWraps.delete(w); }
-  });
+  if (slideScaleObserver) observedSlideWraps.forEach(w => { if (!w.isConnected) { slideScaleObserver.unobserve(w); observedSlideWraps.delete(w); } });
   wraps.forEach(w => {
     w.style.setProperty('--k', w.clientWidth / 1280);
     if (slideScaleObserver && !observedSlideWraps.has(w)) {
@@ -3195,7 +3242,7 @@ async function exportPNG(){
       out.push({ name, url: await slidePng(w.querySelector('.slide')) });
     }
   } catch(e) { toast(String(e), { assertive: true }); }
-  btn.disabled = false; btn.setAttribute('aria-label',rT('reports.line.export')); btn.title = rT('reports.line.export'); label.textContent = rT('reports.line.export');
+  btn.disabled = false; btn.setAttribute('aria-label',rT('reports.line.export')); btn.title = rT('reports.line.export'); label.textContent = rT('reports.common.export');
   if (!out.length) return;
   out.forEach(o => { try { const a = document.createElement('a'); a.href = o.url; a.download = o.name; document.body.appendChild(a); a.click(); a.remove(); } catch(e) {} });
    
@@ -4123,10 +4170,11 @@ function mountPeriodTrendRow(){
     dailyCard = lineFilter?.closest('.card');
   }
   if (dailyCard && !$('#w-trend')) {
-    dailyCard.innerHTML = `<div class="card-h"><div><h2>${esc(periodText('trend'))}</h2></div><div class="period-trend-controls"><div class="seg period-trend-mode" id="w-trend-mode"><button type="button" data-trend-mode="bu" aria-pressed="${PERIOD_TREND.mode==='bu'}">${esc(periodText('bu'))}</button><button type="button" data-trend-mode="line" aria-pressed="${PERIOD_TREND.mode==='line'}">${esc(periodText('line'))}</button></div><details class="period-trend-line-picker" id="w-trend-line-picker" hidden><summary data-period-trend-line-label>${esc(periodText('allLines'))}</summary><div class="period-trend-line-menu"></div></details><details class="period-trend-bu-picker period-trend-line-picker" id="w-line"><summary data-period-trend-bu-label>${esc(periodText('allBUs'))}</summary><div class="period-trend-line-menu"></div></details></div></div><div class="chart" id="w-trend"></div>`;
+    dailyCard.innerHTML = `<div class="card-h"><div><h2>${esc(periodText('performanceTrend'))}</h2></div><div class="period-trend-controls"><div class="seg period-trend-mode" id="w-trend-mode"><button type="button" data-trend-mode="bu" aria-pressed="${PERIOD_TREND.mode==='bu'}">${esc(periodText('bu'))}</button><button type="button" data-trend-mode="line" aria-pressed="${PERIOD_TREND.mode==='line'}">${esc(periodText('line'))}</button></div><details class="period-trend-line-picker" id="w-trend-line-picker" hidden><summary data-period-trend-line-label>${esc(periodText('allLines'))}</summary><div class="period-trend-line-menu"></div></details><details class="period-trend-bu-picker period-trend-line-picker" id="w-line"><summary data-period-trend-bu-label>${esc(periodText('allBUs'))}</summary><div class="period-trend-line-menu"></div></details></div></div><div class="chart" id="w-trend"></div>`;
   }
   if (!$('#w-trend')) return;
   const weeklyCard = $('#sb-trend')?.closest('.sb-card');
+  const paretoCard = $('#w-pareto')?.closest('.card');
   weeklyCard?.remove();
   let row = $('#period-trend-row');
   if (!row) {
@@ -4136,8 +4184,31 @@ function mountPeriodTrendRow(){
     dailyCard.parentElement.insertBefore(row, dailyCard);
   }
   if (dailyCard.parentElement !== row) row.append(dailyCard);
+  if (paretoCard && paretoCard.parentElement !== row) row.append(paretoCard);
+  if (!row.dataset.paretoBound) {
+    row.dataset.paretoBound = 'true';
+    row.addEventListener('click', event=>{
+      const help = event.target.closest('[data-pareto-help]');
+      if (help) {
+        event.preventDefault();
+        openParetoHelp(help);
+        return;
+      }
+      const bar = event.target.closest('[data-pareto-index]');
+      if (!bar) return;
+      const item = PERIOD_PARETO.items[Number(bar.dataset.paretoIndex)];
+      if (item) openParetoDetail(item,bar);
+    });
+    row.addEventListener('keydown', event=>{
+      const bar = event.target.closest('[data-pareto-index]');
+      if (!bar || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      const item = PERIOD_PARETO.items[Number(bar.dataset.paretoIndex)];
+      if (item) openParetoDetail(item,bar);
+    });
+  }
   const title = dailyCard.querySelector('.card-h h2');
-  if (title) title.textContent = periodText('trend');
+  if (title) title.textContent = periodText('performanceTrend');
   observePeriodTrendPareto();
   const mode = dailyCard.querySelector('#w-trend-mode');
   if (mode && !mode.dataset.bound) {
@@ -4421,8 +4492,23 @@ async function renderPeriod(){
   const paretoCard = $('#w-pareto').closest('.card');
   const paretoHeading = paretoCard?.querySelector('.card-h h2');
   const paretoSubtitle = paretoCard?.querySelector('.card-h .note');
+  const paretoHeader = paretoCard?.querySelector('.card-h');
   if (paretoHeading) paretoHeading.textContent = periodText('paretoTitle');
-  if (paretoSubtitle) paretoSubtitle.textContent = periodText('paretoSubtitle');
+  if (paretoSubtitle) paretoSubtitle.remove();
+  let paretoHelp = paretoHeader?.querySelector('[data-pareto-help]');
+  if (paretoHeader && !paretoHelp) {
+    paretoHelp = document.createElement('button');
+    paretoHelp.type = 'button';
+    paretoHelp.className = 'sr-card-help';
+    paretoHelp.dataset.paretoHelp = '';
+    paretoHelp.setAttribute('aria-haspopup','dialog');
+    paretoHelp.textContent = '?';
+    paretoHeader.append(paretoHelp);
+  }
+  if (paretoHelp) {
+    paretoHelp.setAttribute('aria-label',periodText('paretoHelpTitle'));
+    paretoHelp.title = periodText('paretoHelpTitle');
+  }
 
   // ---- ranking
   const latestCur = latestBy(cur, x=>x.line);
@@ -4710,8 +4796,8 @@ function srPareto(){
   return srWrap(`${top(ST('topFailed'))}<div class="sr-full">${t.length ? `<table class="sr-mx sm"><thead><tr><th>#</th><th>${esc(ST('subCriterion'))}</th><th>${esc(ST('category'))}</th><th>${esc(ST('fails'))}</th><th>${esc(ST('linesFound'))}</th></tr></thead><tbody>${body}</tbody></table>` : `<div class="empty">${esc(ST('none'))}</div>`}</div>${srFoot()}`, 'Top10');
 }
 /* =================== Executive Summary (Admin · ทุก BU) =================== */
-const EX = { mode: 'week', selectedDate: '', draftDate: '', list: [], rankPage: 0, rankRows: [], rankPrev: '', passRows: [], auditRows: [], assessmentRows: [], efficiencyRows: [], efficiencySummary: null, s1: '', s2: '', s3: '', s4Template: '', html: '' };
-const EX_RANK_PAGE_SIZE = 15;
+const EX = { mode: 'week', selectedDate: '', draftDate: '', list: [], rankPage: 0, rankRows: [], rankPrev: '', passRows: [], auditRows: [], assessmentRows: [], efficiencyRows: [], efficiencySummary: null, s1: '', s4Template: '', html: '' };
+const EX_RANK_PAGE_SIZE = 10;
 const XT = (key, params) => I18N.t(`executive.${key}`, params);
 function applyExecutiveLanguage(){
   const exportButton = $('#ex-export-btn'), exportMenu = $('#ex-export-menu'), period = $('#ex-period');
@@ -4758,11 +4844,17 @@ function renderExecRank(){
   const rows = EX.rankRows, pageCount = Math.max(1, Math.ceil(rows.length / EX_RANK_PAGE_SIZE));
   EX.rankPage = Math.max(0, Math.min(EX.rankPage, pageCount - 1));
   const start = EX.rankPage * EX_RANK_PAGE_SIZE;
-  const body = rows.slice(start, start + EX_RANK_PAGE_SIZE).map((x,i) => {
+  const pageRows = rows.slice(start, start + EX_RANK_PAGE_SIZE);
+  const placeholderRows = count => `<tr class="ex4-rank-placeholder" aria-hidden="true">${'<td></td>'.repeat(10)}</tr>`.repeat(count);
+  const body = pageRows.length ? pageRows.map((x,i) => {
     const rank = start + i;
-    const rowClass = rank < 3 ? 'ex4-top-rank' : rank >= rows.length-3 && rows.length > 5 ? 'ex4-bottom-rank' : '';
-    return `<tr${rowClass?` class="${rowClass}"`:''}><td><b>${rank+1}</b></td><td><span class="ct ex4-rank-badge" style="background:${BU_COL[x.bu]||'#5B6B82'};color:#fff;border-radius:5px;padding:1px 8px;font-size:12px;font-weight:700">${esc(x.bu)}</span></td><td class="l">${esc(lineLab(x.l))}</td><td>${esc(LINFO[x.l]?.leader || '–')}</td><td style="font-weight:700;color:${col(x.a)}">${f1(x.a)}%</td><td>${x.b!=null?exArrow(x.a-x.b):'–'}</td><td>${x.eff!=null?f1(x.eff)+'%':'–'}</td><td>${x.h1!=null?f1(x.h1)+'%':'–'}</td><td>${x.ms?f2(x.ms.pct)+'%':'–'}</td><td><span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(XT(x.a>=TARGET?'ok':'ng'))}</span></td></tr>`;
-  }).join('') || `<tr><td colspan="10">${esc(XT('none'))}</td></tr>`;
+    const rowClass = rank < 3 ? `ex4-top-rank ex4-rank-${rank+1}` : rank >= rows.length-3 && rows.length > 5 ? 'ex4-bottom-rank' : '';
+    const rankCell = rank < 3
+      ? `<span class="ex4-rank-marker ex4-rank-marker-${rank+1}"><svg viewBox="0 0 24 28" aria-hidden="true" focusable="false"><path class="ribbon" d="m6 13-1 13 7-4 7 4-1-13"/><circle cx="12" cy="9" r="7.5"/><path class="star" d="m12 4.5 1.4 2.9 3.2.5-2.3 2.2.6 3.2-2.9-1.5-2.9 1.5.6-3.2-2.3-2.2 3.2-.5z"/></svg><b>${rank+1}</b></span>`
+      : `<span class="ex4-rank-number">${rank+1}</span>`;
+    return `<tr${rowClass?` class="${rowClass}"`:''}><td class="ex4-rank-cell">${rankCell}</td><td><span class="ct ex4-rank-badge" style="--bu-color:${BU_COL[x.bu]||'#5B6B82'}">${esc(x.bu)}</span></td><td class="l">${esc(lineLab(x.l))}</td><td>${esc(LINFO[x.l]?.leader || '–')}</td><td class="ex4-rank-score" style="--score-color:${col(x.a)}">${f1(x.a)}%</td><td>${x.b!=null?exArrow(x.a-x.b):'–'}</td><td>${x.eff!=null?f1(x.eff)+'%':'–'}</td><td>${x.h1!=null?f1(x.h1)+'%':'–'}</td><td>${x.ms?f2(x.ms.pct)+'%':'–'}</td><td><span class="sr-st ${x.a>=TARGET?'ok':'ng'}">${esc(XT(x.a>=TARGET?'ok':'ng'))}</span></td></tr>`;
+  }).join('') + placeholderRows(EX_RANK_PAGE_SIZE - pageRows.length)
+    : `<tr class="ex4-rank-empty"><td colspan="10">${esc(XT('none'))}</td></tr>` + placeholderRows(EX_RANK_PAGE_SIZE - 1);
   const range = rows.length ? XT('ui.range', {
     from:fmtInt(start+1),
     to:fmtInt(Math.min(start+EX_RANK_PAGE_SIZE,rows.length)),
@@ -4773,11 +4865,11 @@ function renderExecRank(){
     <span class="heat-page-number">${esc(XT('ui.page',{current:fmtInt(EX.rankPage+1),total:fmtInt(pageCount)}))}</span>
     <button type="button" class="btn sm" data-ex-rank-page="1"${EX.rankPage===pageCount-1?' disabled':''}>${esc(XT('ui.next'))}</button>
   </div>` : '';
-  const content = `<table class="sr-mx sm ex4-rank-table"><thead><tr><th>#</th><th>${esc(XT('bu'))}</th><th>${esc(XT('line'))}</th><th>${esc(XT('leader'))}</th><th>NiSE</th><th>${esc(XT('vs',{p:EX.rankPrev||'–'}))}</th><th>Eff</th><th>H1</th><th>MS</th><th>${esc(XT('res'))}</th></tr></thead><tbody>${body}</tbody></table><nav class="heat-pagination" aria-label="${esc(XT('ui.rankPagination'))}"><span>${esc(range)}</span>${pager}</nav>`;
+  const content = `<div class="ex4-rank-heading"><span aria-hidden="true"></span><h2 id="ex4-rank-title">${esc(XT('t4'))}</h2></div><div class="ex4-rank-table-scroll"><table class="sr-mx sm ex4-rank-table" aria-labelledby="ex4-rank-title"><thead><tr><th>#</th><th>${esc(XT('bu'))}</th><th>${esc(XT('line'))}</th><th>${esc(XT('leader'))}</th><th>NiSE</th><th>${esc(XT('vs',{p:EX.rankPrev||'–'}))}</th><th>Eff</th><th>H1</th><th>MS</th><th>${esc(XT('res'))}</th></tr></thead><tbody>${body}</tbody></table></div><nav class="heat-pagination" aria-label="${esc(XT('ui.rankPagination'))}"><span>${esc(range)}</span>${pager}</nav>`;
   const container = $('#ex4-rank-container');
   if (container) container.innerHTML = content;
   EX.s4 = EX.s4Template.replace('<div class="sr-full" id="ex4-rank-container"></div>', `<div class="sr-full" id="ex4-rank-container">${content}</div>`);
-  EX.html = EX.s1 + EX.s2 + EX.s3 + EX.s4;
+  EX.html = EX.s1 + EX.s4;
 }
 async function renderExec(){
   EX.rankPage = 0;
@@ -4799,8 +4891,10 @@ async function renderExec(){
   const bus = SHOW_ALL_AUDIT_LINES
     ? buList().filter(b => trendAuditedBUs.has(b))
     : activeBUList(buList().filter(b => CUR_BU ? b === CUR_BU : !isVer(b)));
-  const kpiLines = LINES.filter(l => isKPILine(l) && buOf(l) && (CUR_BU ? buOf(l) === CUR_BU : !isVer(buOf(l))));
-  const lines = SHOW_ALL_AUDIT_LINES ? [...currentAuditedLines] : kpiLines;
+  const activeKpiLines = LINES.filter(l => isKPILine(l) && buOf(l) && (CUR_BU ? buOf(l) === CUR_BU : !isVer(buOf(l))));
+  const lines = SHOW_ALL_AUDIT_LINES
+    ? [...new Set([...configuredReportLines(), ...currentAuditedLines])]
+    : activeKpiLines;
   const effL = l => efficiencyForLine(l,rawP,kp,p);
   const latestCur = latestBy(cur, x=>x.line);
   const LS = lines.map(l => { const a = avg(cur.filter(x=>x.line===l).map(x=>x.pct)), b = avg(old.filter(x=>x.line===l).map(x=>x.pct));
@@ -4829,7 +4923,7 @@ async function renderExec(){
   const s1 = wrap(`${top('t1')}
     <div class="ex-kp">
       <div class="ex-kpi ex-kpi-nise" data-ex-audit-card tabindex="0" role="button" aria-label="${esc(XT('nise'))}"><button type="button" class="ex-kpi-help" data-ex-audit-help aria-label="${esc(XT('modal.auditHelpTitle'))}" title="${esc(XT('ui.howCalculated'))}">?</button><span>${esc(XT('nise'))}</span><b style="color:${A!=null?col(A):'inherit'}">${pc(A)} ${A!=null&&AO!=null?exArrow(A-AO):''}</b></div>
-      <div class="ex-kpi ex-kpi-pass" data-ex-pass-card tabindex="0" role="button" aria-label="${esc(XT('pass'))}"><button type="button" class="ex-kpi-help" data-ex-pass-help aria-label="${esc(XT('modal.passHelpTitle'))}" title="${esc(XT('ui.howCalculated'))}">?</button><span>${esc(XT('pass'))}</span><b>${fmtInt(passLines.length)}<small style="display:inline;font-size:18px"> / ${fmtInt(kpiLines.length)}</small><small class="ex-kpi-unit">${esc(XT('lines'))}</small></b></div>
+      <div class="ex-kpi ex-kpi-pass" data-ex-pass-card tabindex="0" role="button" aria-label="${esc(XT('pass'))}"><button type="button" class="ex-kpi-help" data-ex-pass-help aria-label="${esc(XT('modal.passHelpTitle'))}" title="${esc(XT('ui.howCalculated'))}">?</button><span>${esc(XT('pass'))}</span><b>${fmtInt(passLines.length)}<small style="display:inline;font-size:18px"> / ${fmtInt(lines.length)}</small><small class="ex-kpi-unit">${esc(XT('lines'))}</small></b></div>
       <div class="ex-kpi ex-kpi-assess" data-ex-assess-card tabindex="0" role="button" aria-label="${esc(XT('asm'))}"><button type="button" class="ex-kpi-help" data-ex-assess-help aria-label="${esc(XT('modal.assessmentHelpTitle'))}" title="${esc(XT('ui.howCalculated'))}">?</button><span>${esc(XT('asm'))}</span><b>${fmtInt(rawP.length)}<small class="ex-kpi-unit">${esc(XT('times'))}</small></b></div>
       <div class="ex-kpi ex-kpi-eff" data-ex-eff-card tabindex="0" role="button" aria-label="${esc(XT('eff'))}"><button type="button" class="ex-kpi-help" data-ex-eff-help aria-label="${esc(XT('modal.efficiencyHelpTitle'))}" title="${esc(XT('ui.howCalculated'))}">?</button><span>${esc(XT('eff'))}</span><b>${pc(E)} ${E!=null&&H1!=null?exArrow(E-H1):''}</b></div>
     </div>
@@ -4837,66 +4931,11 @@ async function renderExec(){
       <div class="score-label">${esc(XT('auditScore'))}</div><div class="v" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</div><div class="d">${x.a!=null&&x.o!=null ? exArrow(x.a-x.o) : '&nbsp;'}</div>
       <ul><li>${esc(XT('passS'))}<b>${fmtInt(x.pass)}/${fmtInt(x.ls.length)}</b></li><li title="${esc(XT('coverageTip'))}">${esc(XT('coverage'))}<b>${fmtInt(x.had)}/${fmtInt(x.ls.length)}</b></li><li>${esc(XT('modal.efficiency'))}<b>${pc(x.eff)}</b></li><li>H1<b>${pc(x.h1)}</b></li></ul></div>`).join('')}</div>`, 'Exec1');
   
-  const cell = v => v == null ? '–' : `<span class="cl" style="background:${v>=TARGET?'#e6f4ec':v>=MIDLINE?'#fff6e0':'#fdecec'};color:${col(v)}">${Math.round(v)}</span>`;
-  const tf = TOPICS.map(tp => { let n = 0; const b = new Set(); rawP.forEach(a => { let f = 0; for (let i = tp.first; i < tp.first + tp.n; i++) if (+a.scores[i] === 0) f++; if (f) { n += f; b.add(buOf(a.line)); } }); return {tp, n, b}; }).filter(x=>x.n).sort((a,b)=>b.n-a.n).slice(0,5);
-  const s2 = wrap(`${top('t2')}  <div class="sr-body" style="grid-template-columns:1.35fr 1fr"><div class="sr-box"><table class="sr-mx ex-hm"><thead><tr><th>${esc(XT('bu'))}</th>${CATS.map(c=>`<th>${esc(inLang(srLang(), () => tCat(c)[0]))}</th>`).join('')}<th>NiSE</th></tr></thead><tbody>
-      ${BS.map(x => `<tr><td class="l"><b>${esc(x.b)}</b></td>${CATS.map(c=>`<td>${cell(x.cat[c.key])}</td>`).join('')}<td class="cv" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</td></tr>`).join('')}
-      <tr><td class="l"><b>${esc(XT('avg'))}</b></td>${CATS.map(c=>`<td>${cell(avg(cur.map(a=>a.hit[c.key])))}</td>`).join('')}<td class="cv">${pc(A)}</td></tr></tbody></table>
-      <div class="ex-lg">${CATS.map(c=>`<span><i style="background:${CAT_COL[c.key]}"></i>${esc(c.key)} = ${esc(inLang(srLang(), () => tCat(c)[0]))}</span>`).join('')}</div></div>
-    <div class="sr-box"><h4>${esc(XT('top'))}</h4><div class="sr-fx">${tf.length ? tf.map((x,i) => { const L = inLang(srLang(), () => tTopic(x.tp.no, x.tp.t, x.tp.sub, ITEMS.slice(x.tp.first, x.tp.first + x.tp.n).map(i=>i.t)));
-        return `<div class="sr-fi"><span class="no" style="background:${['#C62828','#E36C0A','#d49a2a','#1A4593','#5B6B82'][i]}">${i+1}</span><div class="bd"><div class="tt"><b>${x.tp.no}. ${esc(L[0])}</b><span class="ct" style="background:${CAT_COL[x.tp.cat]}">${esc(x.tp.cat)}</span></div><div class="mt">${esc(L[1])} · ${esc(XT('fail',{n:x.n,b:x.b.size}))} (${[...x.b].map(esc).join(', ')})</div></div></div>`; }).join('') : `<div class="empty">${esc(XT('none'))}</div>`}</div></div></div>`, 'Exec2');
-  
-  const chartPeriods = EX.mode === 'week'
-    ? Array.from({length: 6}, (_,i) => {
-        const from = addD(p.from, (i - 3) * 7);
-        return {from, to: addD(from, 6), short: XT('ui.weekShort',{number:fmtInt(isoWeek(from))})};
-      })
-    : tq;
-  const niSeries = BS.map(x => ({
-    b: x.b,
-    c: BU_COL[x.b] || '#5B6B82',
-    v: chartPeriods.map(q => avg(T.filter(a => buOf(a.line) === x.b && inQ(a,q)).map(a=>a.pct)))
-  })).filter(sr => sr.v.some(v => v != null));
-  const msRows = perAuditor(all.filter(a => OK_TYPE(a.type) && isReportLine(a.line) && inBU(a.line)));
-  const msSeries = BS.map(x => ({
-    b: x.b,
-    c: BU_COL[x.b] || '#5B6B82',
-    v: chartPeriods.map(q => {
-      const byAudit = msA(msRows.filter(a => buOf(a.line) === x.b && inQ(a,q)));
-      const byKpi = msOf(kp.filter(r => buOf(r.line) === x.b && isReportLine(r.line) && inQ(r,q)));
-      return (byAudit || byKpi)?.pct ?? null;
-    })
-  })).filter(sr => sr.v.some(v => v != null));
-  const trendPanel = (title, metric, targetValue) => {
-    const W3 = 560, H3 = 350, x0 = 48, y0 = 20, pw = W3 - x0 - 14, ph = H3 - y0 - 42;
-    const X = i => x0 + (chartPeriods.length < 2 ? pw/2 : i * pw / (chartPeriods.length - 1));
-    const Y = v => y0 + ph - Math.max(0, Math.min(100, v)) / 100 * ph;
-    const ticks = [0, 20, 40, 60, 80, 100];
-    const grid = ticks.map(v => `<line class="ex3-grid" x1="${x0}" x2="${x0+pw}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ex3-axis-label" x="${x0-10}" y="${Y(v)+4}" text-anchor="end">${v}%</text>`).join('');
-    const targetLine = `<line class="ex3-target" x1="${x0}" x2="${x0+pw}" y1="${Y(targetValue)}" y2="${Y(targetValue)}"/>`;
-    const lines = metric.map(sr => {
-      const pts = sr.v.map((v,i) => v == null ? null : [X(i), Y(v)]);
-      let d = '', on = false;
-      pts.forEach(pt => { if (!pt) { on = false; return; } d += (on ? 'L' : 'M') + pt[0].toFixed(1) + ' ' + pt[1].toFixed(1) + ' '; on = true; });
-      const markers = pts.map((pt,i) => pt
-        ? `<circle class="ex3-marker" cx="${pt[0]}" cy="${pt[1]}" r="4" fill="#fff" stroke="${sr.c}" stroke-width="2.5"><title>${esc(XT('ui.chartPoint',{bu:sr.b,period:chartPeriods[i].short,score:f1(sr.v[i])}))}</title></circle>`
-        : '').join('');
-      return `<g class="ex3-series"><path d="${d}" stroke="${sr.c}"/>${markers}</g>`;
-    }).join('');
-    const periods = `<div class="ex3-periods">${chartPeriods.map((q,i) => `<span class="ex3-period" style="left:${X(i)}px">${esc(q.short)}</span>`).join('')}</div>`;
-    return `<section class="ex3-panel"><div class="ex3-panel-head"><h4>${esc(title)}</h4><span class="ex3-target-label"><i></i>${esc(XT('ui.target'))} ${targetValue}%</span></div><svg class="ex3-chart-svg" xmlns="${NS_SVG}" viewBox="0 0 ${W3} ${H3}" role="img" aria-label="${esc(XT('ui.chartAria',{title,target:targetValue}))}"><rect class="ex3-plot-area" x="${x0}" y="${y0}" width="${pw}" height="${ph}" rx="12"/>${grid}${targetLine}${lines}</svg>${periods}</section>`;
-  };
-  const legendBUs = [...new Set([...niSeries, ...msSeries].map(sr => sr.b))];
-  const legend = legendBUs.map(b => `<span class="ex3-legend-item"><i style="--ex3-color:${BU_COL[b] || '#5B6B82'}"></i><b>${esc(b)}</b></span>`).join('');
-  const s3 = wrap(`${top('t3')}<div class="sr-full ex3-full"><div class="ex3-chart-grid">${trendPanel(XT('ui.niSETrend'), niSeries, TARGET)}${trendPanel(XT('ui.multiSkillTrend'), msSeries, MS_TARGET)}</div><div class="ex3-legend">${legend}</div></div>`, 'Exec3');
-  
   EX.rankRows = LS.filter(x=>x.a!=null).sort((a,b)=>b.a-a.a);
   EX.rankPrev = prev ? prev.short : '';
   EX.s1 = s1;
-  EX.s2 = s2;
-  EX.s3 = s3;
   EX.s4Template = wrap(`${top('t4')}<div class="sr-full" id="ex4-rank-container"></div>`, 'Exec4');
-  box.innerHTML = EX.s1 + EX.s2 + EX.s3 + EX.s4Template;
+  box.innerHTML = EX.s1 + EX.s4Template;
   renderExecRank();
   lrScale();
 }
@@ -5291,9 +5330,35 @@ function renderDetail(p, prev, uniq, type){
     });
     PERIOD_TREND.observer.observe(trendChart);
   }
-  const lost = ITEMS.map(it=>({it, lost:0, n:0}));
-  cur.forEach(a=>a.scores.forEach((v,i)=>{ if (+v===0){ lost[i].lost++; lost[i].n++; } }));
+  const lost = ITEMS.map(it=>({it, lost:0, n:0, failedDays:[], detailByDay:new Map()}));
+  cur.forEach(a=>a.scores.forEach((v,i)=>{
+    const results = a.members.map(member=>member.scores[i]).filter(score=>score===0||score===1);
+    if (results.length) {
+      const key = JSON.stringify([a.line,a.date]);
+      let detail = lost[i].detailByDay.get(key);
+      if (!detail) {
+        detail = {line:a.line,date:a.date,results:[],hasFailure:false};
+        lost[i].detailByDay.set(key,detail);
+      }
+      detail.results.push(...results);
+      if (results.includes(0)) detail.hasFailure = true;
+    }
+    if (v===0) { lost[i].lost++; lost[i].n++; }
+  }));
+  lost.forEach(item=>{
+    item.failedDays = [...item.detailByDay.values()]
+      .filter(detail=>detail.hasFailure)
+      .map(({hasFailure,...detail})=>detail);
+    delete item.detailByDay;
+  });
   const top = lost.filter(x=>x.lost).sort((a,b)=>b.lost-a.lost).slice(0,10);
+  const totalTopLost = top.reduce((sum,item)=>sum+item.lost,0);
+  let cumulativeFailures = 0;
+  top.forEach(item=>{
+    cumulativeFailures += item.lost;
+    item.cumulativePct = totalTopLost ? Math.round(cumulativeFailures/totalTopLost*100) : 0;
+  });
+  PERIOD_PARETO.items = top;
   $('#w-pareto').innerHTML = top.length ? paretoSVG(top) : `<div class="empty">${esc(periodText('noFailedCriteria'))}</div>`;
   syncPeriodTrendHeight();
 }
@@ -5389,17 +5454,83 @@ function dailyWeeklyLineSVG(series, days, chartWidth = 760, chartHeight = 220){
   }).join('');
   return `<svg class="daily-weekly-svg" viewBox="0 0 ${W0} ${H0}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(rT('reports.daily.weeklyChartAria'))}">${grid}${lines}</svg>`;
 }
+function openParetoHelp(returnFocus){
+  const steps = [1,2,3,4].map(index=>periodText(`paretoHelpStep${index}`));
+  const body = `<div class="top5-help">
+    <p class="top5-help-intro">${esc(periodText('paretoHelpIntro'))}</p>
+    <div class="top5-help-steps">${steps.map((step,index)=>`<div class="top5-help-step"><span>${index+1}</span><p>${esc(step)}</p></div>`).join('')}</div>
+    <div class="top5-help-formula"><span>${esc(periodText('paretoHelpFormulaTitle'))}</span><strong>${esc(periodText('paretoHelpFailureFormula'))}</strong></div>
+    <div class="top5-help-formula"><span>${esc(periodText('paretoHelpCumulativeTitle'))}</span><strong>${esc(periodText('paretoHelpCumulativeFormula'))}</strong></div>
+  </div>`;
+  openExecModal(periodText('paretoHelpTitle'),periodText('paretoHelpSub'),body,returnFocus);
+}
+
+function openParetoDetail(item, returnFocus){
+  const topic = TOPIC[item.it.topic];
+  const [topicTitle] = tTopic(topic.no,topic.t,topic.sub,ITEMS.slice(topic.first,topic.first+topic.n).map(entry=>entry.t));
+  const criterion = tCriterion(item.it);
+  const rows = (item.failedDays || []).map(entry=>{
+    const passCount = entry.results.filter(score=>score===1).length;
+    const failCount = entry.results.filter(score=>score===0).length;
+    const result = passCount && failCount
+      ? periodText('paretoResultMixed',{pass:fmtInt(passCount),fail:fmtInt(failCount)})
+      : passCount
+        ? periodText('paretoResultPass',{count:fmtInt(passCount)})
+        : periodText('paretoResultFail',{count:fmtInt(failCount)});
+    const resultClass = passCount && failCount ? 'is-mixed' : passCount ? 'is-pass' : 'is-fail';
+    return `<tr><td>${esc(buOf(entry.line)||'–')}</td><td>${esc(lineLab(entry.line))}</td><td>${esc(dTH(entry.date))}</td><td><span class="pareto-result ${resultClass}">${esc(result)}</span></td></tr>`;
+  });
+  const buCards = BU_ORDER.slice(0,6).map(bu=>{
+    const failures = (item.failedDays || []).reduce((count,entry)=>{
+      if (buOf(entry.line)!==bu) return count;
+      return count + entry.results.filter(score=>score===0).length;
+    },0);
+    return `<div class="pareto-bu-card"><span>${esc(buName(bu))}</span><b>${fmtInt(failures)}</b><small>${esc(periodText('paretoBuFailureLabel'))}</small></div>`;
+  }).join('');
+  const body = `<div class="pareto-bu-dashboard">${buCards}</div>
+    <div class="ex-pass-list pareto-detail-list"><table class="ex-pass-table pareto-detail-table">
+      <thead><tr><th>${esc(periodText('bu'))}</th><th>${esc(periodText('line'))}</th><th>${esc(periodText('paretoDate'))}</th><th>${esc(periodText('paretoResultHeader'))}</th></tr></thead>
+      <tbody data-pareto-detail-rows></tbody>
+    </table></div>
+    <div class="pareto-detail-pagination" data-pareto-pagination>
+      <button type="button" class="btn sm" data-pareto-page="-1">${esc(periodText('previous'))}</button>
+      <span data-pareto-page-label></span>
+      <button type="button" class="btn sm" data-pareto-page="1">${esc(periodText('next'))}</button>
+    </div>`;
+  const modal = openExecModal(`${item.it.no} · ${topicTitle}: ${criterion}`,periodText('paretoDetailSub',{count:fmtInt(item.lost)}),body,returnFocus);
+  modal.querySelector('.ex-pass-modal').classList.add('pareto-detail-modal');
+  const pageSize = 10, pageCount = Math.max(1,Math.ceil(rows.length/pageSize));
+  const tbody = modal.querySelector('[data-pareto-detail-rows]');
+  const pagination = modal.querySelector('[data-pareto-pagination]');
+  const pageLabel = modal.querySelector('[data-pareto-page-label]');
+  let page = 0;
+  const renderPage = () => {
+    tbody.innerHTML = rows.slice(page*pageSize,(page+1)*pageSize).join('');
+    pagination.hidden = rows.length <= pageSize;
+    pagination.querySelector('[data-pareto-page="-1"]').disabled = page === 0;
+    pagination.querySelector('[data-pareto-page="1"]').disabled = page >= pageCount-1;
+    pageLabel.textContent = periodText('pageOf',{current:fmtInt(page+1),total:fmtInt(pageCount)});
+  };
+  pagination.addEventListener('click',event=>{
+    const button = event.target.closest('[data-pareto-page]');
+    if (!button || button.disabled) return;
+    page += Number(button.dataset.paretoPage);
+    renderPage();
+  });
+  renderPage();
+}
+
 function paretoSVG(top){
-  const W0 = 1000, H0 = 300, L = 58, R = 58, T = 22, B = 78;
+  const W0 = 1000, H0 = 600, L = 58, R = 58, T = 38, B = 100;
   const plotW = W0-L-R, plotH = H0-T-B, baseY = T+plotH, slotW = plotW/top.length;
-  const barW = Math.min(48, slotW*.58), max = Math.ceil(top[0].lost/10)*10;
+  const barW = Math.min(54, slotW*.58), max = Math.ceil(top[0].lost/10)*10;
   const totalTopLost = top.reduce((sum,x)=>sum+x.lost,0);
   let grid = '', bars = '', markers = '', line = '', cum = 0;
   [0,20,40,60,80,100].forEach(p=>{
     const y = baseY-(p/100)*plotH;
     grid += `<line x1="${L}" x2="${W0-R}" y1="${y}" y2="${y}" stroke="${p===0?'#cfd7e2':'#e8ecf2'}"/>
-      <text x="${L-10}" y="${y+4}" text-anchor="end" font-size="11" fill="#7a8698">${Math.round(max*p/100)}</text>
-      <text x="${W0-R+10}" y="${y+4}" font-size="11" fill="#7a8698">${p}%</text>`;
+      <text x="${L-10}" y="${y+4}" text-anchor="end" font-size="12" fill="#7a8698">${Math.round(max*p/100)}</text>
+      <text x="${W0-R+10}" y="${y+4}" font-size="12" fill="#7a8698">${p}%</text>`;
   });
   top.forEach((x,i)=>{
     cum += x.lost;
@@ -5407,19 +5538,18 @@ function paretoSVG(top){
     const pct = Math.round(cum/totalTopLost*100), py = baseY-(cum/totalTopLost)*plotH;
     const topic = TOPIC[x.it.topic], [topicTitle] = tTopic(topic.no, topic.t, topic.sub, ITEMS.slice(topic.first, topic.first + topic.n).map(item=>item.t));
     const criterion = tCriterion(x.it), label = criterion.length > 12 ? criterion.slice(0,11)+'…' : criterion;
-    bars += `<g><title>${esc(periodText('issueTitle', {item:x.it.no,topic:topicTitle,criterion,count:x.n}))}</title>
+    const ariaLabel = periodText('issueTitle', {item:x.it.no,topic:topicTitle,criterion,count:x.n});
+    bars += `<g class="pareto-bar" data-pareto-index="${i}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="${esc(ariaLabel)}"><title>${esc(ariaLabel)}</title>
       <rect x="${cx-barW/2}" y="${y}" width="${barW}" height="${barH}" rx="5" fill="${i<3?'#1A4593':'#9fb4d9'}"/>
-      <text x="${cx}" y="${y-7}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#465467">${x.n}</text>
-      <text x="${cx}" y="${baseY+20}" text-anchor="middle" font-size="11" font-weight="600" fill="#16202e">${esc(x.it.no)}</text>
-      <text x="${cx}" y="${baseY+38}" text-anchor="middle" font-size="10.5" fill="#7a8698">${esc(label)}</text></g>`;
+      <text x="${cx}" y="${y-8}" text-anchor="middle" font-size="14" font-weight="600" fill="#465467">${x.n}</text>
+      <text x="${cx}" y="${baseY+22}" text-anchor="middle" font-size="12" font-weight="600" fill="#16202e">${esc(x.it.no)}</text>
+      <text x="${cx}" y="${baseY+42}" text-anchor="middle" font-size="11.5" fill="#7a8698">${esc(label)}</text></g>`;
     line += `${i?'L':'M'}${cx} ${py} `;
-    markers += `<g aria-hidden="true"><circle cx="${cx}" cy="${py}" r="3.5" fill="#fff" stroke="#d88919" stroke-width="2"/>
-      <text x="${cx}" y="${Math.max(T+12,py-9)}" text-anchor="middle" font-size="10" fill="#a86a0c">${pct}%</text></g>`;
+    markers += `<g aria-hidden="true"><circle cx="${cx}" cy="${py}" r="4" fill="#fff" stroke="#d88919" stroke-width="2"/>
+      <text x="${cx}" y="${Math.max(T+15,py-11)}" text-anchor="middle" font-size="12" fill="#a86a0c">${pct}%</text></g>`;
   });
   return `<svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="${esc(periodText('paretoAria'))}">
-    ${grid}${bars}<path d="${line}" fill="none" stroke="#d88919" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${markers}</svg>
-    <div class="legend"><span><i style="background:#1A4593"></i>${esc(periodText('failCount'))}</span>
-    <span><i style="height:2px;background:#d88919;vertical-align:middle;border-radius:0"></i>${esc(periodText('cumulativeTop', {count:top.length,total:totalTopLost}))}</span></div>`;
+    ${grid}${bars}<path d="${line}" fill="none" stroke="#d88919" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" pointer-events="none"/>${markers}</svg>`;
 }
 
 /* =================== router & init =================== */
@@ -5428,6 +5558,7 @@ const ADMIN_PAGES = ['line-model','auditors','assessment'];
 const PAGES = ['home','assess','daily','line','action','period','exec',...ADMIN_PAGES];
 let ACTION_VIEW = 'open';
 let ACTION_MENU_OPEN = false;
+let ADMIN_MENU_OPEN = false;
 /* วันที่ของหน้ารายงานใช้ร่วมกัน: เลือกวันในหน้าไหน หน้าอื่นก็เปิดวันเดียวกัน (Improvement / รายงาน / Line Result / Action Plan) */
 const RD_ID = { improve:'im-date', daily:'d-date', line:'lr-date', action:'ap-date' };
 let REPORT_DATE = '';
@@ -5444,6 +5575,50 @@ function scrollActiveTabIntoView(){
     });
   }
 }
+function positionTabSubmenu(trigger, submenu){
+  if (!trigger || !submenu || submenu.hidden) return;
+  submenu.classList.add('is-floating');
+  const triggerRect = trigger.getBoundingClientRect();
+  submenu.style.setProperty('--tab-trigger-width', `${triggerRect.width}px`);
+  const menuRect = submenu.getBoundingClientRect();
+  const left = Math.max(8, Math.min(triggerRect.left, window.innerWidth - menuRect.width - 8));
+  const top = triggerRect.bottom + menuRect.height <= window.innerHeight - 8
+    ? triggerRect.bottom - 1
+    : Math.max(8, triggerRect.top - menuRect.height + 1);
+  submenu.style.left = `${left}px`;
+  submenu.style.top = `${top}px`;
+}
+function positionOpenTabSubmenus(){
+  if (ACTION_MENU_OPEN) positionTabSubmenu($('#action-tab [data-p="action"]'), $('#action-submenu'));
+  if (ADMIN_MENU_OPEN) positionTabSubmenu($('#admin-tab-trigger'), $('#admin-submenu'));
+}
+function syncHeaderPageControls(page){
+  const shell = $('#hdr-page-controls');
+  const target = shell.querySelector(`[data-header-page="${page}"]`);
+  shell.querySelectorAll('[data-header-page]').forEach(control => { control.hidden = control !== target; });
+  shell.hidden = !target;
+  if (!target) return;
+  if (page === 'home') {
+    target.appendChild($('#home-week-picker'));
+    return;
+  }
+  const ids = {
+    period:['#w-mode','#w-week-picker','#w-period'],
+    exec:['#ex-mode','#ex-week-picker','#ex-period']
+  }[page];
+  if (ids) {
+    ids.forEach(selector => target.appendChild($(selector)));
+    target.appendChild($(`#${page === 'period' ? 'sr-export-btn' : 'ex-export-btn'}`).closest('.sr-export'));
+  }
+  else if (page === 'daily' || page === 'line') {
+    target.appendChild($(`#${page === 'daily' ? 'd-date' : 'lr-date'}`).closest('[data-date-control]'));
+    if (page === 'line') target.appendChild($('#lr-line-picker'));
+    target.appendChild($(`#${page === 'daily' ? 'd-pdf' : 'lr-png'}`));
+  } else if (page === 'action') {
+    target.appendChild($('#ap-date').closest('[data-date-control]'));
+    ['#ap-line-picker','#ap-filter','#ap-pdf'].forEach(selector => target.appendChild($(selector)));
+  }
+}
 function route(force){
   const want = force || location.hash.slice(1);
   const actionRoute = want === 'action-open' || want === 'action-close';
@@ -5451,13 +5626,20 @@ function route(force){
   else if (want === 'action' && PAGE !== 'action') ACTION_VIEW = 'open';
   const p = actionRoute ? 'action' : PAGES.includes(want) && (!ADMIN_PAGES.includes(want) || isAdmin()) ? want : 'home';
   if (p !== 'action') ACTION_MENU_OPEN = false;
+  if (!ADMIN_PAGES.includes(p) && p !== 'action') ADMIN_MENU_OPEN = false;
   PAGE = p;
+  syncHeaderPageControls(p);
   PAGES.forEach(x=>$('#p-'+x).classList.toggle('on', x===p));
   document.querySelectorAll('.tabs [data-p]').forEach(a=>a.setAttribute('aria-current', a.dataset.p===p ? 'page' : 'false'));
   const actionSubmenu = $('#action-submenu');
   actionSubmenu.hidden = !ACTION_MENU_OPEN;
   $('#action-tab [data-p="action"]').setAttribute('aria-expanded', String(ACTION_MENU_OPEN));
   actionSubmenu.querySelectorAll('[data-action-view]').forEach(a => a.setAttribute('aria-current', p === 'action' && a.dataset.actionView === ACTION_VIEW ? 'page' : 'false'));
+  const adminSubmenu = $('#admin-submenu');
+  adminSubmenu.hidden = !ADMIN_MENU_OPEN || !isAdmin();
+  $('#admin-tab-trigger').setAttribute('aria-current', String(ADMIN_PAGES.includes(p) ? 'page' : 'false'));
+  $('#admin-tab-trigger').setAttribute('aria-expanded', String(ADMIN_MENU_OPEN && isAdmin()));
+  adminSubmenu.querySelectorAll('[data-p]').forEach(a => a.setAttribute('aria-current', a.dataset.p === p ? 'page' : 'false'));
   scrollActiveTabIntoView();
   $('#bar').hidden = true;
   if (!READY) return;
@@ -5498,7 +5680,9 @@ async function init(){
   updateLanguageToggleLabel();
   updateThemeToggleLabel();
   refreshAPActionCountLabels();
-  window.addEventListener('resize', () => { setHH(); placeKT(); scrollActiveTabIntoView(); });
+  window.addEventListener('resize', () => { setHH(); placeKT(); scrollActiveTabIntoView(); positionOpenTabSubmenus(); });
+  document.querySelector('.tabs').addEventListener('scroll', positionOpenTabSubmenus, {passive:true});
+  window.addEventListener('scroll', positionOpenTabSubmenus, {passive:true});
   placeKT();
   setHH();
   $('#admin-btn').addEventListener('click', adminModal);
@@ -5510,6 +5694,7 @@ async function init(){
     if (ACTION_MENU_OPEN) {
       setAPActionCounts(null, null);
       if (READY) renderAP();
+      requestAnimationFrame(positionOpenTabSubmenus);
     }
   });
   document.addEventListener('click', e => {
@@ -5517,6 +5702,18 @@ async function init(){
     ACTION_MENU_OPEN = false;
     $('#action-submenu').hidden = true;
     $('#action-tab [data-p="action"]').setAttribute('aria-expanded', 'false');
+  });
+  $('#admin-tab-trigger').addEventListener('click', () => {
+    ADMIN_MENU_OPEN = !ADMIN_MENU_OPEN;
+    $('#admin-submenu').hidden = !ADMIN_MENU_OPEN;
+    $('#admin-tab-trigger').setAttribute('aria-expanded', String(ADMIN_MENU_OPEN));
+    if (ADMIN_MENU_OPEN) requestAnimationFrame(positionOpenTabSubmenus);
+  });
+  document.addEventListener('click', e => {
+    if (!ADMIN_MENU_OPEN || e.target.closest('#admin-tab')) return;
+    ADMIN_MENU_OPEN = false;
+    $('#admin-submenu').hidden = true;
+    $('#admin-tab-trigger').setAttribute('aria-expanded', 'false');
   });
   $('#action-submenu').addEventListener('click', e => {
     const link = e.target.closest('[data-action-view]');

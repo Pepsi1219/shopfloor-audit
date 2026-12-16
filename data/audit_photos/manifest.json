@@ -30328,5 +30328,41 @@
     "bytes": 95746,
     "sha256": "c3210494842b798b46da439807ea490cac7cf98fd1ea59f91f4a3b54dac3391b",
     "error": null
+  },
+  {
+    "source_file": "g1.json",
+    "audit_id": "81346231",
+    "date": "2026-12-15",
+    "line": "TRM Line 20",
+    "type": "Self",
+    "photo_key": "1",
+    "photo_index": 1,
+    "source_url": "https://drive.google.com/file/d/1IpXzQaV0SgT9CogVXWaCjYwTF1pebMrr/view?usp=drivesdk",
+    "drive_file_id": "1IpXzQaV0SgT9CogVXWaCjYwTF1pebMrr",
+    "status": "downloaded",
+    "file_name": "2026-12-15_TRM-Line-20_audit-81346231_type-Self_item-1_photo-01_1IpXzQaV0SgT9CogVXWaCjYwTF1pebMrr.jpg",
+    "relative_path": "2026-12-15_TRM-Line-20_audit-81346231_type-Self_item-1_photo-01_1IpXzQaV0SgT9CogVXWaCjYwTF1pebMrr.jpg",
+    "content_type": "image/jpeg",
+    "bytes": 87729,
+    "sha256": "f51ea45ca57b99db88ed3bbff8cce7c855b0fd965f587eae605bd9c7ca20948b",
+    "error": null
+  },
+  {
+    "source_file": "g1.json",
+    "audit_id": "81346231",
+    "date": "2026-12-15",
+    "line": "TRM Line 20",
+    "type": "Self",
+    "photo_key": "4",
+    "photo_index": 1,
+    "source_url": "https://drive.google.com/file/d/1gWgo_MSeHEJ-OXwoFIEj66tFvMvKmedO/view?usp=drivesdk",
+    "drive_file_id": "1gWgo_MSeHEJ-OXwoFIEj66tFvMvKmedO",
+    "status": "downloaded",
+    "file_name": "2026-12-15_TRM-Line-20_audit-81346231_type-Self_item-4_photo-01_1gWgo_MSeHEJ-OXwoFIEj66tFvMvKmedO.jpg",
+    "relative_path": "2026-12-15_TRM-Line-20_audit-81346231_type-Self_item-4_photo-01_1gWgo_MSeHEJ-OXwoFIEj66tFvMvKmedO.jpg",
+    "content_type": "image/jpeg",
+    "bytes": 130475,
+    "sha256": "42ce5e4146c9ac9c975ee733011c88035df5fe28f352b944f6615a19acd8d5ef",
+    "error": null
   }
 ]

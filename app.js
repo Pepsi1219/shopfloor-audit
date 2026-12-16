@@ -4105,7 +4105,8 @@ function openSBRankLineModal(line,returnFocus){
   document.querySelectorAll('.scrim.sb-rank-line-scrim').forEach(modal=>modal.remove());
   const scrim = document.createElement('div');
   scrim.className = 'scrim sb-rank-line-scrim';
-  scrim.innerHTML = `<div class="modal sb-rank-line-modal" role="dialog" aria-modal="true" aria-labelledby="sb-rank-line-title"><div class="manage-modal-head"><div><h3 id="sb-rank-line-title">${esc(line)}</h3><div class="sub" style="margin:0">${esc(subtitle)}</div></div><button type="button" class="btn sm" data-a="close" aria-label="${esc(I18N.t('reports.common.close'))}">×</button></div>${body}</div>`;
+  const sizeClass = charts.length===1 ? ' is-single' : '';
+  scrim.innerHTML = `<div class="modal sb-rank-line-modal${sizeClass}" role="dialog" aria-modal="true" aria-labelledby="sb-rank-line-title"><div class="manage-modal-head"><div><h3 id="sb-rank-line-title">${esc(line)}</h3><div class="sub" style="margin:0">${esc(subtitle)}</div></div><button type="button" class="btn sm" data-a="close" aria-label="${esc(I18N.t('reports.common.close'))}">×</button></div>${body}</div>`;
   document.body.appendChild(scrim);
   const close = () => {
     scrim.remove();

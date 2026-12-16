@@ -225,7 +225,7 @@
         noFailedCriteria: 'No failed criteria',
         summaryEfficiency: 'Efficiency',
         summaryQuality: 'Quality',
-        summaryPTP: 'Production Planning (PTP)',
+        summaryPTP: 'Plan To Produce (PTP)',
         processHelpTitle: 'How Process Score is calculated',
         metricHelpTitle: 'How KPI contribution is calculated',
         helpSource: 'Uses audits in the selected period: the latest record per Auditor × Line × Date is retained, auditors are averaged per line and date, then scores are averaged within each BU and equally across {count} BUs; a BU with no audit data counts as {missing}',

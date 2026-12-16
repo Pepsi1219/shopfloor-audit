@@ -26,6 +26,21 @@
 - ไม่เปลี่ยน business rules, scoring, date boundary หรือข้อมูลต้นทางโดยไม่มีการยืนยันและ regression tests
 - Audit report อาจอ้างชื่อไฟล์/โค้ดรุ่นก่อน เช่น `app_2.js`; ให้ตรวจข้อค้นพบกับ source ปัจจุบันก่อนลงมือ โดยไฟล์หลักปัจจุบันคือ `app.js`
 
+### สถานะเริ่มต้น backend (2026-12-16)
+
+- สร้าง local Supabase schema migration ที่ `supabase/migrations/20261216000000_initial_schema.sql`; มี assessment/versioned criteria, line/auditor masters, audits/scores, notes, actions/history, attachments และ source-ID aliases โดยไม่สร้าง findings table
+- ทุกตารางเปิด RLS และยังไม่มี policies; migration ยังไม่ถูก apply กับ Supabase และไม่มี seed/import ของ audit data
+- SQL และ PL/pgSQL ผ่าน parser syntax check; ยังไม่มีการทดสอบกับ PostgreSQL runtime เพราะไม่มี Supabase CLI/psql และ Docker daemon ไม่ทำงาน
+- ขั้นต่อไปคือทำ dry-run importer/reconciliation จากชุดข้อมูลล่าสุด ก่อนใช้ข้อมูลใดใน staging; ห้ามใช้ production write key ใน browser หรือ commit secret
+
+### การรองรับข้อมูลต้นทางที่เปลี่ยนระหว่างพัฒนา
+
+- อนุญาตให้แก้/เพิ่มข้อมูลใน JSON ต้นทางต่อไป โดยถือว่า source files ตาม manifest ล่าสุดเป็น source of truth; ยังไม่ทำ live sync หรือ import production data เข้าฐานระหว่างที่มีการแก้ข้อมูล
+- ทุก dry-run ต้องสร้าง snapshot identity จาก SHA-256 ของ manifest และ source files พร้อมเวลาตรวจ และรายงานจำนวน added/changed/unchanged/missing IDs รวมคะแนน/KPI/actions/photo references
+- Import ใช้ stable source ID เพื่อทำซ้ำได้: record ที่เนื้อหาไม่เปลี่ยนเป็น no-op; record ID เดิมแต่เนื้อหาเปลี่ยนต้องแจ้งความต่างและเก็บ revision ก่อน apply; ID ที่หายจากรอบใหม่ห้ามลบจากฐานโดยอัตโนมัติ
+- คำแนะนำ: ใช้ full snapshot import หลัง freeze สั้น ๆ ก่อน cutover แทน live sync ต่อเนื่อง; หากแก้ source ระหว่าง freeze ต้องสร้าง snapshot ใหม่และทำ dry-run/reconciliation ใหม่ทั้งหมด
+- หลัง cutover ให้ backend เป็น source of truth และหยุดแก้ JSON; ห้ามแก้ทั้งสองแหล่งพร้อมกันโดยไม่มีขั้นตอนนำ delta กลับที่อนุมัติแล้ว
+
 ### Baseline คะแนนที่ยืนยันจากโค้ดปัจจุบัน
 
 - `TOPIC_RULE` ปัจจุบันเป็น `ratio`
@@ -50,7 +65,7 @@
 
 - โค้ดปัจจุบันเลือก record ล่าสุดด้วย `ts` ภายในกลุ่ม `date + line + auditor`; ดังนั้นระหว่าง migration ต้องใช้ `ts` เดิมเพื่อรักษาพฤติกรรมนี้ หรือคำนวณ canonical record ด้วย logic เดิมก่อน import แล้ว reconcile ผลให้ตรงกัน
 - `ts` ไม่ต้องเป็น field ที่ผู้ใช้เห็นในระบบใหม่; เก็บเป็น migration/source metadata เฉพาะเมื่อจำเป็นต่อ traceability หรือการพิสูจน์ลำดับ record เก่า
-- ตรวจซ้ำใน working tree ปัจจุบันเมื่อ 2026-12-16: `g1.json` มี 366 records (346 Self); Self records มี 0 รายการที่ `date`/`ts` ขาดค่า และ 0 รายการที่วันที่ `date` ไม่ตรงกับส่วนวันที่ใน `ts`; ต้องตรวจซ้ำก่อน import จริง เพราะข้อมูลอาจเปลี่ยนได้
+- ตรวจซ้ำใน working tree ปัจจุบันเมื่อ 2026-12-16: `g1.json` มี 379 records (359 Self, 20 Master), ID ไม่ซ้ำ; Self records มี 0 รายการที่ `date`/`ts` ขาดค่า และ 0 รายการที่วันที่ `date` ไม่ตรงกับส่วนวันที่ใน `ts`; ตรวจซ้ำก่อน import จริง เพราะข้อมูลอาจเปลี่ยนได้
 - ห้ามแทน `assessment_date` ด้วยวันที่จาก `ts`, และห้ามแก้หรือ normalize timestamp ผิดปกติโดยเดา; ให้จัดรายการ exception ใน dry-run และใช้ `date` เป็นวันประเมิน
 
 งาน:
@@ -91,6 +106,14 @@ Inventory ของ `call()` ปัจจุบัน:
 - Allowed reads: `getConfig`, `getAudits`, `getKPI`, `getAssessment`, `getFindings`, `getActions`
 - Rejected legacy writes/draft sync: `saveAudit`, `updateKPI`, `saveAction`, `saveImprove`, `draftPatch`, `draftGet`
 - `getImprove` เป็น read ที่ไม่มีใน Static adapter จึงคืน error ที่ UI จัดการ; Admin prototype ถูกคืนไว้สำหรับพัฒนาเท่านั้น และไม่ได้เรียก `adminCheck`
+
+### การตัดสินใจเรื่อง findings (2026-12-16)
+
+- ไม่ import หรือ reconcile `data/audit-findings.json` เป็น entity/table แยกใน backend
+- Sidecar นี้มาจาก workbook แยกและ Static UI ปัจจุบันยังอ่านใช้ใน Action Plan; ให้คงพฤติกรรมเดิมจนกว่าจะสลับ backend
+- Backend ควร derive แถว issue/finding สำหรับการแสดงผลจาก audit scores ที่เป็น 0, criteria จาก assessment version และ `audit.notes` ระดับ topic
+- เก็บ Action Plan และรูปตาม audit/topic/action โดยไม่อ้าง `findingId` จาก sidecar; การเปลี่ยน schema ต้องรักษาหน้ารายงานและข้อมูล actions/photos ที่ไม่ซ้ำจาก scores/notes
+- การตรวจข้อมูลล่าสุดพบ 2,241 sidecar rows และ 15 แถวมีวันที่ต่างจาก audit ที่อ้างถึง; ตามการตัดสินใจนี้ไม่ต้องแก้ sidecar ก่อน import เพราะไม่ได้เป็น migration input
 
 งาน:
 
@@ -169,7 +192,7 @@ Inventory ของ `call()` ปัจจุบัน:
 4. **P1 rendering safety:** เพิ่ม media URL/host validation และ CSS URL builder พร้อม tests สำหรับ input ที่ไม่ปลอดภัย; browser smoke test โหลดหน้าและข้อมูลโดยไม่มี console errors
 5. **Post-change verification:** JavaScript 45/45, Python 9/9, syntax checks ผ่าน และ `git diff --check` ผ่าน
 6. **Staging PoC (ยังไม่ทำในงานนี้):** สร้าง schema/Auth/RLS ด้วยข้อมูลทดสอบหรือปกปิด; เชื่อมผ่าน adapter เฉพาะ environment ทดสอบ
-7. **Migration rehearsal (ยังไม่ทำในงานนี้):** dry-run import, reconciliation จำนวน/IDs/คะแนน/KPI/findings/actions/photos และ role allow/deny; แก้ discrepancies หรือบันทึกข้อยกเว้นที่เจ้าของงานอนุมัติ
+7. **Migration rehearsal (ยังไม่ทำในงานนี้):** dry-run import, reconciliation จำนวน/IDs/คะแนน/KPI/derived issue view/actions/photos และ role allow/deny; findings sidecar ไม่ถูก import หรือใช้เป็น reconciliation source
 8. **Production gate:** ต้องมีอนุมัติแยกสำหรับ schema/งบ, public Viewer fields, production data import, รูป, เปิด write, deployment และ cutover; ผ่าน backup/restore และ rollback plan ก่อนใช้งานจริง
 
 ## 6. เกณฑ์พร้อมก่อน migration จริง
@@ -180,7 +203,7 @@ Inventory ของ `call()` ปัจจุบัน:
 - Viewer public views/RLS จำกัดข้อมูลตามที่อนุมัติ; Auditor/Admin allow/deny tests ผ่าน
 - Admin prototype ไม่ถูกใช้เป็น authorization; ต้องแทนด้วย backend Auth/RLS ก่อนเปิด production writes
 - Dynamic rendering/URL checks ผ่าน tests ที่ครอบคลุมข้อมูลไม่เชื่อถือ
-- Reconciliation ของ audits, findings, actions, KPI และ attachments ผ่านหรือมีข้อยกเว้นลงนามรับรอง
+- Reconciliation ของ audits, scores/KPI, derived issue view, actions และ attachments ผ่านหรือมีข้อยกเว้นลงนามรับรอง; ไม่ต้อง reconcile `audit-findings.json`
 - Backup/restore, rollback, secrets และ environment separation พร้อม
 - เจ้าของงานอนุมัติแต่ละ production gate แยกต่างหาก
 

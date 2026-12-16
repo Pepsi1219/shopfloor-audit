@@ -6,7 +6,7 @@
 
 **สถานะปัจจุบัน (ตรวจ workspace 2026-12-11):** Frontend ยังเป็น Static Read-only และอ่าน `data/g1.json` กับ `data/g3-supplement.json` ตาม `data/manifest.json`; ข้อมูล G3 จาก workbook เพิ่ม 29 audits ใหม่ และมี alias 68 รายการที่ชี้กลับไปยัง audit IDs เดิม รายละเอียด inventory ปัจจุบันอยู่ในขั้นที่ 1 และหัวข้อ 2.8 ข้อมูลใน working tree ยังมีการเปลี่ยนแปลงที่ไม่ commit จึงยังไม่ใช่ชุดข้อมูลที่ยืนยันสำหรับ production เจ้าของงานอนุมัติ staging-only Supabase schema/Auth/RLS PoC ด้วยข้อมูลทดสอบหรือข้อมูลปกปิด แต่ยังไม่อนุมัติ production schema/data migration, เปิด write หรือ production deployment
 
-**อัปเดตข้อกำหนดจากเจ้าของงาน (2026-12-15):** ยืนยันความหมายของ `date`, `ts`, KPI fields, Multi-skill และ `ext`; ยืนยันว่า `data/auditor.json` เป็น roster ที่ครบถ้วน ณ ปัจจุบันและแก้ไขเพิ่ม/ลบได้; ต้องรองรับผู้ประเมินหลายคนโดยเลือกจาก roster และผูกกับ auditor master พร้อมเก็บชื่อ snapshot; audit ทุกใบต้องอ้างอิง assessment version; ระบุความสัมพันธ์ audit/finding/action/photo และหน้า/รายงานที่ Viewer เปิดได้ ดูรายละเอียดและรายการที่ยังต้องตัดสินใจในหัวข้อ 2.2 และ 2.8 การอัปเดตนี้ไม่เปลี่ยนขอบเขต staging-only หรืออนุมัติ production migration/write
+**อัปเดตข้อกำหนดจากเจ้าของงาน (2026-12-15):** ยืนยันความหมายของ `date`, `ts`, KPI fields, Multi-skill และ `ext`; ยืนยันว่า `data/auditor.json` เป็น roster ที่ครบถ้วน ณ ปัจจุบันและแก้ไขเพิ่ม/ลบได้; ต้องรองรับผู้ประเมินหลายคนโดยเลือกจาก roster และผูกกับ auditor master พร้อมเก็บชื่อ snapshot; audit ทุกใบต้องอ้างอิง assessment version; ระบุความสัมพันธ์ Action Plan/รูปและหน้า/รายงานที่ Viewer เปิดได้ ดูรายละเอียดและรายการที่ยังต้องตัดสินใจในหัวข้อ 2.2 และ 2.8 การอัปเดตนี้ไม่เปลี่ยนขอบเขต staging-only หรืออนุมัติ production migration/write
 
 ## ขอบเขตและหลักการ
 
@@ -23,9 +23,11 @@
 ## สถานะข้อมูลใน workspace ที่ตรวจล่าสุด
 
 - `data/manifest.json` ปัจจุบันระบุ `g1.json` และ `g3-supplement.json`; ไม่มี `g2.json`, `g3.json`, `g4.json`, `trm.json` หรือ `ea.json`
+- ตรวจซ้ำจาก working tree เมื่อ 2026-12-16: `g1.json` มี 379 records (Self 359, Master 20), IDs ไม่ซ้ำ และมี 58 IDs ที่ขึ้นต้น `G3S-`; Self ทั้ง 359 รายการมี `date`/`ts` และไม่มีวันที่ไม่ตรงกัน; aliases 68 รายการชี้ไปยัง audit ที่มีอยู่ครบ; `g3-supplement.json` ปัจจุบันเป็น array ว่าง ตัวเลข inventory ในหัวข้อขั้นที่ 1 ด้านล่างเป็น snapshot เก่าและไม่ใช่ baseline ปัจจุบัน
+- เริ่มทำ staging schema แบบ local ใน `supabase/migrations/20261216000000_initial_schema.sql` แล้ว; SQL/PL/pgSQL ผ่าน parser syntax check แต่ยังไม่ได้ apply หรือทดสอบกับ PostgreSQL runtime; ไม่มีการ import ข้อมูล; ทุกตารางเปิด RLS แบบไม่มี policy จึงปิดการเข้าถึง client ไว้ก่อน; เครื่องนี้ไม่มี Supabase CLI/psql และ Docker daemon ไม่ทำงาน
 - มีไฟล์ JSON ระดับ `data/` ได้แก่ `g1.json`, `g3-supplement.json`, `audit-id-aliases.json`, `audit-findings.json`, `assessment.json`, `line.json`, `auditor.json` และ `manifest.json`; รูปหลักฐานอยู่ใน `data/audit_photos/`
 - `data/line.json` มี 35 รายการและ active ทั้งหมด; `data/auditor.json` มี roster 16 รายการและเจ้าของงานยืนยันว่าครบถ้วน ณ 2026-12-15 โดยสามารถเพิ่ม/ลบรายการได้; ต้องบันทึก snapshot/สถานะให้ประวัติ audit เดิมยังอ้างอิงได้
-- `data/audit-findings.json` และภาพที่ดาวน์โหลดมีข้อมูลประกอบเพิ่มเติมจาก source record; ต้อง reconcile ความสัมพันธ์/สถานะไฟล์ก่อนใช้เป็นชุด migration
+- `data/audit-findings.json` เป็น normalized sidecar ที่ Static UI ใช้อยู่ในปัจจุบัน ไม่ใช่ source of truth สำหรับ migration; ตามการตัดสินใจ 2026-12-16 จะไม่ import หรือ reconcile ไฟล์นี้เป็นตาราง findings แยก
 - รายการนับและขนาดเป็น snapshot ของ working tree ณ 2026-12-11 ไม่ใช่ข้อมูลที่ commit หรือรับรองเป็น production baseline
 
 ## แผนดำเนินงานและจุดตรวจ
@@ -37,11 +39,11 @@
 - `data/g3-supplement.json` เพิ่ม 29 Self audits จาก 97 แถวใน `Audit - Copy.xlsx`; 68 แถวที่ตรงกับ audit เดิมตามวัน/ไลน์/คะแนน/notes ถูกเก็บเป็น aliases ใน `data/audit-id-aliases.json` โดยคง IDs และข้อมูลเดิมใน `g1.json` ไม่ merge auditor, timestamp หรือรูปจาก workbook เข้าทับ record เดิม
 - audit ใหม่ 29 รายการคง ID `G3S-...` ต้นฉบับ, ครอบคลุม 7 ไลน์และวันที่ 2026-12-02 ถึง 2026-12-09; รวม manifest เป็น 258 records ที่มี ID ไม่ซ้ำ (Self 238, Master 20)
 - `data/manifest.json` ระบุ `g1.json` และ `g3-supplement.json`; ไฟล์ legacy `g3.txt` มี 113 records (Self 93, Master 20) โดย Self IDs ทั้ง 93 มีอยู่ใน `g1.json` แล้ว จึงห้าม decode แล้วนำ `g3.json` มารวมซ้ำ และห้ามสร้าง `ea.json` หากไม่มีข้อมูลต้นทาง
-- `data/audit-findings.json` ยังคงมี 2,241 findings: Self 1,922 และ Master 319; ช่วงวันที่ 2026-11-12 ถึง 2026-12-11 และทุก `auditId` อ้างถึง record เดิมใน `g1.json`; ยังไม่มี findings ที่ผูกกับ 29 audits ใหม่
-- เทียบกับ Git `HEAD` ในเวลาตรวจ `audit-findings.json` เพิ่มจาก 2,128 เป็น 2,241 records; ต้องยืนยันความเป็น source-of-truth และ reconciliation กับ GAS/Sheets ก่อน migration
+- `data/audit-findings.json` มี 2,241 rows ใน snapshot เก่า และสร้างจาก workbook แยก; ปัจจุบันใช้เป็นข้อมูลประกอบหน้า Action Plan ของ Static UI เท่านั้น ไม่ใช่ชุดข้อมูลที่จะย้ายเข้า backend แยก
+- จากการเทียบ notes ที่ไม่ว่าง 1,345 รายการใน sidecar กับ `g1.json` พบ 1,335 รายการตรงกัน และ 10 รายการต่างเฉพาะรูปแบบ/การจัดช่องว่าง; เจ้าของงานยืนยันให้ไม่นำ sidecar นี้มาเป็น migration source จึงไม่ต้องแก้ mismatch วันที่ของ sidecar ก่อน migration
 - `data/assessment.json` มี 73 รายการใน 31 topics; `data/line.json` มี 35 lines ที่ active; `data/auditor.json` มี 16 roster entries ซึ่งเจ้าของงานยืนยันว่าครบถ้วน ณ 2026-12-15
 - `g1.json` มี 73 binary scores ต่อ audit, KPI ใน `k`, `notes`, `photos` และ `acts`; Action Plan ที่ฝังใน audit มี fields owner/note/due/by/action/after/updated/status
-- ข้อมูล findings แยก field `criteria` ออกจาก `note` และมีรูปเป็น array; ห้ามถือ `criteria` ว่าเป็น action/วิธีแก้ไข
+- รายการเกณฑ์ที่ไม่ผ่านสำหรับ backend ให้ derive จาก `scores` ที่เป็น 0, criteria จาก assessment version และ `notes` ระดับ topic ใน audit; ไม่สร้าง findings table ซ้ำจาก `audit-findings.json`
 - รูปใน `data/audit_photos/`: 960 ไฟล์ รวม 181,116,673 bytes (~181.1 MB); 931 tracked และ 29 ไฟล์ใหม่ที่ยัง untracked
 - `data/audit_photos/manifest.json` มี 973 rows: downloaded 959, skipped_existing 13 และ failed 1; rows ที่ skipped ซ้ำ path ที่มีอยู่ 12 paths ทำให้มี 960 unique paths ที่ตรงกับไฟล์ local ส่วน failed 1 รายการยังไม่มีไฟล์/path ให้ยืนยัน
 - จาก Self audit 209 รายการใน `g1.json` มี 144 รายการที่มีรูป และ 900 photo references; supplement ใหม่มี 93 photo references ที่เก็บตาม workbook แต่ยังไม่ได้ดาวน์โหลด/เพิ่มเข้า local photo manifest; จำนวนไฟล์ในโฟลเดอร์รวมรูปประเภทอื่นด้วย จึงต้อง reconcile ด้วย audit ID/photo key ไม่ใช่เทียบยอดรวมอย่างเดียว
@@ -185,21 +187,29 @@ Auditor/Admin (ต้อง sign-in)
 ### 2.8 แผนย้ายข้อมูลและ cutover ในอนาคต
 
 1. **Inventory และ data contract:** ระบุ field/ความหมาย/nullable/ความสัมพันธ์จาก GAS/Sheets และ JSON จริง; ความหมาย KPI, `ext`, สถานะ roster และพฤติกรรมคะแนนปัจจุบันได้รับการยืนยันแล้ว; ยังต้องยืนยัน source-of-truth, ownership/การจับคู่รูป และ retention ก่อนกำหนด migration baseline
-2. **ออกแบบ schema:** แยก assessment template/version และ criteria, line master, auditor master, user/role/assignment, audits, audit-auditor join, audit response/score, findings, actions/history, attachments และ configuration; กำหนด stable IDs, foreign keys, unique constraints, timestamps และสถานะการส่ง/ล็อก
+2. **ออกแบบ schema:** แยก assessment template/version และ criteria, line master, auditor master, user/role/assignment, audits, audit-auditor join, audit response/score, actions/history, attachments และ configuration; กำหนด stable IDs, foreign keys, unique constraints, timestamps และสถานะการส่ง/ล็อก
    - ทุก audit ต้องอ้างอิง assessment version ที่ใช้ขณะตรวจ; version เก่าต้องคง criteria และกติกาคำนวณเดิมเพื่อคำนวณย้อนหลังได้
    - รองรับ `audit_auditors` แบบหลายต่อหลาย พร้อม `auditor_id` ที่อ้างถึง auditor master และ `auditor_name_snapshot` บนความสัมพันธ์/ผลตรวจ เพื่อรักษาชื่อ ณ เวลาประเมินเมื่อ master เปลี่ยน
    - เลือก Auditor จากรายการที่ขึ้นทะเบียนเท่านั้น; ห้ามรับ free-text name เป็นตัวตนใหม่จากแบบประเมิน
    - ข้อมูลเดิมที่เก็บ auditor เป็น string ต้อง map เข้ากับ master อย่างตรวจสอบย้อนกลับได้; ชื่อที่จับคู่ไม่ได้หรือ string ที่มีหลายชื่อกำกวมต้องรายงานให้ reconcile ห้ามเดา/รวมเป็นบัญชีผู้ใช้
    - คะแนนที่บันทึกใน JSON ปัจจุบันเป็น 0/1; เมื่อนำคะแนนไปจับกับ assessment ปัจจุบัน เกณฑ์ที่ไม่มีใน audit เก่าอาจได้ค่า `null`; ใช้ logic ปัจจุบันเป็น calculation contract: `topicScore()` ไม่นับ `null` ในตัวหาร และคืน `null` เมื่อทุกเกณฑ์ในหัวข้อนั้นเป็น `null`; ห้ามเปลี่ยนเป็นนับศูนย์หรือเปลี่ยนตัวหารระหว่าง migration โดยไม่มีการยืนยันและ regression tests
    - ใช้ `date` เป็น business date ที่ Auditor เลือก; เก็บ `ts` เป็น source timestamp จาก Google แยกกัน ไม่ใช้แทนกัน
-   - ความสัมพันธ์: audit 1:N findings; finding 1:0..N actions; attachments/photos อ้างอิง audit, finding หรือ action ได้ตามระดับหลักฐาน โดยเก็บ metadata/reference ใน DB และไฟล์ใน object storage ไม่เก็บ Base64 ในตารางหลัก
+   - รายการข้อไม่ผ่าน/issue สำหรับรายงานเป็น derived view จาก audit scores, assessment criteria version และ audit topic notes; ไม่เก็บซ้ำเป็น findings rows
+   - Action Plan ผูกกับ audit และ topic โดยตรง (audit_id + topic_no); รูปหลักฐานอ้างอิง audit/topic/action ตามข้อมูลต้นทาง โดยเก็บ metadata/reference ใน DB และไฟล์ใน object storage ไม่เก็บ Base64 ในตารางหลัก
 3. **กำหนดวิธีนำเข้ารูป:** รูปใหม่ต้องผ่าน client-side compression ก่อน upload; รูปเก่าจาก Drive ต้องประเมินการดึง/แปลงรูปและสิทธิ์เข้าถึงเป็นงาน migration แยก พร้อมรายงานรูปที่หายหรือจับคู่ไม่ได้
 4. **ทำ migration แบบทำซ้ำได้:** สร้าง importer ที่มี dry-run, validation, error report และ idempotency; เก็บ source ID เพื่อ trace กลับ, ตรวจ duplicate/conflict และบันทึก mapping ของไฟล์/รูป โดยไม่เขียนทับข้อมูลต้นทาง
+   - ระหว่างพัฒนาให้ JSON/ไฟล์ต้นทางเป็น source of truth ต่อไป; ไม่ sync production data เข้าฐานระหว่างที่ข้อมูลยังเปลี่ยน
+   - ทุก dry-run อ่านไฟล์ตาม manifest ล่าสุดและบันทึก SHA-256 ของ manifest/ไฟล์ต้นทางกับเวลาที่ตรวจ เพื่อให้รู้ว่ารายงานอ้างอิง snapshot ใด; สรุป added/changed/unchanged/missing records และเปรียบเทียบ source ID, scores/KPI, actions และ photo references
+   - ใช้ `(source_system, source_id)` เป็น idempotency key; hash record เดิมไม่เปลี่ยนให้เป็น no-op, ถ้า ID เดิมแต่เนื้อหาเปลี่ยนให้รายงานความต่างและเก็บ revision/หลักฐานก่อน apply; การไม่พบ ID ใน snapshot รอบใหม่ห้ามตีความเป็นคำสั่งลบ
+   - ข้อมูลปัจจุบันมีจำนวนไม่มาก จึงแนะนำ full import จาก snapshot สุดท้ายหลัง freeze แทนการทำ live sync ต่อเนื่อง; ให้รองรับ retry/import ซ้ำอย่างปลอดภัย แต่ไม่เปิด production import จนเจ้าของงานตรวจ dry-run และอนุมัติ
 5. **Reconcile:** เปรียบเทียบ record counts, unique IDs, คะแนน, KPI/report aggregates, Action Plan และภาพตัวอย่างระหว่างต้นทางกับฐานใหม่; เจ้าของงานลงนามรับรองผล
 6. **Staging และ pilot:** ทดสอบ Viewer/Auditor/Admin, RLS, แบบประเมินเวอร์ชันใหม่, upload, การแก้ไขตามสถานะ, การ restore และรายงานกับข้อมูลที่ปกปิดหรืออนุมัติแล้ว
 7. **Cutover:** เลือกช่วง freeze/แหล่งข้อมูลหลัก, สำรองและ reconcile รอบสุดท้าย, เปลี่ยน frontend ไป API/database, เฝ้าดู error/metrics และเตรียม rollback; คงต้นทาง GAS/Sheets แบบ read-only ตามช่วงเวลาที่ตกลงจนยืนยันระบบใหม่
+   - ก่อน freeze เจ้าของงานยังเพิ่ม/แก้ข้อมูลต้นทางได้ตามปกติ; ระหว่าง freeze ให้หยุดแก้ source ชั่วคราวและสร้าง snapshot final พร้อม checksum
+   - ทำ dry-run จาก snapshot final, ตรวจ exceptions และยืนยันรายงาน reconciliation ก่อน import; ถ้าต้องแก้ข้อมูลระหว่าง freeze ให้สร้าง snapshot/checksum ใหม่และรัน dry-run/reconciliation ซ้ำ
+   - หลัง backend เป็น source of truth แล้ว ให้หยุดแก้ JSON ต้นทาง; ถ้าจำเป็นต้องเปลี่ยนกลับชั่วคราว ต้องกำหนดเจ้าของข้อมูลและนำ delta กลับเข้าระบบใหม่อย่างชัดเจน ห้ามแก้สองฝั่งพร้อมกัน
 
-**Inventory สำหรับ migration (snapshot 2026-12-11):** ใช้ตัวเลขในขั้นที่ 1 เป็น working baseline เท่านั้น; source manifest มี 258 audits (238 Self), มี 68 source-ID aliases, 2,241 findings และรูป local 960 ไฟล์ (~181.1 MB) โดย photo manifest มี failed 1 รายการ และ G3 supplement เพิ่ม 93 photo references ที่ยังไม่อยู่ใน local photo manifest ยอด audit/findings/รูปยังต้อง reconcile กับ GAS/Sheets; แม้เจ้าของงานยืนยันว่า roster ครบถ้วน ณ 2026-12-15 ก็ยังต้องตรวจ mapping/สถานะ auditor และความสัมพันธ์ในชุด migration ไม่ถือว่าไฟล์ใน working tree ได้รับอนุมัติให้เผยแพร่หรือ migrate แล้ว
+**Inventory สำหรับ migration (snapshot 2026-12-11):** ตัวเลขนี้เป็น historical snapshot ไม่ใช่ working baseline ปัจจุบัน; source IDs, คะแนน, KPI, Action Plan และรูปยังต้องตรวจจากไฟล์ต้นทางล่าสุดก่อน dry-run; `audit-findings.json` ไม่อยู่ใน migration scope ตามการตัดสินใจ 2026-12-16 แม้ Static UI ปัจจุบันยังอ่าน sidecar นี้อยู่
 
 **ข้อกำหนดและข้อควรระวังที่ยืนยันแล้ว:** `data/auditor.json` มี roster ครบถ้วน ณ 2026-12-15 และเจ้าของงานอาจเพิ่ม/ลบผู้ประเมินในอนาคต; roster นี้เป็น master สำหรับตัวเลือกผู้ประเมิน ไม่ใช่ Auth account หรือหลักฐานสิทธิ์โดยตัวมันเอง การลบ/ปิดรายการต้องไม่ทำให้ auditor references และชื่อ snapshot ใน audit เก่าสูญหาย ทั้งนี้รูปแบบ active/inactive หรือการเก็บประวัติ roster ต้องกำหนดใน schema PoC
 
@@ -211,7 +221,7 @@ Auditor/Admin (ต้อง sign-in)
 - คะแนน checklist ปัจจุบันมี 73 เกณฑ์; ให้ยึดพฤติกรรมจากโค้ดเป็น baseline: `null` ไม่รวมในตัวหารของ `ratio` และหัวข้อที่ทุกค่าเป็น `null` คืน `null` ก่อนที่ aggregate จะใช้ logic เดิมของรายงาน; ห้ามอนุมานหรือเปลี่ยน semantics เป็น `null = 0` โดยไม่อนุมัติ
 - ผู้ประเมินรองรับหลายคนในอนาคต แต่เลือกจาก auditor master เท่านั้น; ข้อมูลประวัติต้องมี ID reference และชื่อ snapshot
 - Viewer เปิดหน้า Assess แบบ read-only โดยเห็น criteria snapshot ของ audit, Daily report, Line results, Action plan, Summary และ Executive ได้; อนุญาตให้รายงานแสดงชื่อ Auditor, ผู้รับผิดชอบ/รายละเอียด Action, due date/status และรูปหลักฐาน; ไม่เปิด Line model, Auditor master หรือหน้า Assessment criteria master โดยตรง
-- audit มี findings ได้หลายรายการ; finding มี actions ได้ศูนย์หรือหลายรายการ; รูปหลักฐานผูกได้กับ audit/finding/action โดยเก็บไฟล์ใน object storage และ metadata ในฐานข้อมูล
+- issue list สำหรับการแสดงผล derive จากคะแนน/criteria/note; Action Plan และรูปเก็บแยกตาม audit/topic/action โดยไม่ต้องมี findings table ซ้ำ
 
 ### 2.9 การจัดการรูปหลักฐานและการเก็บรักษา 3 เดือน
 
@@ -323,6 +333,8 @@ ORDER BY a.closed_at ASC;
 เจ้าของงานอนุมัติให้ดำเนินการขั้นที่ 1–2 และภายหลังอนุมัติขั้นที่ 3–4 แล้ว โดยกำหนด `g1.json`/Self เป็นแหล่งข้อมูลและคงรายงานเดิมรวม Executive; ล่าสุดสั่งให้คืน Admin prototype ไว้ระหว่างพัฒนา และให้ถอด/แทนที่เมื่อ backend authentication พร้อม
 
 **สถานะการตัดสินใจระยะที่ 2 (อัปเดต 2026-12-15):** ยืนยันแล้วว่า Supabase (PostgreSQL + Auth + Storage) และ Cloudflare Pages เป็นแพลตฟอร์มเป้าหมาย; Viewer ไม่ต้อง sign-in และเปิดหน้า/รายงานตามรายการในหัวข้อ 2.2; Auditor เลือกได้จาก roster ที่ยืนยันว่าครบถ้วนและรองรับหลายคน พร้อม auditor master reference/name snapshot; audit ต้องผูก assessment version; ความหมาย `date`, `ts`, KPI, `ext`, ms/hc และความสัมพันธ์ audit/finding/action/photo บันทึกไว้ในหัวข้อ 2.8; Auditor แก้ไขได้ก่อนส่งเท่านั้น และหลังส่ง Admin ต้องปลดล็อกพร้อมประวัติ; เจ้าของงานจะลบรูปด้วยตนเองใน Supabase ประมาณทุก 3 เดือน; ใช้ Supabase Free ใน production ช่วงเริ่มต้นประมาณ 3 เดือนแล้ววางแผนย้ายไป server บริษัท; เจ้าของงานเป็นผู้ push GitHub เอง; อนุมัติ staging-only schema/Auth/RLS PoC ด้วยข้อมูลทดสอบหรือปกปิดแล้ว
+
+**การตัดสินใจเรื่อง findings (2026-12-16):** ไม่ย้าย `data/audit-findings.json` และไม่สร้าง findings table จาก sidecar นี้ เพราะถือว่าเป็นข้อมูลซ้ำ/รูปแบบแปลงจาก scores, assessment criteria และ topic notes ใน audit; backend สร้าง issue/finding display เป็น derived view จากข้อมูลหลักแทน และเก็บ Action Plan/attachments ตาม audit + topic/action โดยตรง การตัดสินใจนี้ไม่เปลี่ยน Static UI ปัจจุบันซึ่งยังใช้ sidecar จนกว่าจะสลับไป backend
 
 **ประเด็นค้างก่อนปิด data/security contract:** (1) การจัดการ auditor ที่ถูกนำออกจาก roster โดยไม่ทำลายประวัติ; (2) reconciliation source-of-truth, รูปที่ failed และ mapping ระหว่างรูปกับ audit ก่อน migration. ขอบเขต Assess แบบ read-only/criteria snapshot และ Viewer-visible fields ตามที่ระบุข้างต้นได้รับการยืนยันแล้ว; พฤติกรรม `null` ให้ยึด logic ปัจจุบันตามข้อกำหนด migration ไม่ใช่เปลี่ยนไปนับเป็น 0
 

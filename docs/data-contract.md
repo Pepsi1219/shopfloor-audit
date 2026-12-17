@@ -1,6 +1,6 @@
 # Static Read Contract v1
 
-Updated: 2026-12-16
+Updated: 2026-12-17
 
 The current frontend reads through `createReadOnlyAdapter()` in `data-reader.js`.
 The adapter exposes only the read operations below, rejects unknown/write
@@ -37,7 +37,7 @@ ordering is lexical on that normalized format.
   sortable or be reconciled explicitly during migration.
 - New records should use a backend-generated `created_at` (`timestamptz`) for
   system creation time. It is not a second assessment date.
-- The current `g1.json` snapshot contains 379 records: 359 Self and 20 Master,
+- The current `g1.json` snapshot contains 387 records: 367 Self and 20 Master,
   with unique IDs. Among the Self records, none currently have missing `date`/`ts`
   values or a mismatch between `date` and the date portion of `ts`. Recheck
   before import.
@@ -54,6 +54,15 @@ Every audit in the future backend must reference an immutable
 reader serves the active assessment and does not provide historical version
 snapshots; this contract does not claim that migration feature is implemented.
 
+## Legacy auditor values
+
+For migration, preserve every original audit `auditor` string verbatim in
+`audits.auditor_snapshot`, including free-text and combined-name values.
+`auditor_id` links are optional and may be added only for exact, unambiguous
+roster matches; never split, normalize into identities, or discard an audit
+because its legacy value is not in the current roster. New assessments must
+select auditors from the roster rather than accept free text.
+
 ## Source updates during migration
 
 Until cutover, the JSON files listed in the latest manifest remain the source
@@ -69,6 +78,20 @@ checksummed snapshot, dry-run, reconciliation, and approved import. If source
 data changes during the freeze, regenerate the snapshot and repeat validation.
 After cutover, the backend becomes authoritative and the JSON source must no
 longer be edited in parallel.
+
+The initial SQL seed is a reviewed snapshot, not an automatic sync. It records
+its source checksums and refuses a different snapshot if an import state already
+exists. Re-run dry-run/export after source changes and reconcile before applying
+the new seed.
+
+## Deferred photo exception
+
+The 2026-12-17 snapshot has one external photo reference with no local file:
+audit `c3eebc4e`, topic `4` (the source currently returns 404). The owner has
+approved deferring only this file. Keep its audit and attachment reference in
+the migration, mark the attachment `failed`, and add/upload the recovered image
+to the existing attachment later. This does not authorize dropping any other
+photo or audit data.
 
 ## Derived issue/finding display
 

@@ -203,6 +203,7 @@ create table public.action_plan_history (
 
 create table public.audit_attachments (
     id uuid primary key default gen_random_uuid(),
+    source_key text not null unique,
     audit_id uuid not null references public.audits (id) on delete cascade,
     topic_no integer check (topic_no is null or topic_no > 0),
     action_plan_id uuid references public.action_plans (id) on delete set null,
@@ -232,6 +233,13 @@ create table public.audit_id_aliases (
     primary key (source_system, source_id)
 );
 
+create table public.migration_import_state (
+    singleton boolean primary key default true check (singleton),
+    snapshot_sha256 text not null,
+    source_file_sha256 jsonb not null,
+    imported_at timestamptz not null default now()
+);
+
 alter table public.assessment_versions enable row level security;
 alter table public.assessment_criteria enable row level security;
 alter table public.lines enable row level security;
@@ -244,3 +252,4 @@ alter table public.action_plans enable row level security;
 alter table public.action_plan_history enable row level security;
 alter table public.audit_attachments enable row level security;
 alter table public.audit_id_aliases enable row level security;
+alter table public.migration_import_state enable row level security;

@@ -54,7 +54,7 @@ class MigrationDryRunTests(unittest.TestCase):
         self.assertEqual(report["errors"], ["1 local photo references are missing"])
         self.assertEqual(report["warnings"], [])
 
-    def test_dry_run_flags_date_timestamp_mismatch(self):
+    def test_date_can_differ_from_source_timestamp_date(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.make_workspace(root)
@@ -65,8 +65,11 @@ class MigrationDryRunTests(unittest.TestCase):
 
             report = build_report(root, None)
 
-        self.assertIn("audit-1: date/ts mismatch", report["invalid_records"])
-        self.assertEqual(report["errors"], ["1 invalid audit records", "1 local photo references are missing"])
+        self.assertEqual(report["invalid_records"], [])
+        self.assertEqual(
+            report["errors"],
+            ["1 local photo references are missing"],
+        )
 
     def test_diff_reports_unchanged_records_without_deleting_missing_ids(self):
         with tempfile.TemporaryDirectory() as temporary:

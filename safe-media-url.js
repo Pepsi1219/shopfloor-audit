@@ -2,10 +2,22 @@
   'use strict';
 
   const DATA_IMAGE = /^data:image\/(?:avif|bmp|gif|jpe?g|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i;
-  const ALLOWED_HOST = hostname =>
+  const isAllowedHost = hostname =>
     hostname === 'drive.google.com' ||
     hostname === 'drive.usercontent.google.com' ||
-    hostname.endsWith('.googleusercontent.com');
+    hostname.endsWith('.googleusercontent.com') ||
+    hostname === configuredSupabaseHost();
+
+  function configuredSupabaseHost() {
+    try {
+      const config = root && root.NISE_SUPABASE_CONFIG;
+      if (!config || typeof config.url !== 'string') return '';
+      const parsed = new URL(config.url);
+      return parsed.protocol === 'https:' ? parsed.hostname : '';
+    } catch (error) {
+      return '';
+    }
+  }
 
   function safeMediaUrl(value, baseUrl) {
     if (typeof value !== 'string') return '';
@@ -16,7 +28,7 @@
     if (/^https:\/\//i.test(url)) {
       try {
         const parsed = new URL(url);
-        if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !ALLOWED_HOST(parsed.hostname)) return '';
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !isAllowedHost(parsed.hostname)) return '';
         return parsed.href;
       } catch (error) {
         return '';

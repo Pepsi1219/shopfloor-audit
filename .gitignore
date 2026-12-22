@@ -21,6 +21,7 @@ Desktop.ini
 *.orig
 decoded.txt
 .nyg3_refresh.json
+supabase/.temp/
 
 # Node.js
 node_modules/
@@ -41,5 +42,10 @@ htmlcov/
 .wrangler/
 dist/
 
-# Source workbook used only for local refresh
+# Source workbooks and staged photos used only for local data refresh/upload
 Audit - Copy.xlsx
+Audit - update.xlsx
+
+# Operational data, evidence, and one-off import SQL are not public source code
+/data/
+/supabase/seeds/

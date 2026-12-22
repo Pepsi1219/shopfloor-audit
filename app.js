@@ -996,6 +996,7 @@ const TARGET = 90, MIDLINE = 75;
 const TOPICS = [], ITEMS = [];
 let PROC_MAX = 0, TOPIC = {}, CAT = {}, SHORT = {}, CAT_COL = {};
 let ASSESSMENT_ROWS = [];
+let ASSESSMENT_VERSION_ID = '';
 const LEGACY_SCORE_TOPIC_COUNTS = [2, 3, 4, 3, 3, 3, 4, 2, 2, 3, 2, 2, 3, 2, 4, 1, 2, 3, 1, 1, 2, 3, 2, 1, 3, 3, 1, 2, 1, 3, 2];
 const LEGACY_SCORE_ITEM_IDS = LEGACY_SCORE_TOPIC_COUNTS.reduce((ids, count, index) => {
   for (let subNo = 1; subNo <= count; subNo++) ids.push((index + 1) + '.' + subNo);
@@ -1009,6 +1010,11 @@ function scoresForAssessment(record){
   return ITEMS.map(item=>byId.has(item.itemId) ? byId.get(item.itemId) : null);
 }
 function configureAssessment(rows){
+  const versions = [...new Set(rows.map(row => row.assessment_version_id).filter(Boolean))];
+  if (versions.length !== 1 || rows.some(row => !row.assessment_version_id)) {
+    throw new Error('ข้อมูลเกณฑ์การประเมินไม่มี assessment version ที่ชัดเจน');
+  }
+  ASSESSMENT_VERSION_ID = versions[0];
   const topicRows = new Map();
   rows.forEach(row => {
     const section = ASSESSMENT_SECTIONS.find(item=>item.key===row.section_code);
@@ -1161,16 +1167,17 @@ function summarize(a){
 }
 
  
-const staticDataReader = window.NiseDataReader.createDataReader();
-const DATA_ADAPTER = window.NiseDataReader.createReadOnlyAdapter(staticDataReader);
+const supabaseDataReader = window.NiseSupabase.createDataReader();
+const DATA_ADAPTER = window.NiseDataReader.createReadOnlyAdapter(supabaseDataReader);
 function call(operation, ...args){ return DATA_ADAPTER.call(operation, ...args); }
 const cache = {};
  
 const CACHE_MS = 30000, cacheAt = {};
-async function audits(from, to){
-  const k = from+'|'+to;
+async function audits(from, to, options){
+  const summaryOnly = options && options.summary === true;
+  const k = from+'|'+to+'|' +(summaryOnly ? 'summary' : 'full');
   if (cache[k] && Date.now() - (cacheAt[k] || 0) > CACHE_MS) delete cache[k];
-  if (!cache[k]) { cacheAt[k] = Date.now(); cache[k] = call('getAudits', from, to).then(r => r.map(summarize).filter(Boolean).map(a => (a.line = canonLine(a.line), a))); cache[k].catch(() => delete cache[k]); }
+  if (!cache[k]) { cacheAt[k] = Date.now(); cache[k] = call('getAudits', from, to, options).then(r => r.map(summarize).filter(Boolean).map(a => (a.line = canonLine(a.line), a))); cache[k].catch(() => delete cache[k]); }
   return cache[k];
 }
  
@@ -1185,7 +1192,7 @@ function clearCache(){ for (const k in cache) delete cache[k]; for (const k in k
 
  
 let LINES = [], LINFO = {}, APP_URL = '', AUDS = [], BUS = [];
-let LINE_MODELS = [], AUDITOR_MODELS = [];
+let LINE_MODELS = [], AUDITOR_MODELS = [], REPORT_LINE_MODELS = [];
 const reportToday = () => currentDate();
  
 let CUR_BU = '';
@@ -1200,20 +1207,21 @@ let EXT_BU = [];
 const BU_ORDER = ['NYG1','NYG2','NYG3','NYG4','TRM','EA','CENTER'];
 const buRank = b => { const i = BU_ORDER.indexOf(b); return i < 0 ? 99 : i; };
 const buList = () => [...new Set([...BU_ORDER.slice(0, 6), ...BUS, ...LINES.map(buOf).filter(Boolean)])]
-  .filter(b => !isVer(b) || (typeof ADMIN !== 'undefined' && ADMIN))
+  .filter(b => !isVer(b) || isAdmin())
   .sort((a,b) => buRank(a) - buRank(b) || a.localeCompare(b));
 const buName = b => b || I18N.t('common.otherBU');
 const lineModelName = model => `${model.bu} ${model.line}`;
-const lineModelsForBU = (bu, activeOnly) => LINE_MODELS.filter(model => model.bu === bu && (!activeOnly || model.active));
-const activeLineModels = bu => LINE_MODELS.filter(model => model.active && (!bu || model.bu === bu));
+const effectiveLineModels = () => LINE_MODELS.length ? LINE_MODELS : REPORT_LINE_MODELS;
+const lineModelsForBU = (bu, activeOnly) => effectiveLineModels().filter(model => model.bu === bu && (!activeOnly || model.active));
+const activeLineModels = bu => effectiveLineModels().filter(model => model.active && (!bu || model.bu === bu));
 const configuredReportLines = () => (CUR_BU
-  ? lineModelsForBU(CUR_BU, false)
-  : LINE_MODELS.filter(model => !isVer(model.bu)))
+  ? effectiveLineModels().filter(model => model.bu === CUR_BU)
+  : effectiveLineModels().filter(model => !isVer(model.bu)))
   .map(lineModelName)
   .filter((line,index,lines) => lines.findIndex(x => sameLine(x,line)) === index);
-const isLineActive = line => LINE_MODELS.some(model => model.active && sameLine(lineModelName(model), line));
-const isLineConfigured = line => LINE_MODELS.some(model => sameLine(lineModelName(model), line));
-const isKPILine = line => !LINE_MODELS.length || isLineActive(line);
+const isLineActive = line => effectiveLineModels().some(model => model.active && sameLine(lineModelName(model), line));
+const isLineConfigured = line => effectiveLineModels().some(model => sameLine(lineModelName(model), line));
+const isKPILine = line => !effectiveLineModels().length || isLineActive(line);
 const isReportLine = line => SHOW_ALL_AUDIT_LINES || isKPILine(line);
 function setBU(b){
   CUR_BU = b;
@@ -1378,11 +1386,42 @@ const PHDB = (() => {
 })();
 const dkey = () => { const l = $('#f-line').value, d = $('#f-date').value, a = $('#f-auditor').value.trim(); return l && d && a ? [d, l, a.toLowerCase()].join('|') : ''; };
 const formHas = () => S.scores.some(v => v === 1) || S.touched.size > 0 || Object.values(S.notes).some(v => v && v.trim()) || Object.keys(S.photos).length > 0;
+function auditSubmissionId(){
+  if (!CUR_DK) throw new Error('ไม่พบแบบร่างในเครื่อง กรุณาเลือกไลน์และผู้ประเมินใหม่');
+  const all = store.get(DRAFTS_KEY, {});
+  const draft = all[CUR_DK] || {
+    touched:[...S.touched],
+    scores:S.scores,
+    notes:S.notes,
+    style:$('#f-style').value,
+    line:$('#f-line').value,
+    date:$('#f-date').value,
+    auditor:$('#f-auditor').value.trim(),
+    ts:Date.now()
+  };
+  if (draft.submissionId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(draft.submissionId)) {
+    throw new Error('รหัสบันทึกของแบบร่างนี้ไม่ถูกต้อง กรุณาสร้างแบบประเมินใหม่');
+  }
+  if (!draft.submissionId) {
+    const crypto = window.crypto;
+    if (!crypto || typeof crypto.randomUUID !== 'function') {
+      throw new Error('เบราว์เซอร์นี้ไม่รองรับการสร้างรหัสบันทึกที่ปลอดภัย');
+    }
+    draft.submissionId = crypto.randomUUID();
+  }
+  all[CUR_DK] = draft;
+  store.set(DRAFTS_KEY, all);
+  if (store.get(DRAFTS_KEY, {})[CUR_DK]?.submissionId !== draft.submissionId) {
+    throw new Error('บันทึกรหัสสำหรับลองส่งซ้ำในเครื่องไม่สำเร็จ กรุณาตรวจพื้นที่จัดเก็บของเบราว์เซอร์');
+  }
+  return draft.submissionId;
+}
+
 function draftSave(){
   const k = dkey(); if (!k || k !== CUR_DK) return;
   const all = store.get(DRAFTS_KEY, {}), now = Date.now();
   Object.keys(all).forEach(x => { if (now - (all[x].ts || 0) > 3*864e5) delete all[x]; });   /* เก็บไว้ 3 วัน */
-  if (formHas()) all[k] = { touched:[...S.touched], scores:S.scores, notes:S.notes, style:$('#f-style').value, line:$('#f-line').value, date:$('#f-date').value, auditor:$('#f-auditor').value.trim(), ts:now };
+  if (formHas()) all[k] = {...(all[k] || {}), touched:[...S.touched], scores:S.scores, notes:S.notes, style:$('#f-style').value, line:$('#f-line').value, date:$('#f-date').value, auditor:$('#f-auditor').value.trim(), ts:now };
   else delete all[k];
   store.set(DRAFTS_KEY, all); store.set('nise-v2-last', k);
   PH_MEM[k] = {...S.photos};
@@ -1571,14 +1610,14 @@ function fillLeader(){
   if (!$('#k-qT').value) $('#k-qT').value = DEF_TARGET.q;
   fillAuditors(); showLineKPI(); fillLineHM();
 }
-/* ช่อง Auditor: เลือกจากรายชื่อที่มอบหมายให้ไลน์นี้ · หรือ "อื่น ๆ" แล้วพิมพ์ชื่อ */
+/* Auditor identity comes from the authenticated account and must match the line roster. */
 function fillAuditors(){
   const l = $('#f-line').value, sel = $('#f-aud-sel'), inp = $('#f-auditor'), list = l && isLineConfigured(l) ? audsOf(l) : [];
-  const cur = inp.value.trim() || (store.get('nise-trm-people', {}).auditor || '');
-  sel.innerHTML = `<option value="">${esc(I18N.t('assessment.ui.pickAuditor'))}</option>` + list.map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('') + `<option value="__other">${esc(I18N.t('assessment.ui.otherAuditor'))}</option>`;
-  if (cur && list.some(a => a.name === cur)) { sel.value = cur; inp.value = cur; inp.hidden = true; }
-  else if (cur) { sel.value = '__other'; inp.value = cur; inp.hidden = false; }
-  else { sel.value = ''; inp.value = ''; inp.hidden = true; }
+  sel.innerHTML = `<option value="">${esc(I18N.t('assessment.ui.pickAuditor'))}</option>` + list.map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
+  sel.disabled = true;
+  const name = AUDITOR_SESSION?.auditor?.name || '';
+  if (name && list.some(a => a.name === name)) { sel.value = name; inp.value = name; }
+  else { sel.value = ''; inp.value = ''; }
 }
 
 function bindAssess(){
@@ -1602,18 +1641,26 @@ function bindAssess(){
   $('#checklist').addEventListener('input', e => { const n = e.target.dataset.note; if (n) { if (e.target.value.trim()) e.target.classList.remove('need'); S.notes[n] = e.target.value; const pt = {n:{[n]:e.target.value}}; if (e.target.value.trim()) { S.touched.add(+n); pt.t = [+n]; } S.confirm = false; syncQueue(pt, 900); updateTotals(); } });
   $('#catnav').addEventListener('click', e => { const a = e.target.closest('[data-jump]'); if (a) { e.preventDefault(); $('#tp-'+CAT[a.dataset.jump].topics[0][0]).scrollIntoView({behavior:'smooth',block:'start'}); } });
   $('#f-line').addEventListener('change', () => { fillLeader(); draftSwitch(); syncStart(); });
-  ['f-date','f-style','f-auditor','f-leader'].forEach(id => $('#'+id).addEventListener('input', updateTotals));
+  ['f-date','f-style','f-leader'].forEach(id => $('#'+id).addEventListener('input', updateTotals));
   $('#f-date').addEventListener('change', () => { draftSwitch(); syncStart(); });
-  $('#f-auditor').addEventListener('change', () => { draftSwitch(); if (SYNC.key) syncQueue({}); });
-  $('#f-aud-sel').addEventListener('change', () => { const v = $('#f-aud-sel').value, inp = $('#f-auditor');
-    if (v === '__other') { inp.hidden = false; inp.value = ''; inp.focus(); } else { inp.hidden = true; inp.value = v; }
-    draftSwitch(); });
   KF.forEach(f => $('#k-'+f).addEventListener('input', () => { syncQueue({k:{[f]:$('#k-'+f).value.trim()}}, 900); updateTotals(); }));
   $('#b-reset').addEventListener('click', () => {
     if (SYNC.key && SYNC.d && Object.keys(SYNC.d.s || {}).length) { if (!window.confirm(I18N.t('assessment.ui.clearTeamScoresConfirm', {line:$('#f-line').value}))) return; resetScores(); syncQueue({clear:true}); return; }
     resetScores();
   });
   $('#b-save').addEventListener('click', submit);
+  $('#auditor-signout').addEventListener('click', async () => {
+    try {
+      await window.NiseSupabase.signOut();
+      AUDITOR_SESSION = null;
+      setAuditor('');
+      updateAuditorSessionUI();
+      go('home');
+      toast(MT('auditorAuth.signOutSucceeded'));
+    } catch (error) {
+      toast(`${MT('auditorAuth.signInFailed')}: ${error.message || error}`, { assertive: true });
+    }
+  });
 }
 
 async function submit(){
@@ -1639,16 +1686,38 @@ async function submit(){
   const team = syncTeam(), auditors = team.length ? [...new Set([auditor, ...team.map(x=>x.name)])].join(', ') : auditor;
   await syncFlush();
   const payload = { token: ADMIN, draftKey: SYNC.key || '', by: auditor, date, line, type:S.type, auditor: auditors, leader:$('#f-leader').value.trim(), style:$('#f-style').value.trim(), mgr:$('#f-mgr').value.trim(), k:r.k, scores:S.scores.slice(), notes, photos, cats:r.cats, proc:Math.round(r.proc*100)/100, procPct:Math.round(r.procPct*10)/10, total:Math.round(r.total*10)/10, grade:r.grade, findings };
+  const lineModel = LINE_MODELS.find(model => lineModelName(model) === line);
+  if (!lineModel || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lineModel.id)) {
+    msg.textContent = 'ไม่พบรหัสไลน์ที่ถูกต้องสำหรับบันทึกในระบบ';
+    return;
+  }
+  let sourceId;
+  try { sourceId = auditSubmissionId(); }
+  catch (error) { msg.textContent = error.message || String(error); return; }
+  const writePayload = {
+    sourceId,
+    assessmentVersionId: ASSESSMENT_VERSION_ID,
+    assessmentDate: date,
+    lineId: lineModel.id,
+    style: payload.style,
+    managerSnapshot: payload.mgr,
+    kpiValues: payload.k,
+    scores: ITEMS.map((item, index) => ({item_id:item.itemId, score:S.scores[index]})),
+    notes,
+    attachments: Object.entries(photos).flatMap(([topicNo, list]) =>
+      list.map((dataUrl, index) => ({topicNo, position:index + 1, dataUrl}))
+    )
+  };
   const btn = $('#b-save'); btn.disabled = true; const nPh = Object.values(photos).reduce((s, l) => s + l.length, 0); btn.dataset.savingPhotoCount = String(nPh); btn.textContent = nPh ? `${I18N.t('common.saving')} 📷 ${nPh}` : I18N.t('common.saving');
   try {
-    const res = await call('saveAudit', payload);
+    const res = await window.NiseSupabase.saveAudit(writePayload);
     SYNC.seenSaved = res && res.ts || 'x';
     draftDrop(CUR_DK);   /* บันทึกแล้ว → ลบแบบร่าง + รูปในเครื่องของคนนี้ */
     clearCache();
     store.set('nise-trm-people', {auditor, mgr:payload.mgr});
     showResult(payload); loadPending();
-  } catch (e) { msg.textContent = I18N.t('assessment.ui.saveFailed', {error:e}); }
-  finally { delete btn.dataset.savingPhotoCount; btn.disabled = false; btn.textContent = I18N.t('assessment.ui.save'); }
+  } catch (e) { msg.textContent = I18N.t('assessment.ui.saveFailed', {error:e.message || e}); }
+  finally { delete btn.dataset.savingPhotoCount; btn.disabled = !AUDITOR_SESSION; btn.textContent = I18N.t('assessment.ui.save'); }
 }
 
 function showResult(p){
@@ -1719,9 +1788,9 @@ function initAssess(){
   const activeLines = LINE_MODELS, activeBUs = [...new Set(activeLines.map(model=>model.bu))];
   $('#f-line').innerHTML = `<option value="">${esc(I18N.t('assessment.ui.pickLine'))}</option>` + activeBUs.map(b => { const ls = activeLines.filter(model=>model.bu===b); return `<optgroup label="${esc(b)}">` + ls.map(model=>`<option value="${esc(lineModelName(model))}">${esc(model.line)}${model.leader?' · '+esc(model.leader):''}</option>`).join('') + '</optgroup>'; }).join('');
   $('#f-date').value = currentDate();
-  $('#b-save').disabled = true;
-  $('#b-save').title = I18N.t('assessment.ui.readOnlyTitle');
-  $('#b-msg').textContent = I18N.t('assessment.ui.readOnlyMessage');
+  $('#b-save').disabled = !AUDITOR_SESSION;
+  $('#b-save').removeAttribute('title');
+  $('#b-msg').textContent = '';
   const ppl = store.get('nise-trm-people', {}); if (ppl.mgr) $('#f-mgr').value = ppl.mgr;
   fillAuditors();
   const lastK = store.get('nise-v2-last', ''), dr = lastK && store.get(DRAFTS_KEY, {})[lastK];
@@ -1758,8 +1827,10 @@ function blankFormHTML(){
   const sig = `<div class="bf-sig">${[L.auditor,L.leader,L.mgr].map(x=>`<div>${esc(x)}<small>____/____/______</small></div>`).join('')}</div>`;
   return `<div class="bf" lang="${LANG}">${head}${fields}${kpi}${ck}${sum}${sig}<div class="bf-foot">${esc(L.foot)}</div></div>`;
 }
-function printBlank(){
+async function printBlank(){
   $('#blank-form').innerHTML = blankFormHTML();
+  try { await ensureReportPhotosLoaded($('#blank-form')); }
+  catch (error) { window.__showErr('Unable to prepare print images: ' + (error.message || error)); return; }
   const t = document.title; document.title = 'NiSE_V2_Form_Blank_' + LANG.toUpperCase();
   document.body.classList.add('print-blank');
   const done = () => { document.body.classList.remove('print-blank'); document.title = t; window.removeEventListener('afterprint', done); };
@@ -1768,8 +1839,19 @@ function printBlank(){
 }
 
 /* =================== ADMIN (คนเดียวที่กรอก Actual) =================== */
-let ADMIN = '';   /* token จากเซิร์ฟเวอร์ · รหัสจริงอยู่ใน Code.gs (ADMIN_PASSWORD) ไม่ได้อยู่ในหน้าเว็บ */
-const isAdmin = () => !!ADMIN;
+let AUDITOR_SESSION = null;
+function updateAuditorSessionUI(){
+  const button = $('#auditor-signout');
+  if (button) button.hidden = !AUDITOR_SESSION;
+  const saveButton = $('#b-save');
+  if (saveButton) {
+    saveButton.disabled = !AUDITOR_SESSION;
+    if (!saveButton.dataset.savingPhotoCount) saveButton.textContent = I18N.t('assessment.ui.save');
+  }
+}
+let ADMIN_SESSION = null;
+let ADMIN = '';   /* Legacy server-token placeholder; never store Supabase credentials here. */
+const isAdmin = () => ADMIN_SESSION?.role?.role === 'admin' && ADMIN_SESSION.role.is_active === true;
 const AUDITOR_BU_ORDER = ['G1', 'G2', 'G3', 'G4', 'TRM', 'EA'];
 const auditorBUColor = bu => BU_COL[bu.startsWith('G') ? 'NY' + bu : bu] || '#5B6B82';
 const MANAGE_PAGE_SIZE = 25;
@@ -1781,7 +1863,7 @@ function initAdminRegistry(configLines, configAuditors){
     const bu = String(o.bu || '').trim().toUpperCase();
     const name = String(o.name || '').trim();
     const line = String(o.line || name.replace(new RegExp('^' + bu + '\\s+', 'i'), '')).trim();
-    return {id:name || line, line, bu, leader:String(o.leader || ''), image:String(o.image || o.photo || '').trim(), h1:o.h1 ?? '', active:o.active !== false};
+    return {id:String(o.id || name || line), line, bu, leader:String(o.leader || ''), image:String(o.image || o.photo || '').trim(), h1:o.h1 ?? '', active:o.active !== false};
   }).filter(x => x.line && x.bu);
   LINE_MODELS = defaults.map(x => ({
     id:String(x.id || lineModelName(x)),
@@ -1797,6 +1879,7 @@ function initAdminRegistry(configLines, configAuditors){
     return {
       id:String(x.id || x.name || ''),
       name:String(x.name || '').trim(),
+      employeeId:String(x.employeeId ?? x['employee id'] ?? x.employee_id ?? '').trim(),
       position:String(x.position || x.pos || '').trim(),
       bus,
       sortBU:AUDITOR_BU_ORDER.find(bu=>bus.includes(bu)) || ''
@@ -1812,6 +1895,19 @@ function syncLineRegistry(){
   });
   BUS = [...new Set([...BUS, ...LINE_MODELS.map(model => model.bu)])];
   AUDS = AUDITOR_MODELS.flatMap(model => model.bus.map(bu=>({name:model.name, bu, pos:model.position})));
+}
+function applyConfig(cfg){
+  BUS = cfg.bus || [];
+  EXT_BU = cfg.ext || [];
+  REPORT_LINE_MODELS = cfg.reportLines || [];
+  LINES = [];
+  LINFO = {};
+  (cfg.reportLines || cfg.lines || []).forEach(x => {
+    const o = typeof x === 'string' ? {name:x} : x;
+    LINES.push(o.name);
+    LINFO[o.name] = o;
+  });
+  initAdminRegistry(cfg.lines || [], cfg.auditors || []);
 }
 function managePage(rows, key){
   const totalPages = Math.max(1, Math.ceil(rows.length / MANAGE_PAGE_SIZE));
@@ -1858,9 +1954,10 @@ function renderAuditorPage(){
   const page = managePage(rows, 'auditors');
   $('#auditor-count').textContent = MT('auditors.count', {count:fmtInt(rows.length)});
   $('#auditor-table').innerHTML = rows.length ? `<div class="manage-table-wrap"><table class="manage-table">
-    <thead><tr><th>${esc(MT('auditors.name'))}</th><th>${esc(MT('auditors.position'))}</th><th>${esc(MT('auditors.auditorBU'))}</th></tr></thead>
+    <thead><tr><th>${esc(MT('auditors.name'))}</th><th>${esc(MT('auditors.employeeId'))}</th><th>${esc(MT('auditors.position'))}</th><th>${esc(MT('auditors.auditorBU'))}</th></tr></thead>
     <tbody>${page.rows.map(model=>`<tr>
       <td><span class="manage-primary">${esc(model.name)}</span></td>
+      <td>${model.employeeId ? esc(model.employeeId) : `<span class="manage-secondary">–</span>`}</td>
       <td>${esc(model.position)}</td>
       <td><div class="auditor-bu-list">${AUDITOR_BU_ORDER.map(bu => {
         const active = model.bus.includes(bu);
@@ -1892,6 +1989,74 @@ function renderAssessmentPage(){
       <td class="n">${esc(item.sub_points)} / ${esc(item.topic_points)}</td>
     </tr>`).join('')}    </tbody></table></div>${managePagination(page.page, page.totalPages, page.start, rows.length, 'assessment')}` : `<div class="manage-empty">${esc(MT('assessment.empty'))}</div>`;
 }
+function renderAdministrationPage(){
+  if (!isAdmin()) return;
+  const user = ADMIN_SESSION.user || {};
+  const metadata = user.user_metadata || {};
+  $('#admin-profile-name').value = String(metadata.full_name || metadata.name || '');
+  $('#admin-profile-email').value = String(user.email || '');
+  const pendingEmail = String(user.new_email || '').trim();
+  const confirmation = $('#admin-email-confirmation-note');
+  confirmation.hidden = !pendingEmail;
+  confirmation.textContent = pendingEmail
+    ? MT('administration.emailPending', {email:pendingEmail})
+    : '';
+}
+function setAdminFormStatus(selector, message, isError){
+  const status = $(selector);
+  status.textContent = message;
+  status.classList.toggle('is-error', Boolean(isError));
+  status.hidden = false;
+}
+function bindAdministrationForms(){
+  $('#admin-profile-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('[type="submit"]');
+    const status = $('#admin-profile-status');
+    status.hidden = true;
+    button.disabled = true;
+    try {
+      const result = await window.NiseSupabase.updateAdminProfile(
+        form.elements.displayName.value,
+        form.elements.email.value
+      );
+      ADMIN_SESSION.user = result.user;
+      renderAdministrationPage();
+      const message = result.emailConfirmationPending
+        ? MT('administration.emailPending', {email:result.emailConfirmationPending})
+        : MT('administration.profileSaved');
+      setAdminFormStatus('#admin-profile-status', message, false);
+    } catch (error) {
+      setAdminFormStatus('#admin-profile-status', error.message || String(error), true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $('#admin-password-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('[type="submit"]');
+    const status = $('#admin-password-status');
+    status.hidden = true;
+    button.disabled = true;
+    try {
+      const currentPassword = form.elements.currentPassword.value;
+      const newPassword = form.elements.newPassword.value;
+      if (newPassword.length < 8) throw new Error(MT('administration.passwordTooShort'));
+      if (newPassword !== form.elements.confirmPassword.value) {
+        throw new Error(MT('administration.passwordMismatch'));
+      }
+      await window.NiseSupabase.updateAdminPassword(currentPassword, newPassword);
+      form.reset();
+      setAdminFormStatus('#admin-password-status', MT('administration.passwordUpdated'), false);
+    } catch (error) {
+      setAdminFormStatus('#admin-password-status', error.message || String(error), true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
 function bindManagePagination(){
   const targets = {
     lineModel: ['#line-model-table', renderLineModelPage],
@@ -1916,14 +2081,14 @@ function renderAdminPages(){
   renderLineModelPage();
   renderAuditorPage();
   renderAssessmentPage();
+  renderAdministrationPage();
 }
 async function refreshLineModelsFromFile(){
   $('#line-model-table').innerHTML = `<div class="manage-empty">${esc(MT('lineModel.loading'))}</div>`;
   try {
     const config = await call('getConfig');
     if (PAGE !== 'line-model') return;
-    BUS = config.bus || [];
-    initAdminRegistry(config.lines || [], config.auditors || []);
+    applyConfig(config);
     refreshLineChoices();
     renderLineModelPage();
     renderHome();
@@ -2011,7 +2176,7 @@ function applyAdmin(){
   $('#admin-lbl').textContent = isAdmin() ? MT('admin.access') + ' ✓' : MT('admin.access');
   if (READY) {
     buildBuBars();
-    if (['line-model','auditors','assessment'].includes(PAGE) && !isAdmin()) go('home');
+    if (ADMIN_PAGES.includes(PAGE) && !isAdmin()) go('home');
     else if (PAGE === 'home') renderHome();
     renderAdminPages();
   }
@@ -2024,26 +2189,48 @@ function adminModal(){
   const alreadyAdmin = isAdmin();
   const el = document.createElement('div'); el.className = 'scrim';
   el.innerHTML = `<div class="modal manage-modal" role="dialog" aria-modal="true" aria-labelledby="admin-dialog-title">
-    <div class="manage-modal-head"><div><h3 id="admin-dialog-title" data-i18n="${alreadyAdmin?'manage.admin.access':'manage.admin.loginTitle'}">${esc(MT(alreadyAdmin?'admin.access':'admin.loginTitle'))}</h3><div class="sub" style="margin:0" data-i18n="${alreadyAdmin?'manage.admin.prototypeTitle':'manage.admin.browserOnly'}">${esc(MT(alreadyAdmin?'admin.prototypeTitle':'admin.browserOnly'))}</div></div><button type="button" class="btn" data-a="close" aria-label="${esc(MT('admin.close'))}" data-i18n-aria-label="manage.admin.close">×</button></div>
-    ${alreadyAdmin?`<p class="sub" data-i18n="manage.admin.deviceOnly">${esc(MT('admin.deviceOnly'))}</p>`:`<form id="admin-login-form" class="manage-form"><div class="fld wide"><label for="admin-password" data-i18n="manage.admin.password">${esc(MT('admin.password'))}</label><input class="inp" id="admin-password" name="password" type="password" inputmode="numeric" autocomplete="current-password" required aria-describedby="admin-login-error"></div><p class="manage-form-error" id="admin-login-error" role="alert" hidden></p><div class="manage-form-actions"><button type="button" class="btn" data-a="close" data-i18n="manage.admin.cancel">${esc(MT('admin.cancel'))}</button><button type="submit" class="btn pri" data-i18n="manage.admin.signIn">${esc(MT('admin.signIn'))}</button></div></form>`}
-    ${alreadyAdmin?`<div class="manage-form-actions"><button type="button" class="btn" data-a="close" data-i18n="manage.admin.close">${esc(MT('admin.close'))}</button><button type="button" class="btn pri" data-a="logout" data-i18n="manage.admin.logout">${esc(MT('admin.logout'))}</button></div>`:''}
+    <div class="manage-modal-head"><div><h3 id="admin-dialog-title">${esc(MT(alreadyAdmin?'admin.access':'admin.loginTitle'))}</h3><div class="sub" style="margin:0">${esc(MT(alreadyAdmin?'admin.authenticatedTitle':'admin.signInHint'))}</div></div><button type="button" class="btn" data-a="close" aria-label="${esc(MT('admin.close'))}">×</button></div>
+    ${alreadyAdmin?`<p class="sub">${esc(MT('admin.authenticatedAs', {email:ADMIN_SESSION.user.email || ''}))}</p><p class="manage-form-error" id="admin-login-error" role="alert" hidden></p><div class="manage-form-actions"><button type="button" class="btn" data-a="close">${esc(MT('admin.close'))}</button><button type="button" class="btn pri" data-a="logout">${esc(MT('admin.logout'))}</button></div>`:`<form id="admin-login-form" class="manage-form"><div class="fld wide"><label for="admin-password">${esc(MT('auditorAuth.password'))}</label><input class="inp" id="admin-password" name="password" type="password" autocomplete="current-password" required aria-describedby="admin-login-error"></div><p class="manage-form-error" id="admin-login-error" role="alert" hidden></p><div class="manage-form-actions"><button type="button" class="btn" data-a="close">${esc(MT('admin.cancel'))}</button><button type="submit" class="btn pri">${esc(MT('admin.signIn'))}</button></div></form>`}
   </div>`;
   document.body.appendChild(el);
   const passwordInput = el.querySelector('#admin-password');
   if (passwordInput) passwordInput.focus();
   el.addEventListener('click', e => {
+    const form = el.querySelector('#admin-login-form');
+    if (form?.dataset.submitting === 'true') return;
     if (e.target === el || e.target.closest('[data-a="close"]')) { el.remove(); return; }
-    if (e.target.closest('[data-a="logout"]')) { ADMIN = ''; applyAdmin(); el.remove(); go('home'); toast(MT('admin.logoutSucceeded')); }
+    if (e.target.closest('[data-a="logout"]')) {
+      const errorBox = el.querySelector('#admin-login-error');
+      const button = e.target.closest('[data-a="logout"]');
+      button.disabled = true;
+      window.NiseSupabase.signOut().then(() => {
+        window.location.reload();
+      }).catch(error => {
+        errorBox.textContent = `${MT('admin.signInFailed')}: ${error.message || error}`;
+        errorBox.hidden = false;
+        button.disabled = false;
+      });
+    }
   });
   const form = el.querySelector('#admin-login-form');
   if (form) form.addEventListener('submit', e => {
     e.preventDefault();
-    if (form.elements.password.value !== '1234') {
-      openAdminModalError(form, 'manage.admin.invalidPassword');
-      form.elements.password.select();
-      return;
-    }
-    ADMIN = 'prototype-admin'; applyAdmin(); el.remove(); ADMIN_MENU_OPEN = true; go('line-model'); toast(MT('admin.loginSucceeded'));
+    const errorBox = el.querySelector('#admin-login-error');
+    const button = form.querySelector('[type="submit"]');
+    form.dataset.submitting = 'true';
+    button.disabled = true;
+    errorBox.hidden = true;
+    window.NiseSupabase.signInAdmin(form.elements.password.value)
+      .then(() => {
+        window.location.hash = '#administration';
+        window.location.reload();
+      })
+      .catch(error => {
+        errorBox.textContent = `${MT('admin.signInFailed')}: ${error.message || error}`;
+        errorBox.hidden = false;
+        form.dataset.submitting = 'false';
+        button.disabled = false;
+      });
   });
 }
 /* หน้าประเมิน: แสดง Target / Actual ที่ Admin กรอกไว้แล้วของไลน์+วันนี้ (อ่านอย่างเดียวสำหรับ auditor) */
@@ -2142,13 +2329,13 @@ function applyLang(){
   I18N.translateDOM(document.querySelector('#p-assess'));
   applyReportLanguage();
   applyExecutiveLanguage();
-  $('#f-auditor').placeholder = I18N.t('assessment.ui.auditorPlaceholder'); if ($('#f-aud-sel').options.length) fillAuditors();
+  if ($('#f-aud-sel').options.length) fillAuditors();
   const o = $('#f-line').querySelector('option[value=""]'); if (o) o.textContent = I18N.t('assessment.ui.pickLine');
   const saveButton = $('#b-save');
-  if (saveButton.disabled) {
-    const photoCount = Number(saveButton.dataset.savingPhotoCount) || 0;
-    saveButton.textContent = photoCount ? `${I18N.t('common.saving')} 📷 ${photoCount}` : I18N.t('common.saving');
-  }
+  const photoCount = Number(saveButton.dataset.savingPhotoCount) || 0;
+  saveButton.textContent = photoCount
+    ? `${I18N.t('common.saving')} 📷 ${photoCount}`
+    : I18N.t('assessment.ui.save');
   syncReportLineToggle();
   refreshAPActionCountLabels();
   translateThaiDOM();
@@ -2370,20 +2557,87 @@ async function showWho(l){
 function hideWho(){ $('#h-who').hidden = true; $('#h-lines').hidden = false; $('#h-bu').hidden = true; }
 function setAuditor(name){
   const sel = $('#f-aud-sel'), inp = $('#f-auditor');
-  if (name === '__other') { sel.value = '__other'; inp.hidden = false; inp.value = ''; setTimeout(() => inp.focus(), 300); }
-  else { inp.value = name; inp.hidden = true; sel.value = [...sel.options].some(o => o.value === name) ? name : '__other'; if (sel.value === '__other') inp.hidden = false; }
+  const allowed = AUDITOR_SESSION?.auditor?.name === name && [...sel.options].some(o => o.value === name);
+  sel.value = allowed ? name : '';
+  inp.value = allowed ? name : '';
   draftSwitch();
 }
-function pickAuditor(l, name){
-  if (name === '__other') $('#f-auditor').value = '';
-  else $('#f-auditor').value = name;   /* ตั้งชื่อก่อน เพื่อให้สลับไปแบบร่างของคนนี้ ไม่แตะของคนอื่น */
-  pickLine(l, true);
-  setAuditor(name);
-  hideWho();
+function auditorLoginModal(line){
+  return new Promise(resolve => {
+    const el = document.createElement('div'); el.className = 'scrim';
+    el.innerHTML = `<div class="modal manage-modal" role="dialog" aria-modal="true" aria-labelledby="auditor-login-title">
+      <div class="manage-modal-head"><div><h3 id="auditor-login-title">${esc(MT('auditorAuth.title'))}</h3><div class="sub" style="margin:0">${esc(MT('auditorAuth.description', {line:lineLab(line)}))}</div></div><button type="button" class="btn" data-a="close" aria-label="${esc(MT('admin.close'))}">×</button></div>
+      <form id="auditor-login-form" class="manage-form">
+        <div class="fld wide"><label for="auditor-password">${esc(MT('auditorAuth.employeeId'))}</label><input class="inp" id="auditor-password" name="password" type="password" autocomplete="current-password" required aria-describedby="auditor-login-error"></div>
+        <p class="manage-form-error" id="auditor-login-error" role="alert" hidden></p>
+        <div class="manage-form-actions"><button type="button" class="btn" data-a="close">${esc(MT('auditorAuth.cancel'))}</button><button type="submit" class="btn pri">${esc(MT('auditorAuth.signIn'))}</button></div>
+      </form>
+    </div>`;
+    document.body.appendChild(el);
+    const finish = profile => { el.remove(); resolve(profile); };
+    const form = el.querySelector('#auditor-login-form');
+    const passwordInput = el.querySelector('#auditor-password');
+    passwordInput.focus();
+    el.addEventListener('click', event => {
+      if (form.dataset.submitting === 'true') return;
+      if (event.target === el || event.target.closest('[data-a="close"]')) finish(null);
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const errorBox = el.querySelector('#auditor-login-error');
+      const button = form.querySelector('[type="submit"]');
+      form.dataset.submitting = 'true';
+      button.disabled = true;
+      errorBox.hidden = true;
+      try {
+        const profile = await window.NiseSupabase.signInAuditorByEmployeeId(form.elements.password.value);
+        applyConfig(await call('getConfig'));
+        if (!audsOf(line).some(auditor => auditor.name === profile.auditor.name)) {
+          await window.NiseSupabase.signOut();
+          throw new Error(MT('auditorAuth.lineNotAssigned', {line:lineLab(line)}));
+        }
+        AUDITOR_SESSION = profile;
+        updateAuditorSessionUI();
+        finish(profile);
+      } catch (error) {
+        errorBox.textContent = `${MT('auditorAuth.signInFailed')}: ${error.message || error}`;
+        errorBox.hidden = false;
+        form.dataset.submitting = 'false';
+        button.disabled = false;
+      }
+    });
+  });
+}
+async function ensureAuditorSession(line){
+  try {
+    const current = await window.NiseSupabase.getCurrentAuditor();
+    if (current && audsOf(line).some(auditor => auditor.name === current.auditor.name)) return current;
+    if (current) await window.NiseSupabase.signOut();
+    AUDITOR_SESSION = null;
+    updateAuditorSessionUI();
+    return await auditorLoginModal(line);
+  } catch (error) {
+    toast(`${MT('auditorAuth.signInFailed')}: ${error.message || error}`, { assertive: true });
+    return null;
+  }
 }
 function pickLine(l, keep){
   /* ช่อง Line: แสดงไลน์ที่เลือกจากหน้าแรก (เฉพาะไลน์ใน BU เดียวกัน) */
   if (!isLineConfigured(l)) { toast(I18N.t('home.lineNotFound')); return; }
+  return ensureAuditorSession(l).then(profile => {
+    if (!profile) return;
+    if (!audsOf(l).some(auditor => auditor.name === profile.auditor.name)) {
+      toast(MT('auditorAuth.lineNotAssigned', {line:lineLab(l)}), { assertive: true });
+      return;
+    }
+    AUDITOR_SESSION = profile;
+    updateAuditorSessionUI();
+    continuePickLine(l);
+  }).catch(error => {
+    toast(`${MT('auditorAuth.signInFailed')}: ${error.message || error}`, { assertive: true });
+  });
+}
+function continuePickLine(l){
   const sel = $('#f-line'), ls = lineModelsForBU(buOf(l), false).map(lineModelName);
   if (![...sel.options].some(o => o.value === l) || sel.options.length !== ls.length + 1 || sel.dataset.bu !== buOf(l)) {
     const keepV = sel.value; sel.innerHTML = `<option value="">${esc(I18N.t('assessment.ui.pickLine'))}</option>` + ls.map(x => `<option value="${esc(x)}">${esc(lineLab(x))}${LINFO[x]?.leader ? ' · ' + esc(LINFO[x].leader) : ''}</option>`).join(''); sel.dataset.bu = buOf(l);
@@ -2393,6 +2647,20 @@ function pickLine(l, keep){
   if (cur !== l) { $('#f-line').value = l; $('#f-leader').value = ''; ['effT','qT','ptpT'].forEach(f => $('#k-'+f).value = ''); }
   fillLeader(); draftSwitch();
   go('assess');
+}
+function pickAuditor(l, name){
+  ensureAuditorSession(l).then(profile => {
+    if (!profile || profile.auditor.name !== name) {
+      if (profile) toast(MT('auditorAuth.lineNotAssigned', {line:lineLab(l)}), { assertive: true });
+      return;
+    }
+    AUDITOR_SESSION = profile;
+    updateAuditorSessionUI();
+    continuePickLine(l);
+    hideWho();
+  }).catch(error => {
+    toast(`${MT('auditorAuth.signInFailed')}: ${error.message || error}`, { assertive: true });
+  });
 }
 function openLineReport(line){
   setBU(buOf(line));
@@ -2635,8 +2903,12 @@ function lineIssues(g){
   }).filter(x => x.n).sort((a, b) => b.n - a.n || b.lost - a.lost || a.tp.no - b.tp.no);
 }
 const phLinks = l => phList(l).map((u, k) => {
+  const label = I18N.t('assessment.ui.photoAlt', {number:k+1});
+  if (isStoragePhotoReference(u)) {
+    return ` <button type="button" class="report-photo-link" data-report-photo-open="${esc(u)}" data-cap="${esc(label)}">📷 ${esc(label)}</button>`;
+  }
   const safeUrl = photoUrl(u);
-  return safeUrl ? ` <a href="${esc(safeUrl)}" target="_blank" rel="noopener" style="color:var(--brand);white-space:nowrap">📷 ${esc(I18N.t('assessment.ui.photoAlt', {number:k+1}))}</a>` : '';
+  return safeUrl ? ` <a href="${esc(safeUrl)}" target="_blank" rel="noopener" style="color:var(--brand);white-space:nowrap">📷 ${esc(label)}</a>` : '';
 }).join('');
 const audLabel = a => buOf(a.line) || '';
 async function renderDaily(){
@@ -3237,6 +3509,7 @@ async function exportPNG(){
   btn.disabled = true; btn.setAttribute('aria-label',rT('reports.line.generating')); btn.title = rT('reports.line.generating'); label.textContent = rT('reports.line.generating');
   const out = [];
   try {
+    await ensureReportPhotosLoaded($('#lr-slides'));
     for (const w of wraps) {
       const name = `NiSE_LineResult_${(w.dataset.line || 'Line').replace(/\s+/g, '')}_${$('#lr-date').value}.png`;
       out.push({ name, url: await slidePng(w.querySelector('.slide')) });
@@ -3542,7 +3815,7 @@ async function renderAP(){
   const selectedLine = sel.value;
   box.innerHTML = i18nEmpty('common.loading');
   let allHistory, acts, allFindings;
-  try { [allHistory, acts, allFindings] = await Promise.all([audits(null, date), call('getActions', date), call('getFindings')]); } catch(e) { box.innerHTML = loadErrorEmpty(e); return; }
+  try { [allHistory, acts, allFindings] = await Promise.all([audits(date, date), call('getActions', date), call('getFindings', date)]); } catch(e) { box.innerHTML = loadErrorEmpty(e); return; }
   const all = allHistory.filter(a => a.date === date);
   const findings = allFindings.filter(finding => finding.date === date);
   AP.acts = new Map((acts || []).map(a => [a.key, a]));
@@ -3672,10 +3945,13 @@ function apItem(date, l, n, x){
   const ro = ' disabled';
   const actionText = a.action || '';
   const hasPhotos = x.ph.length > 0 || (a.after || []).length > 0;
-  const thumb = x.ph.length ? photoSrc(x.ph[0].u, 200) : '';
   const thumbFallback = x.ph.length ? photoSrc(x.ph[0].u, 400) : '';
+  const thumbAttributes = x.ph.length ? reportPhotoImageAttributes(x.ph[0].u) : '';
+  const fallbackAttribute = x.ph.length && !isStoragePhotoReference(x.ph[0].u)
+    ? ` data-fallback-src="${esc(thumbFallback)}"`
+    : '';
   const finding = x.ph.length
-    ? `<button type="button" class="ap-gallery" data-ap-gallery="${esc(JSON.stringify(x.ph))}" data-cap="${esc(x.tp.code + ' · ' + x.ph[0].by)}" aria-label="${esc(I18N.t('reports.action.viewFindingPhotos', {count:x.ph.length}))}"><img class="ap-gallery-thumb" src="${esc(thumb)}" data-fallback-src="${esc(thumbFallback)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><svg class="ap-photo-hidden-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m21 15-5-5L5 20"></path></svg><span>${esc(x.ph[0].by)}</span>${x.ph.length > 1 ? `<b class="ap-gallery-more">+${x.ph.length - 1}</b>` : ''}</button>`
+    ? `<button type="button" class="ap-gallery" data-ap-gallery="${esc(JSON.stringify(x.ph))}" data-cap="${esc(x.tp.code + ' · ' + x.ph[0].by)}" aria-label="${esc(I18N.t('reports.action.viewFindingPhotos', {count:x.ph.length}))}"><img class="ap-gallery-thumb" ${thumbAttributes}${fallbackAttribute} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><svg class="ap-photo-hidden-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m21 15-5-5L5 20"></path></svg><span>${esc(x.ph[0].by)}</span>${x.ph.length > 1 ? `<b class="ap-gallery-more">+${x.ph.length - 1}</b>` : ''}</button>`
     : `<span class="none" title="${esc(I18N.t('reports.action.noPhoto'))}" aria-label="${esc(I18N.t('reports.action.noPhoto'))}"><svg class="ap-no-photo-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m21 15-5-5L5 20M3 3l18 18"></path></svg></span>`;
   return `<div class="ap-i ro${hasPhotos ? '' : ' no-photos'}" data-ak="${esc(k)}" data-line="${esc(l)}" data-no="${x.tp.no}" data-issue="${esc(issue)}">
     <div><div class="hd"><span class="cd" style="background:${c.color}">${x.tp.code}</span></div>
@@ -3691,7 +3967,7 @@ function apItem(date, l, n, x){
 }
 /* รูปหลังแก้ (สูงสุด 5 รูป) */
 function afterHTML(list, code, ro){ list = list || [];
-  return list.map((u, i) => `<button type="button" data-ph="${esc(photoUrl(u))}" data-cap="${esc(code + ' · ' + I18N.t('reports.action.afterFix'))}" style="background-image:${esc(cssImageUrl(u))}" aria-label="${esc(I18N.t('reports.action.photoAfterFixAlt', {number:i+1}))}"><svg class="ap-photo-hidden-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m21 15-5-5L5 20"></path></svg>${ro ? '' : `<i data-afdel="${i}" title="${esc(I18N.t('reports.action.deletePhoto'))}">×</i>`}</button>`).join('')
+  return list.map((u, i) => `<button type="button" data-ph="${esc(isStoragePhotoReference(u) ? u : photoUrl(u))}" data-cap="${esc(code + ' · ' + I18N.t('reports.action.afterFix'))}" ${reportPhotoBackgroundAttributes(u)} aria-label="${esc(I18N.t('reports.action.photoAfterFixAlt', {number:i+1}))}"><svg class="ap-photo-hidden-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m21 15-5-5L5 20"></path></svg>${ro ? '' : `<i data-afdel="${i}" title="${esc(I18N.t('reports.action.deletePhoto'))}">×</i>`}</button>`).join('')
     + (ro ? (list.length ? '' : `<span class="none" title="${esc(I18N.t('reports.action.noPhoto'))}" aria-label="${esc(I18N.t('reports.action.noPhoto'))}"><svg class="ap-no-photo-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m21 15-5-5L5 20M3 3l18 18"></path></svg></span>`) : list.length < 5 ? `<span class="ap-pk"><label class="ap-add">📷 ${esc(I18N.t('reports.action.takePhoto'))}<input type="file" accept="${IMG_ACCEPT}" capture="environment" data-afadd hidden></label><label class="ap-add">🖼️ ${esc(I18N.t('reports.action.choosePhoto'))}<input type="file" accept="${IMG_ACCEPT}" data-afadd hidden></label></span>` : ''); }
 function apAfter(row, list){ const k = row.dataset.ak, a = Object.assign({}, AP.acts.get(k) || {}, {after: list}); AP.acts.set(k, a);
   row.querySelector('.ap-col.af .ap-ph').innerHTML = afterHTML(list, row.querySelector('.cd').textContent); apSave(row, true); }
@@ -3707,17 +3983,310 @@ function apSave(row, now){
 }
 function apZoom(u, cap){
   const el = document.createElement('div'); el.className = 'scrim';
-  const safeUrl = photoUrl(u);
-  el.innerHTML = `<div class="modal ap-zoom" role="dialog" aria-modal="true" style="width:min(100%,900px)" data-photo-url="${esc(safeUrl)}" data-photo-caption="${esc(cap)}"><h3>${esc(cap)}</h3><img src="${esc(safeUrl)}" alt="">${/^https:\/\//i.test(safeUrl) ? `<div class="note"><a href="${esc(safeUrl)}" target="_blank" rel="noopener" style="color:var(--brand)">${esc(I18N.t('reports.action.openOriginal'))}</a></div>` : ''}<div class="ctl" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-a="close">${esc(I18N.t('reports.action.close'))}</button></div></div>`;
+  const safeUrl = isStoragePhotoReference(u) ? '' : photoUrl(u);
+  el.innerHTML = `<div class="modal ap-zoom" role="dialog" aria-modal="true" style="width:min(100%,900px)" data-photo-url="${esc(safeUrl)}" data-photo-caption="${esc(cap)}"><h3>${esc(cap)}</h3><img ${reportPhotoImageAttributes(u)} alt="" loading="lazy" decoding="async">${/^https:\/\//i.test(safeUrl) ? `<div class="note"><a href="${esc(safeUrl)}" target="_blank" rel="noopener" style="color:var(--brand)">${esc(I18N.t('reports.action.openOriginal'))}</a></div>` : ''}<div class="ctl" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-a="close">${esc(I18N.t('reports.action.close'))}</button></div></div>`;
   document.body.appendChild(el);
   bindAPZoomDismiss(el);
 }
 function apZoomGallery(photos, cap){
   const el = document.createElement('div'); el.className = 'scrim';
-  el.innerHTML = `<div class="modal ap-zoom" role="dialog" aria-modal="true" style="width:min(100%,900px)" data-gallery-photos="${esc(JSON.stringify(photos))}" data-gallery-caption="${esc(cap)}"><h3>${esc(cap)}</h3><div class="ap-photo-gallery">${photos.map((p, i) => { const safeUrl = photoUrl(p.u); return `<figure><img src="${esc(safeUrl)}" alt="${esc(I18N.t('reports.action.finding'))} ${i + 1}">${p.by ? `<figcaption>${esc(p.by)}</figcaption>` : ''}${/^https:\/\//i.test(safeUrl) ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener">${esc(I18N.t('reports.action.openOriginal'))}</a>` : ''}</figure>`; }).join('')}</div><div class="ctl" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-a="close">${esc(I18N.t('reports.action.close'))}</button></div></div>`;
+  el.innerHTML = `<div class="modal ap-zoom" role="dialog" aria-modal="true" style="width:min(100%,900px)" data-gallery-photos="${esc(JSON.stringify(photos))}" data-gallery-caption="${esc(cap)}"><h3>${esc(cap)}</h3><div class="ap-photo-gallery">${photos.map((p, i) => { const safeUrl = isStoragePhotoReference(p.u) ? '' : photoUrl(p.u); return `<figure><img ${reportPhotoImageAttributes(p.u)} alt="${esc(I18N.t('reports.action.finding'))} ${i + 1}" loading="lazy" decoding="async">${p.by ? `<figcaption>${esc(p.by)}</figcaption>` : ''}${/^https:\/\//i.test(safeUrl) ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener">${esc(I18N.t('reports.action.openOriginal'))}</a>` : ''}</figure>`; }).join('')}</div><div class="ctl" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn pri" data-a="close">${esc(I18N.t('reports.action.close'))}</button></div></div>`;
   document.body.appendChild(el);
   bindAPZoomDismiss(el);
 }
+
+function isStoragePhotoReference(value){
+  return typeof value === 'string' && /^storage:\/\/[^/]+\/.+$/.test(value);
+}
+const REPORT_PHOTO_PLACEHOLDER = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+function reportPhotoImageAttributes(reference){
+  if (isStoragePhotoReference(reference)) {
+    return `src="${REPORT_PHOTO_PLACEHOLDER}" data-report-photo-ref="${esc(reference)}"`;
+  }
+  return `src="${esc(photoUrl(reference))}"`;
+}
+function reportPhotoBackgroundAttributes(reference){
+  if (isStoragePhotoReference(reference)) {
+    return `data-report-photo-background-ref="${esc(reference)}"`;
+  }
+  return `data-report-photo-background-url="${esc(photoUrl(reference))}" style="background-image:${esc(cssImageUrl(reference))}"`;
+}
+let REPORT_PHOTO_LOADER = null;
+function ensureReportPhotosLoaded(root){
+  return REPORT_PHOTO_LOADER
+    ? REPORT_PHOTO_LOADER.loadAll(root || document)
+    : Promise.resolve();
+}
+function initReportPhotoLoader(){
+  const pending = new Map();
+  const imageLoads = new WeakMap();
+  const backgroundLoads = new WeakMap();
+  const imageTasks = new WeakMap();
+  const backgroundTasks = new WeakMap();
+  let flushScheduled = false;
+  let imageObserver = null;
+  let mutationObserver = null;
+
+  const photoReferenceFor = element =>
+    element.getAttribute('data-report-photo-ref') ||
+    element.getAttribute('data-report-photo-background-ref') ||
+    element.getAttribute('data-report-photo-original-ref') ||
+    element.getAttribute('data-report-photo-background-original-ref');
+
+  function loadImageUrl(image, url){
+    if (image.src === url && image.complete) {
+      return image.naturalWidth > 0
+        ? Promise.resolve()
+        : Promise.reject(new Error('The audit photo could not be loaded.'));
+    }
+    const active = imageLoads.get(image);
+    if (active && active.url === url) return active.promise;
+    let resolveLoad;
+    let rejectLoad;
+    const loadPromise = new Promise((resolve, reject) => {
+      resolveLoad = resolve;
+      rejectLoad = reject;
+    });
+    const finish = error => {
+      image.removeEventListener('load', onLoad);
+      image.removeEventListener('error', onError);
+      if (error) rejectLoad(error);
+      else resolveLoad();
+    };
+    const onLoad = () => finish();
+    const onError = () => finish(new Error('The audit photo could not be loaded.'));
+    image.addEventListener('load', onLoad);
+    image.addEventListener('error', onError);
+    const tracked = loadPromise.finally(() => {
+      if (imageLoads.get(image)?.promise === tracked) imageLoads.delete(image);
+    });
+    imageLoads.set(image, {url, promise: tracked});
+    image.src = url;
+    if (image.complete) {
+      if (image.naturalWidth > 0) finish();
+      else finish(new Error('The audit photo could not be loaded.'));
+    }
+    return tracked;
+  }
+
+  function loadBackgroundUrl(element, url){
+    const active = backgroundLoads.get(element);
+    if (active && active.url === url) return active.promise;
+    const image = new Image();
+    let resolveLoad;
+    let rejectLoad;
+    const loadPromise = new Promise((resolve, reject) => {
+      resolveLoad = resolve;
+      rejectLoad = reject;
+    });
+    const finish = error => {
+      image.onload = null;
+      image.onerror = null;
+      if (error) rejectLoad(error);
+      else {
+        element.style.backgroundImage = window.NiseUrlSafety.cssImageUrl(url);
+        resolveLoad();
+      }
+    };
+    image.onload = () => finish();
+    image.onerror = () => finish(new Error('The audit photo could not be loaded.'));
+    const tracked = loadPromise.finally(() => {
+      if (backgroundLoads.get(element)?.promise === tracked) backgroundLoads.delete(element);
+    });
+    backgroundLoads.set(element, {url, promise: tracked});
+    image.src = url;
+    if (image.complete) {
+      if (image.naturalWidth > 0) finish();
+      else finish(new Error('The audit photo could not be loaded.'));
+    }
+    return tracked;
+  }
+
+  function resolveAfterRefresh(reference){
+    return window.NiseSupabase.resolvePhotoUrls([reference], {refresh: true}).then(urls => {
+      const url = urls.get(reference);
+      if (!url) throw new Error('Supabase did not return a refreshed signed URL for an audit photo.');
+      return url;
+    });
+  }
+
+  function applyImage(element, reference, url){
+    const existing = imageTasks.get(element);
+    if (existing && existing.reference === reference) return existing.promise;
+    const task = (async () => {
+      element.setAttribute('data-report-photo-original-ref', reference);
+      try {
+        await loadImageUrl(element, url);
+      } catch (error) {
+        await loadImageUrl(element, await resolveAfterRefresh(reference));
+      }
+    })();
+    const tracked = task.finally(() => {
+      if (imageTasks.get(element)?.promise === tracked) imageTasks.delete(element);
+    });
+    imageTasks.set(element, {reference, promise: tracked});
+    return tracked;
+  }
+
+  function applyBackground(element, reference, url){
+    const existing = backgroundTasks.get(element);
+    if (existing && existing.reference === reference) return existing.promise;
+    const task = (async () => {
+      element.setAttribute('data-report-photo-background-original-ref', reference);
+      try {
+        await loadBackgroundUrl(element, url);
+      } catch (error) {
+        await loadBackgroundUrl(element, await resolveAfterRefresh(reference));
+      }
+    })();
+    const tracked = task.finally(() => {
+      if (backgroundTasks.get(element)?.promise === tracked) backgroundTasks.delete(element);
+    });
+    backgroundTasks.set(element, {reference, promise: tracked});
+    return tracked;
+  }
+
+  function waitForExistingImage(image){
+    if (!image.currentSrc && !image.src) return Promise.resolve();
+    image.loading = 'eager';
+    if (image.complete) {
+      return image.naturalWidth > 0
+        ? Promise.resolve()
+        : Promise.reject(new Error('A report image could not be loaded.'));
+    }
+    return new Promise((resolve, reject) => {
+      const finish = error => {
+        image.removeEventListener('load', onLoad);
+        image.removeEventListener('error', onError);
+        if (error) reject(error);
+        else resolve();
+      };
+      const onLoad = () => finish();
+      const onError = () => finish(new Error('A report image could not be loaded.'));
+      image.addEventListener('load', onLoad);
+      image.addEventListener('error', onError);
+      if (image.complete) {
+        if (image.naturalWidth > 0) finish();
+        else finish(new Error('A report image could not be loaded.'));
+      }
+    });
+  }
+
+  async function flush(){
+    flushScheduled = false;
+    if (!pending.size) return;
+    const batch = new Map(pending);
+    pending.clear();
+    try {
+      const urls = await window.NiseSupabase.resolvePhotoUrls([...batch.keys()]);
+      const loads = [];
+      batch.forEach((elements, reference) => {
+        const url = urls.get(reference);
+        if (!url) throw new Error('Supabase did not return a signed URL for an audit photo.');
+        elements.forEach(element => {
+          if (!element.isConnected) return;
+          if (element.hasAttribute('data-report-photo-ref')) {
+            element.removeAttribute('data-report-photo-ref');
+            loads.push(applyImage(element, reference, url));
+          } else {
+            element.removeAttribute('data-report-photo-background-ref');
+            loads.push(applyBackground(element, reference, url));
+          }
+        });
+      });
+      await Promise.all(loads);
+    } catch (error) {
+      window.__showErr('Unable to load audit evidence photos: ' + (error.message || error));
+    }
+    if (pending.size && !flushScheduled) {
+      flushScheduled = true;
+      Promise.resolve().then(flush);
+    }
+  }
+
+  function queue(element){
+    const reference = photoReferenceFor(element);
+    if (!reference) return;
+    if (!isStoragePhotoReference(reference)) {
+      element.removeAttribute('data-report-photo-ref');
+      element.removeAttribute('data-report-photo-background-ref');
+      return;
+    }
+    if (!pending.has(reference)) pending.set(reference, []);
+    pending.get(reference).push(element);
+    if (!flushScheduled) {
+      flushScheduled = true;
+      Promise.resolve().then(flush);
+    }
+  }
+
+  function observe(element){
+    if (!(element instanceof Element) || !photoReferenceFor(element)) return;
+    if (imageObserver) imageObserver.observe(element);
+    else queue(element);
+  }
+
+  function scan(root){
+    if (root instanceof Element) observe(root);
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    root.querySelectorAll('[data-report-photo-ref], [data-report-photo-background-ref]').forEach(observe);
+  }
+
+  async function loadAll(root){
+    const rootElement = root instanceof Element ? root : null;
+    const references = rootElement && rootElement.matches(
+      '[data-report-photo-ref], [data-report-photo-background-ref], [data-report-photo-original-ref], [data-report-photo-background-original-ref]'
+    ) ? [rootElement] : [];
+    if (root && typeof root.querySelectorAll === 'function') {
+      references.push(...root.querySelectorAll(
+        '[data-report-photo-ref], [data-report-photo-background-ref], [data-report-photo-original-ref], [data-report-photo-background-original-ref]'
+      ));
+    }
+    const photoRefs = [...new Set(references.map(photoReferenceFor).filter(Boolean))];
+    const urls = photoRefs.length
+      ? await window.NiseSupabase.resolvePhotoUrls(photoRefs)
+      : new Map();
+    const photoLoads = references.map(element => {
+      const reference = photoReferenceFor(element);
+      const url = urls.get(reference);
+      if (!url) throw new Error('Supabase did not return a signed URL for an audit photo.');
+      if (element.tagName === 'IMG') return applyImage(element, reference, url);
+      return applyBackground(element, reference, url);
+    });
+    const images = rootElement && rootElement.tagName === 'IMG'
+      ? [rootElement]
+      : root && typeof root.querySelectorAll === 'function'
+        ? [...root.querySelectorAll('img')]
+        : [];
+    const imageLoadsToWait = images.filter(image => !photoReferenceFor(image)).map(waitForExistingImage);
+    const backgroundLoadsToWait = root && typeof root.querySelectorAll === 'function'
+      ? [...root.querySelectorAll('[data-report-photo-background-url]')].map(element => {
+        const url = element.getAttribute('data-report-photo-background-url');
+        return url ? loadBackgroundUrl(element, url) : Promise.resolve();
+      })
+      : [];
+    await Promise.all([...photoLoads, ...imageLoadsToWait, ...backgroundLoadsToWait]);
+  }
+
+  if ('IntersectionObserver' in window) {
+    imageObserver = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        imageObserver.unobserve(entry.target);
+        queue(entry.target);
+      });
+    }, {rootMargin: '160px'});
+  }
+  if ('MutationObserver' in window && document.body) {
+    mutationObserver = new MutationObserver(records => {
+      records.forEach(record => record.addedNodes.forEach(scan));
+    });
+    mutationObserver.observe(document.body, {childList: true, subtree: true});
+  }
+  scan(document.body);
+  return {scan, imageObserver, mutationObserver, loadAll};
+}
+
 function bindAPZoomDismiss(el){
   const close = () => { el.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
@@ -3795,11 +4364,17 @@ function bindAP(){
     e.preventDefault();
     lineHeader.click();
   });
-  $('#ap-pdf').addEventListener('click', () => {
+  $('#ap-pdf').addEventListener('click', async () => {
     const t = document.title; document.title = I18N.t('reports.action.printTitle', {line:$('#ap-line').value || I18N.t('reports.period.allLines'),date:$('#ap-date').value});
     document.body.classList.add('print-ap');
     const done = () => { document.body.classList.remove('print-ap'); document.title = t; window.removeEventListener('afterprint', done); };
-    window.addEventListener('afterprint', done); window.print(); setTimeout(done, 1500);
+    try {
+      await ensureReportPhotosLoaded($('#ap-body'));
+      window.addEventListener('afterprint', done); window.print(); setTimeout(done, 1500);
+    } catch (error) {
+      done();
+      window.__showErr('Unable to prepare Action Plan images for printing: ' + (error.message || error));
+    }
   });
 }
 function bindDaily(){
@@ -3849,7 +4424,7 @@ function bindDaily(){
     else DAILY_WEEKLY_CHART_STATE.selected.delete(line.dataset.dailyWeekLine);
     if (renderDailyWeeklyChart) renderDailyWeeklyChart();
   });
-  $('#d-pdf').addEventListener('click', () => {
+  $('#d-pdf').addEventListener('click', async () => {
     const t = document.title; document.title = `${rT('reports.daily.exportTitle')} · ${$('#d-date').value || reportToday()}`;
     if (renderDailyTablePage) renderDailyTablePage(true);
     if (renderDailyIssuePage) renderDailyIssuePage(true);
@@ -3862,7 +4437,13 @@ function bindDaily(){
       if (renderDailyTablePage) renderDailyTablePage(false);
       if (renderDailyIssuePage) renderDailyIssuePage(false);
     };
-    window.addEventListener('afterprint', done); window.print(); setTimeout(done, 1500);
+    try {
+      await ensureReportPhotosLoaded($('#p-daily'));
+      window.addEventListener('afterprint', done); window.print(); setTimeout(done, 1500);
+    } catch (error) {
+      done();
+      window.__showErr('Unable to prepare Daily Report images for printing: ' + (error.message || error));
+    }
   });
 }
 function gapTable(rows){
@@ -3876,7 +4457,7 @@ function gapTable(rows){
 const W = { mode: 'week', selectedDate: '', draftDate: '' };
 const MS_TARGET = 35;
 const kpiCache = {};
-function kpis(from, to){ const k = from+'|'+to; if (!kpiCache[k]) kpiCache[k] = call('getKPI', from, to); return kpiCache[k]; }
+function kpis(from, to, options){ const k = from+'|'+to+'|' +(options && options.summary === true ? 'summary' : 'full'); if (!kpiCache[k]) kpiCache[k] = call('getKPI', from, to, options); return kpiCache[k]; }
 const periodText = (key, params) => I18N.t('reports.period.' + key, params);
 const dmy = s => I18N.formatDate(pd(s), {day:'2-digit', month:'2-digit'});
 function periods(mode, anchor = reportToday()){
@@ -3905,14 +4486,21 @@ const weekFullDate = value => {
 };
 function renderWeekPicker(prefix,state){
   const el = name => $(`#${prefix}-week-${name}`);
+  const bounded = prefix === 'w' || prefix === 'ex';
+  const today = reportToday();
+  const latestWeek = monday(today);
+  if (bounded && state.selectedDate > today) state.selectedDate = today;
+  if (bounded && state.draftDate > today) state.draftDate = today;
   el('picker').setAttribute('data-i18n-dynamic', '');
   const menu = el('menu');
   el('trigger').setAttribute('aria-label', I18N.t('common.chooseWeek'));
   el('prev').setAttribute('aria-label', I18N.t('common.previousWeek'));
   el('next').setAttribute('aria-label', I18N.t('common.nextWeek'));
+  el('next').disabled = bounded && monday(state.selectedDate || today) >= latestWeek;
   menu.setAttribute('aria-label', I18N.t('common.selectWeek'));
   menu.querySelector('[data-week-menu-step="-1"]').setAttribute('aria-label', I18N.t('common.previousWeek'));
-  menu.querySelector('[data-week-menu-step="1"]').setAttribute('aria-label', I18N.t('common.nextWeek'));
+  const menuNext = menu.querySelector('[data-week-menu-step="1"]');
+  menuNext.setAttribute('aria-label', I18N.t('common.nextWeek'));
   el('days').setAttribute('aria-label', I18N.t('common.selectDate'));
   el('today').querySelector('span').textContent = I18N.t('common.today');
   el('apply').querySelector('span:last-child').textContent = I18N.t('common.selectWeek');
@@ -3920,16 +4508,17 @@ function renderWeekPicker(prefix,state){
   el('label').textContent = weekRangeText(from);
   if (menu.hidden) return;
   const draftFrom = monday(state.draftDate || state.selectedDate || reportToday());
+  menuNext.disabled = bounded && draftFrom >= latestWeek;
   const draftTo = addD(draftFrom,6);
   const weekNumber = fmtInt(isoWeek(draftFrom));
   const rangeEnd = `${dmy(draftTo)}/${localeYear(pd(draftTo))}`;
   el('menu-title').textContent = I18N.t('common.weekTitle', {number:weekNumber, from:dmy(draftFrom), to:rangeEnd});
   el('hint').textContent = I18N.t('common.weekHint', {number:weekNumber, from:weekFullDate(draftFrom), to:weekFullDate(draftTo)});
   el('days').innerHTML = Array.from({length:7},(_,i)=>{
-    const date = addD(draftFrom,i), d = pd(date), selected = date === state.draftDate, today = date === reportToday();
+    const date = addD(draftFrom,i), d = pd(date), selected = date === state.draftDate, isToday = date === today;
     const weekday = localizedWeekday(d, false);
     const month = localizedMonth(d, true);
-    return `<button type="button" class="week-period-day${selected?' is-selected':''}${today?' is-today':''}" data-week-date="${date}" data-i18n-dynamic aria-pressed="${selected}" aria-label="${esc(`${weekday}, ${weekFullDate(date)}`)}"><span class="week-period-day-name">${esc(localizedWeekday(d, true))}</span><b>${fmtInt(d.getDate())}</b><span class="week-period-day-month">${esc(month)} ${localeYear(d)}</span></button>`;
+    return `<button type="button" class="week-period-day${selected?' is-selected':''}${isToday?' is-today':''}" data-week-date="${date}" data-i18n-dynamic aria-pressed="${selected}" aria-label="${esc(`${weekday}, ${weekFullDate(date)}`)}"${bounded && date > today?' disabled':''}><span class="week-period-day-name">${esc(localizedWeekday(d, true))}</span><b>${fmtInt(d.getDate())}</b><span class="week-period-day-month">${esc(month)} ${localeYear(d)}</span></button>`;
   }).join('');
   if (!menu.hidden) positionWeekMenu(prefix);
 }
@@ -3950,7 +4539,9 @@ function closeWeekMenu(prefix){
 function openWeekMenu(prefix,state){
   const menu = $(`#${prefix}-week-menu`);
   document.body.appendChild(menu);
-  state.draftDate = state.selectedDate || reportToday();
+  const today = reportToday();
+  state.draftDate = state.selectedDate || today;
+  if ((prefix === 'w' || prefix === 'ex') && state.draftDate > today) state.draftDate = today;
   menu.hidden = false;
   $(`#${prefix}-week-open`).setAttribute('aria-expanded','true');
   renderWeekPicker(prefix,state);
@@ -3958,12 +4549,17 @@ function openWeekMenu(prefix,state){
   if (selected) selected.focus();
 }
 function commitWeek(prefix,state,date,refresh){
-  state.selectedDate = date;
+  const bounded = prefix === 'w' || prefix === 'ex';
+  state.selectedDate = bounded && date > reportToday() ? reportToday() : date;
   closeWeekMenu(prefix);
   refresh();
 }
 function shiftWeek(prefix,state,amount,refresh){
-  state.selectedDate = addD(state.selectedDate || reportToday(), amount*7);
+  const bounded = prefix === 'w' || prefix === 'ex';
+  const today = reportToday();
+  const candidate = addD(state.selectedDate || today, amount*7);
+  if (bounded && monday(candidate) > monday(today)) return;
+  state.selectedDate = candidate;
   if (!$(`#${prefix}-week-menu`).hidden) state.draftDate = state.selectedDate;
   refresh();
 }
@@ -4005,7 +4601,7 @@ const lineArrow = d => d == null ? '' : `<span class="${d>=0?'up':'down'}">${d>=
 
 const SB_RANK_PAGE_SIZE = 7;
 let sbRankPage = 0;
-const activeBUList = buses => buses.filter(b => LINE_MODELS.some(model => model.bu === b && model.active));
+const activeBUList = buses => buses.filter(b => effectiveLineModels().some(model => model.bu === b && model.active));
 const auditScoreByBUs = (list,buses) => avg(buses.map(b =>
   avg(list.filter(a=>buOf(a.line)===b).map(a=>a.pct)) ?? 0
 ));
@@ -4432,7 +5028,7 @@ function renderTopStrengths(rawP,p){
     const pct = available ? pass/available*100 : 0;
     const mostLine = Object.entries(linePass).sort((a,b)=>b[1]-a[1])[0]?.[0];
     const bestItem = Object.entries(itemPass).sort((a,b)=>b[1]-a[1])[0]?.[0];
-    return {tp,pct,pass,available,linePass,itemPass,mostLine,bestItem:+bestItem};
+    return {tp,pct,pass,available,linePass,itemPass,mostLine,bestItem:bestItem == null ? null : Number(bestItem)};
   }).filter(x=>x.available).sort((a,b)=>b.pct-a.pct||b.pass-a.pass).slice(0,5);
   W.srStrengths=strengths;
   const rows = strengths.length ? strengths.map((x,i)=>{
@@ -4458,14 +5054,15 @@ async function renderPeriod(){
   mountPeriodSummaryHeatRow();
   syncPeriodBUFilter();
   const idx = +$('#w-period').value || 0, p = W.list[idx], prev = W.list[idx+1];
-  const span = W.mode==='week' ? 8 : 6, tq = W.list.slice(idx, idx+span).reverse();
+  const queryFrom = prev ? prev.from : p.from;
   const type = AUDIT_TYPE, today = reportToday();
   ['#sb-rank','#sb-trend','#sb-kpis','#sb-cat','#sb-grade','#w-trend','#w-heat','#w-pareto'].forEach(s=>{
     const el = $(s);
     if (el) el.innerHTML=i18nEmpty('common.loading');
   });
+  const summaryOptions = {summary: true};
   let all, kp;
-  try { [all, kp] = await Promise.all([audits(tq[0].from, p.to), kpis(tq[0].from, p.to)]); } catch(e) { $('#sb-rank').innerHTML = loadErrorEmpty(e); return; }
+  try { [all, kp] = await Promise.all([audits(queryFrom, p.to, summaryOptions), kpis(queryFrom, p.to, summaryOptions)]); } catch(e) { $('#sb-rank').innerHTML = loadErrorEmpty(e); return; }
   const uniq = lineDays(all);
   const scopedAudits = uniq.filter(a=>OK_TYPE(a.type) && inBU(a.line) && isReportLine(a.line));
   const cur = scopedAudits.filter(a=>inQ(a,p)), old = prev ? scopedAudits.filter(a=>inQ(a,prev)) : [];
@@ -4530,7 +5127,7 @@ async function renderPeriod(){
     : activeBUList(buList().filter(b=>CUR_BU?b===CUR_BU:!isVer(b)));
   const A = auditScoreByBUs(cur,auditBUs), B = prev ? auditScoreByBUs(old,auditBUs) : null;
   const scopedLines = SHOW_ALL_AUDIT_LINES
-    ? (CUR_BU ? lineModelsForBU(CUR_BU, false) : LINE_MODELS.filter(model => !isVer(model.bu)))
+    ? (CUR_BU ? lineModelsForBU(CUR_BU, false) : effectiveLineModels().filter(model => !isVer(model.bu)))
     : activeLineModels(CUR_BU).filter(model => CUR_BU || !isVer(model.bu));
   const submittedLines = new Set(cur.map(a=>a.line).filter(line =>
     scopedLines.some(model => sameLine(line, lineModelName(model)))
@@ -4879,9 +5476,12 @@ async function renderExec(){
   EX.efficiencyRows = [];
   EX.efficiencySummary = null;
   if (!EX.list.length) exFill();
-  const idx = +$('#ex-period').value || 0, p = EX.list[idx], prev = EX.list[idx+1], tq = EX.list.slice(idx, idx + (EX.mode==='week'?8:6)).reverse();
+  const idx = +$('#ex-period').value || 0, p = EX.list[idx], prev = EX.list[idx+1];
+  const fullTrendFrom = EX.list.slice(idx, idx + (EX.mode==='week'?8:6)).reverse()[0]?.from;
+  const queryFrom = SHOW_ALL_AUDIT_LINES ? fullTrendFrom : prev ? prev.from : p.from;
   const box = $('#ex-body'); box.innerHTML = i18nEmpty('common.loading');
-  let all, kp; try { [all, kp] = await Promise.all([audits(tq[0].from, p.to), kpis(tq[0].from, p.to)]); } catch(e) { box.innerHTML = loadErrorEmpty(e); return; }
+  const summaryOptions = {summary: true};
+  let all, kp; try { [all, kp] = await Promise.all([audits(queryFrom, p.to, summaryOptions), kpis(queryFrom, p.to, summaryOptions)]); } catch(e) { box.innerHTML = loadErrorEmpty(e); return; }
   const okA = a => OK_TYPE(a.type) && isReportLine(a.line) && buOf(a.line) && (CUR_BU ? buOf(a.line) === CUR_BU : !isVer(buOf(a.line)));
   const T = lineDays(all.filter(okA)), cur = T.filter(a=>inQ(a,p)), old = prev ? T.filter(a=>inQ(a,prev)) : [];
   const rawP = perAuditor(all.filter(a => okA(a) && inQ(a,p)));
@@ -5000,6 +5600,7 @@ function bindExec(){
     if (!slides.length || !EX.html) return;
     option.disabled = true;
     try {
+      await ensureReportPhotosLoaded($('#ex-body'));
       for (let i = 0; i < slides.length; i++) {
         const url = await slidePng(slides[i]), a = document.createElement('a');
         a.href = url;
@@ -5131,11 +5732,17 @@ function restoreExecModal(kind, returnFocus){
   if (open) open(returnFocus);
 }
 function renderSR(){ if (!W.sr) return; $('#sr-slide').innerHTML = srMain(); lrScale(); }
-function srPrint(html, executive = false){
+async function srPrint(html, executive = false){
   $('#sr-print').innerHTML = html; document.body.classList.add('print-sr');
   if (executive) document.body.classList.add('print-exec');
   const done = () => { document.body.classList.remove('print-sr', 'print-exec'); $('#sr-print').innerHTML = ''; window.removeEventListener('afterprint', done); };
-  window.addEventListener('afterprint', done); setTimeout(() => window.print(), 300);
+  try {
+    await ensureReportPhotosLoaded($('#sr-print'));
+    window.addEventListener('afterprint', done); setTimeout(() => window.print(), 300);
+  } catch (error) {
+    done();
+    window.__showErr('Unable to prepare report images for printing: ' + (error.message || error));
+  }
 }
 function bindExportMenu(exportButton,exportMenu,onSelect){
   document.body.appendChild(exportMenu);
@@ -5190,6 +5797,7 @@ function bindSR(){
       if (!s || !W.sr) return;
       option.disabled = true;
       try {
+        await ensureReportPhotosLoaded($('#sr-slide'));
         const url = await slidePng(s), a = document.createElement('a');
         a.href = url; a.download = `NiSE_SummaryResult_${CUR_BU || 'All'}_${W.sr.p.short.replace(/\W+/g,'')}_${srLang().toUpperCase()}.png`;
         document.body.appendChild(a); a.click(); a.remove();
@@ -5554,7 +6162,7 @@ function paretoSVG(top){
 
 /* =================== router & init =================== */
 const IMP_ON = false;   /* v7.2: BU ประเมินตนเอง · ปิดหน้า Improvement */
-const ADMIN_PAGES = ['line-model','auditors','assessment'];
+const ADMIN_PAGES = ['line-model','auditors','assessment','administration'];
 const PAGES = ['home','assess','daily','line','action','period','exec',...ADMIN_PAGES];
 let ACTION_VIEW = 'open';
 let ACTION_MENU_OPEN = false;
@@ -5621,10 +6229,14 @@ function syncHeaderPageControls(page){
 }
 function route(force){
   const want = force || location.hash.slice(1);
+  if (want === 'assess' && !AUDITOR_SESSION) {
+    try { history.replaceState(null, '', '#home'); } catch(e) {}
+    toast(MT('auditorAuth.signInRequired'), { assertive: true });
+  }
   const actionRoute = want === 'action-open' || want === 'action-close';
   if (actionRoute) ACTION_VIEW = want === 'action-close' ? 'close' : 'open';
   else if (want === 'action' && PAGE !== 'action') ACTION_VIEW = 'open';
-  const p = actionRoute ? 'action' : PAGES.includes(want) && (!ADMIN_PAGES.includes(want) || isAdmin()) ? want : 'home';
+  const p = want === 'assess' && !AUDITOR_SESSION ? 'home' : actionRoute ? 'action' : PAGES.includes(want) && (!ADMIN_PAGES.includes(want) || isAdmin()) ? want : 'home';
   if (p !== 'action') ACTION_MENU_OPEN = false;
   if (!ADMIN_PAGES.includes(p) && p !== 'action') ADMIN_MENU_OPEN = false;
   PAGE = p;
@@ -5641,7 +6253,7 @@ function route(force){
   $('#admin-tab-trigger').setAttribute('aria-expanded', String(ADMIN_MENU_OPEN && isAdmin()));
   adminSubmenu.querySelectorAll('[data-p]').forEach(a => a.setAttribute('aria-current', a.dataset.p === p ? 'page' : 'false'));
   scrollActiveTabIntoView();
-  $('#bar').hidden = true;
+  $('#bar').hidden = p !== 'assess';
   if (!READY) return;
   syncRoute(p);
   if (RD_ID[p] && REPORT_DATE) $('#' + RD_ID[p]).value = REPORT_DATE;
@@ -5660,6 +6272,7 @@ function route(force){
   if (p === 'line-model') refreshLineModelsFromFile();
   if (p === 'auditors') renderAuditorPage();
   if (p === 'assessment') renderAssessmentPage();
+  if (p === 'administration') renderAdministrationPage();
   if (READY) applyLang();
 }
 // Apps Script adds <base target="_top">, so plain #links would change the outer page: route in-page instead
@@ -5673,8 +6286,38 @@ function placeKT(){
 }
 function setHH(){ document.documentElement.style.setProperty('--hh', document.querySelector('.hdr').offsetHeight+'px'); }
 let READY = false;
+function activeReportSnapshotRange(){
+  if (PAGE === 'period' && W.list.length) {
+    const idx = +$('#w-period').value || 0, p = W.list[idx];
+    const tq = W.list.slice(idx, idx + (W.mode === 'week' ? 8 : 6)).reverse();
+    return p && tq.length ? {from:tq[0].from, to:p.to, summary:false} : null;
+  }
+  if (PAGE === 'exec' && EX.list.length) {
+    const idx = +$('#ex-period').value || 0, p = EX.list[idx];
+    const tq = EX.list.slice(idx, idx + (EX.mode === 'week' ? 8 : 6)).reverse();
+    return p && tq.length ? {from:tq[0].from, to:p.to, summary:true} : null;
+  }
+  return null;
+}
 async function init(){
   window.__APP_OK = true;
+  REPORT_PHOTO_LOADER = initReportPhotoLoader();
+  let reportRefreshNoticeAt = 0;
+  window.addEventListener('nise:report-snapshot-updated', event => {
+    if (!READY) return;
+    const activeRange = activeReportSnapshotRange(), updatedRange = event.detail || {};
+    if (!activeRange || activeRange.from !== updatedRange.from ||
+      activeRange.to !== updatedRange.to || activeRange.summary !== updatedRange.summary) return;
+    clearCache();
+    if (PAGE === 'period') renderPeriod();
+    else if (PAGE === 'exec') renderExec();
+  });
+  window.addEventListener('nise:report-refresh-failed', () => {
+    const now = Date.now();
+    if (now - reportRefreshNoticeAt < 30000) return;
+    reportRefreshNoticeAt = now;
+    toast(I18N.t('common.reportRefreshFailed'));
+  });
   $('#app-version').textContent = window.APP_VER;
   updateMobileMenuToggleLabel();
   updateLanguageToggleLabel();
@@ -5686,6 +6329,12 @@ async function init(){
   placeKT();
   setHH();
   $('#admin-btn').addEventListener('click', adminModal);
+  document.addEventListener('click', event => {
+    const reportPhoto = event.target instanceof Element
+      ? event.target.closest('[data-report-photo-open]')
+      : null;
+    if (reportPhoto) apZoom(reportPhoto.dataset.reportPhotoOpen, reportPhoto.dataset.cap);
+  });
   document.querySelectorAll('.tabs a[data-p]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); go(a.dataset.p); }));
   $('#action-tab [data-p="action"]').addEventListener('click', () => {
     ACTION_MENU_OPEN = !ACTION_MENU_OPEN;
@@ -5725,17 +6374,18 @@ async function init(){
   $('#ap-open-history').addEventListener('click', showAPPreviousOpen);
   window.addEventListener('hashchange', () => route());
   bindManagePagination();
+  bindAdministrationForms();
+  const requestedPage = location.hash.slice(1);
   route();                                  // show the page shell right away
   try {
+    ADMIN_SESSION = await window.NiseSupabase.getCurrentAdmin();
+    if (ADMIN_SESSION && ADMIN_PAGES.includes(requestedPage)) route(requestedPage);
+  } catch (error) {
+    showErr(error.message || error);
+  }
+  try {
     const cfg = await call('getConfig');
-    BUS = cfg.bus || [];
-    EXT_BU = cfg.ext || [];
-    (cfg.lines || []).forEach(x => {
-      const o = typeof x === 'string' ? {name:x} : x;
-      LINES.push(o.name);
-      LINFO[o.name] = o;
-    });
-    initAdminRegistry(cfg.lines || [], cfg.auditors || []);
+    applyConfig(cfg);
     $('#f-date').value = reportToday();
     $('#d-date').value = reportToday();
   } catch(e) {
@@ -5747,6 +6397,8 @@ async function init(){
     showErr(e.message || e, 'common.assessmentLoadFailed', {error:String(e.message || e)});
     READY = true;
     document.body.classList.remove('is-loading');
+    applyAdmin();
+    route(PAGE);
     return;
   }
   try {
@@ -5767,6 +6419,7 @@ async function init(){
   } catch(e) { showErr(e.message || e); }
   READY = true;
   document.body.classList.remove('is-loading');
+  applyAdmin();
   route(PAGE);
   if (ACTION_MENU_OPEN && PAGE !== 'action') renderAP();
 }

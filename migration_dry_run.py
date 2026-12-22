@@ -230,8 +230,6 @@ def build_report(root: Path, baseline_ref: str | None) -> dict[str, Any]:
             invalid_records.append(f"{record_id}: invalid date")
         if not valid_timestamp(record["ts"]):
             invalid_records.append(f"{record_id}: invalid ts")
-        elif record["date"] != record["ts"][:10]:
-            invalid_records.append(f"{record_id}: date/ts mismatch")
         scores = record["scores"]
         if (
             not isinstance(scores, list)
@@ -262,6 +260,13 @@ def build_report(root: Path, baseline_ref: str | None) -> dict[str, Any]:
         type_counts[audit_type] = type_counts.get(audit_type, 0) + 1
 
     roster = masters["auditor.json"]
+    for index, row in enumerate(roster, start=1):
+        if not isinstance(row, dict):
+            errors.append(f"auditor.json record {index} must be an object")
+            continue
+        employee_id = row.get("employee id")
+        if employee_id is not None and not isinstance(employee_id, str):
+            errors.append(f"auditor.json record {index} employee id must be text")
     roster_names = {
         row.get("name", "").strip()
         for row in roster

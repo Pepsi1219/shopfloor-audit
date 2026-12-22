@@ -1,7 +1,9 @@
-# NiSE Assessment - Pre-migration Preparation Plan
+# NiSE Assessment - Pre-migration Preparation Plan (historical)
 
-วันที่อัปเดต: 2026-12-16
-สถานะ: เสร็จแล้วเฉพาะการเตรียม static frontend/data contract ตาม P0/P1; ยังเหลือ staging PoC, importer/reconciliation, production writes, production data import และ deployment
+วันที่อัปเดต: 2026-12-17
+สถานะ ณ 2026-12-17 (ย้อนหลัง): เสร็จแล้วเฉพาะการเตรียม static frontend/data contract ตาม P0/P1 และ Auth/RLS PoC ใน Staging; รายการค้างในเอกสารนี้เป็นสถานะ ณ วันดังกล่าว ไม่ใช่สถานะปัจจุบัน
+
+เอกสารนี้เป็นแผนย้อนหลังของช่วงก่อน Supabase cutover; สถานะปัจจุบันและงาน deploy ให้ยึด [plan.md](./plan.md) และ [docs/cloudflare-pages.md](./docs/cloudflare-pages.md).
 
 ## 1. เป้าหมายและขอบเขต
 
@@ -11,7 +13,7 @@
 
 1. วันประเมินและ timestamp ที่ใช้เฉพาะกับลำดับข้อมูลเดิม
 2. Static Read-only, write paths ที่ยังหลงเหลือ และขอบเขต adapter สำหรับ backend ในอนาคต
-3. Admin prototype ที่ตรวจรหัสผ่านใน browser
+3. Admin sign-in ผ่าน Supabase Auth และตรวจ role จากฐานข้อมูล
 4. การแสดงข้อมูลจาก JSON ใน HTML attributes, style และ URL
 
 แผนนี้ไม่ครอบคลุมการ refactor HTML-in-JS, global state, inline styles ทั้งระบบ, การเปลี่ยน UX/UI ทั้งแอป หรือการเปิด production writes งานเหล่านั้นให้ทำเป็นงานแยกหลัง PoC เว้นแต่พบว่าเป็น blocker ต่อข้อกำหนดด้านล่าง
@@ -28,9 +30,12 @@
 
 ### สถานะเริ่มต้น backend (2026-12-16)
 
-- สร้าง local Supabase schema migration ที่ `supabase/migrations/20261216000000_initial_schema.sql`; มี assessment/versioned criteria, line/auditor masters, audits/scores, notes, actions/history, attachments และ source-ID aliases โดยไม่สร้าง findings table
-- ทุกตารางเปิด RLS และยังไม่มี policies; migration ยังไม่ถูก apply กับ Supabase และไม่มี seed/import ของ audit data
-- SQL และ PL/pgSQL ผ่าน parser syntax check; ยังไม่มีการทดสอบกับ PostgreSQL runtime เพราะไม่มี Supabase CLI/psql และ Docker daemon ไม่ทำงาน
+- สร้าง Supabase schema migration ที่ `supabase/migrations/20261216000000_initial_schema.sql`; มี assessment/versioned criteria, line/auditor masters, audits/scores, notes, actions/history, attachments และ source-ID aliases โดยไม่สร้าง findings table
+- Apply migration สำเร็จไปยังโปรเจกต์ที่เจ้าของงานกำหนดให้เป็น Staging เมื่อ 2026-12-17; dry-run หลัง apply ยืนยันว่า remote database up to date; CLI แสดง environment label `production` แม้เจ้าของงานใช้โปรเจกต์นี้เป็น Staging
+- Auth/RLS migrations ถูก apply บน Staging; Viewer แบบ anon อ่านข้อมูล master และรายงานแบบ read-only ได้แต่ไม่เห็น Draft; Auditor ที่ผูกบัญชีเข้าถึง Draft ของตนและเขียนได้เฉพาะ workflow ที่อนุญาต; Admin จัดการข้อมูล/role และ reopen audit พร้อมเหตุผล/ประวัติ
+- `supabase/tests/auth_rls_smoke.sql` ผ่านบน Staging ใน transaction ที่ rollback fixtures; ยังไม่ได้ทดสอบ Supabase Auth sign-in ผ่าน frontend หรือ provision บัญชีจริง
+- ไม่มี seed/import ของ audit data, Auth users จริง หรือ Storage objects; ยังไม่เชื่อม frontend; CLI แสดง environment label `production` แม้เจ้าของงานกำหนดโปรเจกต์นี้ให้เป็น Staging
+- ข้อกำหนด Auth/RLS ล่าสุด: Viewer ไม่ต้องใช้รหัสและดูข้อมูลทีมแบบ read-only รวม Line/Auditor masters และ criteria; Auditor ใช้บัญชีส่วนตัว Email + Password โดยยืนยันตัวตนเมื่อเริ่ม workflow ประเมิน; Admin ใช้บัญชีแยก; ชื่อ Auditor และ criteria แสดงให้ Viewer ได้ตามคำยืนยันเจ้าของงาน
 - `migration_dry_run.py` ตรวจ manifest records, source checksums, field validation, source-ID diff, line/auditor references และ photo file existence/checksums; พิมพ์ JSON report หรือเขียนไฟล์ด้วย `--output`; ไม่เชื่อมฐานข้อมูลและไม่มี database writes
 - คำสั่งตรวจชุดปัจจุบัน: `python migration_dry_run.py --baseline-ref HEAD`; เพิ่ม `--output <report-path>` เพื่อบันทึกผล โดยรายงานไม่บันทึก raw auditor names หรือ URL รูป
 - ผลตรวจ 2026-12-17: 387 audits, 5 เพิ่ม, 4 เปลี่ยนเฉพาะ `k`, ไม่มี ID หาย; ไม่พบ record validation errors; 1,315 local photo files ผ่าน SHA-256; มี 1 external photo reference ที่เจ้าของงานอนุมัติให้เลื่อน upload และเพิ่มภายหลัง
@@ -117,7 +122,7 @@ Inventory ของ `call()` ปัจจุบัน:
 
 - Allowed reads: `getConfig`, `getAudits`, `getKPI`, `getAssessment`, `getFindings`, `getActions`
 - Rejected legacy writes/draft sync: `saveAudit`, `updateKPI`, `saveAction`, `saveImprove`, `draftPatch`, `draftGet`
-- `getImprove` เป็น read ที่ไม่มีใน Static adapter จึงคืน error ที่ UI จัดการ; Admin prototype ถูกคืนไว้สำหรับพัฒนาเท่านั้น และไม่ได้เรียก `adminCheck`
+- `getImprove` เป็น read ที่ไม่มีใน Static adapter จึงคืน error ที่ UI จัดการ; Admin ใช้ Supabase Auth และ active role lookup โดยไม่เรียก `adminCheck`
 
 ### การตัดสินใจเรื่อง findings (2026-12-16)
 
@@ -143,21 +148,21 @@ Inventory ของ `call()` ปัจจุบัน:
 - adapter contract มี tests และไม่ผูก UI เข้ากับ Supabase โดยตรงเกินจำเป็น
 - Staging PoC แยก config/data จาก static production และไม่เปิด writes ให้ผู้ใช้จริง
 
-### P1 - คง Admin prototype ระหว่างพัฒนา; แทนที่เมื่อ backend authentication พร้อม
+### P1 - Apply และตรวจสอบ Supabase Admin Auth
 
-ผลการดำเนินการ: ตามคำสั่งล่าสุด คืนปุ่ม/หน้าล็อกอิน Admin prototype และค่า `prototype-admin` สำหรับพัฒนาหน้า/ตรวจ UI; รหัส `1234` อยู่ใน client จึงไม่ใช่ authentication หรือ access control ที่ปลอดภัย และห้ามใช้เพื่อปกป้องข้อมูลหรือเปิด production writes
+สถานะ ณ 2026-12-17: Admin UI ใช้ Supabase Auth และตรวจ active `admin` role จาก `app_user_roles`; migration สำหรับผูกบัญชีที่ระบุถูกเพิ่มใน repository แล้ว แต่ยังไม่ได้ apply ใน Supabase และยังต้องทดสอบ login/RLS end-to-end.
 
 งาน:
 
-1. คง Admin prototype ไว้ระหว่างทำ backend เพื่อให้พัฒนาและตรวจ UI/flow ต่อได้; อย่าถือว่าการผ่านรหัสหมายถึงผู้ใช้ได้รับอนุญาตจริง
-2. เมื่อ backend authentication และ authorization พร้อม ให้แทน prototype ด้วย Supabase Auth และ role assignment ที่เชื่อถือได้จาก server/database; จากนั้นจึงถอด client-side password และ `prototype-admin`
+1. Apply `supabase/migrations/20261218095000_bind_admin_account.sql` หลังตรวจ UUID/email และบัญชี Auth เป้าหมาย
+2. ทดสอบ Admin sign-in, session restore/logout และการปฏิเสธบัญชีที่ไม่มี active Admin role
 3. วาง RLS allow/deny tests สำหรับ anonymous Viewer, Auditor และ Admin รวมกรณีแก้ request/client state
 4. ห้ามย้าย `service_role` key หรือ secret ไป frontend; การดำเนินการ privileged ต้องอยู่ใน trusted server-side function/tool ที่จำกัดสิทธิ์
 5. ตรวจ session persistence, logout, revoked/disabled users, role changes และ failure cases ก่อนเปลี่ยนไปเปิด Admin workflow จริง
 
 เกณฑ์ผ่าน:
 
-- ก่อนเปิด production writes ต้องไม่มีการใช้ client-side hardcoded credential หรือ `prototype-admin` เป็นสิทธิ์จริง; การมี prototype ระหว่างพัฒนาเป็นข้อยกเว้นชั่วคราวที่ไม่ให้การป้องกัน
+- ก่อนเปิด production writes ต้องไม่มีการใช้ client-side hardcoded credential หรือ `prototype-admin` เป็นสิทธิ์จริง
 - Anonymous ไม่มีสิทธิ์เรียก Admin/Auditor writes ได้ แม้เรียก API โดยตรง
 - RLS tests ตรวจทั้ง allow และ deny cases ผ่าน
 
@@ -200,10 +205,10 @@ Inventory ของ `call()` ปัจจุบัน:
 
 1. **Baseline:** ก่อนแก้ tests ผ่าน JavaScript 36/36 และ Python 9/9; Self 346 records ได้ 0 missing และ 0 mismatch ของ `date`/`ts`
 2. **P0 static prep:** เพิ่ม regression tests สำหรับ ratio/null/process/KPI/total/latest; เพิ่ม `docs/data-contract.md` และแก้ score documentation โดยคง business behavior เดิม
-3. **P1 Read-only/Admin:** เพิ่ม/test read-only adapter, คืน Admin prototype สำหรับพัฒนา (ไม่ใช่ auth) และบันทึก inventory ของ reads กับ operations ที่ถูกปฏิเสธ; แทน prototype หลัง backend auth พร้อม
+3. **P1 Read-only/Admin:** เพิ่ม/test read-only adapter, เปลี่ยน Admin prototype เป็น Supabase Auth + role assignment, และบันทึก inventory ของ reads กับ operations ที่ถูกปฏิเสธ
 4. **P1 rendering safety:** เพิ่ม media URL/host validation และ CSS URL builder พร้อม tests สำหรับ input ที่ไม่ปลอดภัย; browser smoke test โหลดหน้าและข้อมูลโดยไม่มี console errors
 5. **Post-change verification:** JavaScript 45/45, Python 9/9, syntax checks ผ่าน และ `git diff --check` ผ่าน
-6. **Staging PoC (ยังไม่ทำในงานนี้):** สร้าง schema/Auth/RLS ด้วยข้อมูลทดสอบหรือปกปิด; เชื่อมผ่าน adapter เฉพาะ environment ทดสอบ
+6. **Staging PoC:** schema/Auth/RLS apply และ SQL allow/deny smoke tests เสร็จแล้วใน Staging; ต่อไปตั้งค่า Auth จริง, provision test accounts, เชื่อมผ่าน adapter เฉพาะ environment ทดสอบ และทดสอบ frontend login
 7. **Migration rehearsal (ยังไม่ทำในงานนี้):** dry-run import, reconciliation จำนวน/IDs/คะแนน/KPI/derived issue view/actions/photos และ role allow/deny; findings sidecar ไม่ถูก import หรือใช้เป็น reconciliation source
 8. **Production gate:** ต้องมีอนุมัติแยกสำหรับ schema/งบ, public Viewer fields, production data import, รูป, เปิด write, deployment และ cutover; ผ่าน backup/restore และ rollback plan ก่อนใช้งานจริง
 
@@ -212,8 +217,8 @@ Inventory ของ `call()` ปัจจุบัน:
 - Data contract มี `assessment_date` เพียง field เดียวสำหรับวันประเมิน; กำหนด `created_at` และการใช้ source `ts` สำหรับรักษาลำดับข้อมูลเดิมระหว่าง migration ชัดเจน
 - Calculation parity ผ่านตาม logic ปัจจุบัน รวม `TOPIC_RULE = 'ratio'` และการไม่นับ `null` ใน denominator
 - Importer dry-run ทำซ้ำได้ มี error report/idempotency และไม่เขียนทับ source
-- Viewer public views/RLS จำกัดข้อมูลตามที่อนุมัติ; Auditor/Admin allow/deny tests ผ่าน
-- Admin prototype ไม่ถูกใช้เป็น authorization; ต้องแทนด้วย backend Auth/RLS ก่อนเปิด production writes
+- Viewer anonymous read-only, hidden Drafts, Auditor own-Draft writes, Admin management/reopen allow/deny tests ผ่านบน Staging; Auth sign-in และ frontend integration ยังต้องทดสอบ
+- Admin UI ตรวจ active Supabase role; ต้อง apply account-binding migration และผ่าน Auth/RLS allow/deny tests ก่อนเปิด production writes
 - Dynamic rendering/URL checks ผ่าน tests ที่ครอบคลุมข้อมูลไม่เชื่อถือ
 - Reconciliation ของ audits, scores/KPI, derived issue view, actions และ attachments ผ่านหรือมีข้อยกเว้นลงนามรับรอง; ไม่ต้อง reconcile `audit-findings.json`
 - Backup/restore, rollback, secrets และ environment separation พร้อม

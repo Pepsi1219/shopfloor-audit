@@ -369,10 +369,10 @@ test('assessment translations cover stable section, topic, and criterion IDs in 
   });
   const catalogs = JSON.parse(JSON.stringify(sandbox.NISE_LOCALES));
   const i18n = createI18n({ catalogs, logger: makeLogger() });
-  const rows = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'assessment.json'), 'utf8'));
-  const topicNumbers = [...new Set(rows.map(row => String(row.topic_no)))];
-  const sectionCodes = [...new Set(rows.map(row => row.section_code))];
-  const itemIds = new Set(rows.map(row => row.item_id));
+  const assessmentCatalog = catalogs.en.assessment;
+  const topicNumbers = Object.keys(assessmentCatalog.topics);
+  const sectionCodes = Object.keys(assessmentCatalog.sections);
+  const itemKeys = Object.keys(assessmentCatalog.items);
   const departmentLabels = {
     th: 'แผนก',
     en: 'Department',
@@ -380,7 +380,7 @@ test('assessment translations cover stable section, topic, and criterion IDs in 
     lo: 'ພະແນກ'
   };
 
-  assert.equal(itemIds.size, rows.length, 'assessment item_id values must be unique');
+  assert.ok(itemKeys.length > 0, 'assessment catalog must define criterion translations');
   SUPPORTED_LOCALES.forEach(locale => {
     i18n.setLocale(locale);
     assert.equal(i18n.t('assessment.ui.department'), departmentLabels[locale]);
@@ -395,8 +395,8 @@ test('assessment translations cover stable section, topic, and criterion IDs in 
         assert.notEqual(i18n.t(key), '[[' + key + ']]', locale + ': ' + key);
       });
     });
-    rows.forEach(row => {
-      const key = 'assessment.items.item_' + String(row.item_id).replace(/\./g, '_') + '.criterion';
+    itemKeys.forEach(itemKey => {
+      const key = 'assessment.items.' + itemKey + '.criterion';
       assert.notEqual(i18n.t(key), '[[' + key + ']]', locale + ': ' + key);
     });
     [
@@ -494,7 +494,10 @@ test('Executive and admin translations cover app lookups and markup in every loc
     ...Array.from(html.matchAll(/data-i18n(?:-[\w-]+)?="((?:executive|manage)\.[^"]+)"/g), match => match[1]),
     'executive.modal.zeroInCalculation',
     'executive.modal.hasAuditData',
-    'manage.admin.invalidPassword',
+    'manage.admin.authenticatedTitle',
+    'manage.admin.signInHint',
+    'manage.admin.authenticatedAs',
+    'manage.admin.signInFailed',
     'manage.lineModel.active',
     'manage.lineModel.inactive'
   ]);

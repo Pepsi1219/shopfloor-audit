@@ -1,11 +1,81 @@
  const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
 const { createDataReader, createReadOnlyAdapter, groupFindings, matchFindings, getLatestIssueStatuses, countLatestIssueStatuses } = require('../data-reader.js');
 
-const dataDir = path.join(__dirname, '..', 'data');
-const manifest = JSON.parse(fs.readFileSync(path.join(dataDir, 'manifest.json'), 'utf8'));
+ const sampleAudit = {
+   id: 'sample-self-1',
+   date: '2026-11-20',
+   ts: '2026-11-20 08:15:00',
+   line: 'NYG3 Line 04',
+   auditor: 'Example Auditor',
+   type: 'Self',
+   form: 'V1',
+   scores: Array(73).fill(1),
+   notes: { '1': 'Example note' },
+   photos: {},
+   k: { effA: 10, h1: 20, ms: 2, hc: 4 },
+   acts: { '1': { owner: 'Example owner', status: 'Open' } }
+ };
+ const secondSampleAudit = {
+   ...sampleAudit,
+   id: 'sample-self-2',
+   date: '2026-12-02',
+   ts: '2026-12-02 14:48:05',
+   form: 'V2',
+   k: { effA: 11, h1: 21, ms: '10.7', hc: 5 },
+   acts: {}
+ };
+ const masterAudit = { ...sampleAudit, id: 'sample-master', type: 'Master', acts: {} };
+ const assessmentRows = [
+   {
+     item_id: '1.1', section_code: '6S', topic_no: 1, sub_no: 1,
+     topic_title: 'Synthetic topic one', topic_subtitle: 'Synthetic subtitle',
+     criterion: 'Synthetic criterion one', topic_points: 2, sub_count: 2, sub_points: 1
+   },
+   {
+     item_id: '1.2', section_code: '6S', topic_no: 1, sub_no: 2,
+     topic_title: 'Synthetic topic one', topic_subtitle: 'Synthetic subtitle',
+     criterion: 'Synthetic criterion two', topic_points: 2, sub_count: 2, sub_points: 1
+   },
+   {
+     item_id: '2.1', section_code: 'LM', topic_no: 2, sub_no: 1,
+     topic_title: 'Synthetic topic two', topic_subtitle: 'Synthetic subtitle',
+     criterion: 'Synthetic criterion three', topic_points: 1, sub_count: 1, sub_points: 1
+   }
+ ];
+ const findingRows = [
+   {
+     findingId: 'sample-self-1:6S-1.2', auditId: 'sample-self-1',
+     date: '2026-11-20', line: 'NYG3 Line 04', type: 'Self', topicNo: 1,
+     itemCode: '6S-1.2', category: '6S', criteria: 'Synthetic finding criterion',
+     note: 'Example note', photos: []
+   },
+   {
+     findingId: 'sample-self-1:6S-2.3', auditId: 'sample-self-1',
+     date: '2026-11-20', line: 'NYG3 Line 04', type: 'Self', topicNo: 2,
+     itemCode: '6S-2.3', category: '6S', criteria: 'Another synthetic criterion',
+     note: null, photos: []
+   }
+ ];
+ const manifest = { files: ['g1.json', 'g3-supplement.json'] };
+ const fixtureFiles = {
+   'data/manifest.json': manifest,
+   'data/g1.json': [sampleAudit, masterAudit],
+   'data/g3-supplement.json': [secondSampleAudit],
+   'data/assessment.json': assessmentRows,
+   'data/line.json': [{
+     bu: 'NYG3', line: 'Line 04', leader: 'Example leader',
+     image: 'data/images/NYG3_Line_04.jpg', h1: 80, active: true
+   }],
+   'data/auditor.json': [{
+     bu: 'G3', name: 'Example Auditor', position: 'Auditor', 'employee id': '000123'
+   }],
+   'data/audit-findings.json': findingRows
+ };
+
+ function clone(value) {
+   return JSON.parse(JSON.stringify(value));
+ }
 
 test('identifies latest open issues that remain from before the selected date', () => {
   const counts = countLatestIssueStatuses([
@@ -53,15 +123,15 @@ test('exposes only the static reader contract and propagates read errors', async
 });
 
 function fileFetch(overrides) {
+  const files = { ...fixtureFiles, ...overrides };
   return async requestPath => {
-    const override = overrides && overrides[requestPath];
-    if (override) return { ok: true, status: 200, json: async () => override };
-    const absolutePath = path.join(__dirname, '..', requestPath);
-    if (!fs.existsSync(absolutePath)) return { ok: false, status: 404 };
+    if (!Object.prototype.hasOwnProperty.call(files, requestPath)) {
+      return { ok: false, status: 404 };
+    }
     return {
       ok: true,
       status: 200,
-      json: async () => JSON.parse(fs.readFileSync(absolutePath, 'utf8'))
+      json: async () => clone(files[requestPath])
     };
   };
 }
@@ -72,7 +142,7 @@ test('loads unique Self audits from the canonical manifest source', async () => 
   const ids = new Set(snapshot.records.map(record => record.id));
   const supplementFile = 'g3-supplement.json';
   const sourceSelfIds = manifest.files.flatMap(file =>
-    JSON.parse(fs.readFileSync(path.join(dataDir, file), 'utf8'))
+    fixtureFiles['data/' + file]
       .filter(record => record.type === 'Self')
       .map(record => record.id)
   );
@@ -86,10 +156,18 @@ test('loads unique Self audits from the canonical manifest source', async () => 
   assert.ok(snapshot.records.every(record => record.type === 'Self'));
   assert.ok(snapshot.records.every(record => record.scores.length === 73));
 
-  const refreshedAudit = snapshot.records.find(record => record.id === 'G3S-20261202-04');
+  const refreshedAudit = snapshot.records.find(record => record.id === 'sample-self-2');
   assert.equal(refreshedAudit.ts, '2026-12-02 14:48:05');
   assert.equal(refreshedAudit.k.ms, '10.7');
   assert.equal(refreshedAudit.form, 'V2');
+
+  const duplicateReader = createDataReader({
+    fetch: fileFetch({
+      'data/manifest.json': { files: ['g1.json', 'duplicate.json'] },
+      'data/duplicate.json': [sampleAudit]
+    })
+  });
+  assert.equal((await duplicateReader.load()).records.length, 1);
 });
 
 test('filters audits inclusively by date and returns isolated records', async () => {
@@ -131,7 +209,7 @@ test('loads assessment criteria in stable topic and criterion order', async () =
 });
 
 test('accepts assessment row additions and removals while preserving unique item IDs', async () => {
-  const rows = JSON.parse(fs.readFileSync(path.join(dataDir, 'assessment.json'), 'utf8'));
+  const rows = clone(assessmentRows);
   const deletedRows = rows.slice(1);
   const deletedReader = createDataReader({
     fetch: fileFetch({ 'data/assessment.json': deletedRows })
@@ -171,8 +249,8 @@ test('loads Line model config and embedded actions', async () => {
   const reader = createDataReader({ fetch: fileFetch() });
   const config = await reader.getConfig();
   const audits = await reader.getAudits();
-  const lineFile = JSON.parse(fs.readFileSync(path.join(dataDir, 'line.json'), 'utf8'));
-  const auditorFile = JSON.parse(fs.readFileSync(path.join(dataDir, 'auditor.json'), 'utf8'));
+  const lineFile = fixtureFiles['data/line.json'];
+  const auditorFile = fixtureFiles['data/auditor.json'];
   const recordWithActions = audits.find(record => Object.keys(record.acts || {}).length);
   const actions = await reader.getActions(recordWithActions.date);
   const latestDate = audits.reduce((latest, record) => record.date > latest ? record.date : latest, '');
@@ -189,10 +267,11 @@ test('loads Line model config and embedded actions', async () => {
     active: line.active
   })));
   assert.equal(config.lines.find(line => line.name === 'NYG3 Line 04').image, 'data/images/NYG3_Line_04.jpg');
-  assert.deepEqual(config.auditors, auditorFile.map(({ bu, name, position }) => ({
+  assert.deepEqual(config.auditors, auditorFile.map(({ bu, name, position, 'employee id': employeeId }) => ({
     bu,
     name,
-    position
+    position,
+    employeeId: employeeId || ''
   })));
   assert.ok(actions.some(action => action.key.startsWith(recordWithActions.date + '|')));
 });
@@ -211,11 +290,11 @@ test('loads normalized audit findings and filters them by date', async () => {
   ));
   assert.ok(datedFindings.length > 0);
   assert.ok(datedFindings.every(finding => finding.date === date));
-  const sampleFinding = matchFindings(findings, ['a1a5a430'], '6S-1');
+  const sampleFinding = matchFindings(findings, ['sample-self-1'], '6S-1');
   assert.equal(sampleFinding.length, 1);
   assert.equal(sampleFinding[0].itemCode, '6S-1.2');
-  assert.equal(sampleFinding[0].criteria, 'จุดโหลดมีป้ายระบุชัดเจน และชิ้นงานตรงตาม Visual');
-  const photoFinding = matchFindings(findings, ['a1a5a430'], '6S-2');
+  assert.equal(sampleFinding[0].criteria, 'Synthetic finding criterion');
+  const photoFinding = matchFindings(findings, ['sample-self-1'], '6S-2');
   assert.equal(photoFinding.length, 1);
   assert.equal(photoFinding[0].itemCode, '6S-2.3');
   assert.deepEqual(photoFinding[0].photos, []);
@@ -258,6 +337,41 @@ test('validates the auditor JSON schema', async () => {
   });
 
   await assert.rejects(reader.getConfig(), /data\/auditor.json record 1 has no valid position/);
+});
+
+test('preserves Employee ID strings from the auditor JSON roster', async () => {
+  const reader = createDataReader({
+    fetch: fileFetch({
+      'data/auditor.json': [{
+        bu: 'G3',
+        name: 'Auditor',
+        position: 'Manager',
+        'employee id': '001234'
+      }]
+    })
+  });
+
+  assert.deepEqual((await reader.getConfig()).auditors, [{
+    bu: 'G3',
+    name: 'Auditor',
+    position: 'Manager',
+    employeeId: '001234'
+  }]);
+});
+
+test('rejects non-text Employee IDs in the auditor JSON roster', async () => {
+  const reader = createDataReader({
+    fetch: fileFetch({
+      'data/auditor.json': [{
+        bu: 'G3',
+        name: 'Auditor',
+        position: 'Manager',
+        'employee id': 1234
+      }]
+    })
+  });
+
+  await assert.rejects(reader.getConfig(), /employee id must be a string/);
 });
 
 test('reads Line model fields from line.json and validates its records', async () => {
@@ -306,8 +420,8 @@ test('rereads line.json on each config request', async () => {
 });
 
 test('rejects conflicting duplicate IDs instead of choosing a snapshot silently', async () => {
-  const records = JSON.parse(fs.readFileSync(path.join(dataDir, 'g1.json'), 'utf8'));
-  const conflict = JSON.parse(JSON.stringify(records));
+  const records = clone(fixtureFiles['data/g1.json']);
+  const conflict = clone(records);
   const selfRecord = conflict.find(record => record.type === 'Self');
   selfRecord.scores[0] = selfRecord.scores[0] === 1 ? 0 : 1;
   const customManifest = { files: ['g1.json', 'conflict.json'] };
@@ -323,7 +437,7 @@ test('rejects conflicting duplicate IDs instead of choosing a snapshot silently'
 });
 
 test('rejects invalid score arrays and unsafe manifest paths', async () => {
-  const records = JSON.parse(fs.readFileSync(path.join(dataDir, 'g1.json'), 'utf8'));
+  const records = clone(fixtureFiles['data/g1.json']);
   records[0].scores.pop();
   const invalidRecordsReader = createDataReader({
     fetch: fileFetch({
@@ -333,7 +447,7 @@ test('rejects invalid score arrays and unsafe manifest paths', async () => {
   });
   await assert.rejects(invalidRecordsReader.load(), /exactly 73 binary scores/);
 
-  const versionedRecord = JSON.parse(fs.readFileSync(path.join(dataDir, 'g1.json'), 'utf8'))
+  const versionedRecord = clone(fixtureFiles['data/g1.json'])
     .find(record => record.type === 'Self');
   versionedRecord.scores = [1];
   versionedRecord.assessment_item_ids = ['1.1'];
@@ -372,7 +486,7 @@ test('reports malformed JSON and incomplete record schemas', async () => {
   });
   await assert.rejects(malformedJsonReader.load(), /Invalid JSON in data\/g1.json/);
 
-  const records = JSON.parse(fs.readFileSync(path.join(dataDir, 'g1.json'), 'utf8'));
+  const records = clone(fixtureFiles['data/g1.json']);
   records[0].line = '';
   const incompleteSchemaReader = createDataReader({
     fetch: fileFetch({

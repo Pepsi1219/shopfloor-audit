@@ -255,19 +255,24 @@ $$;""".strip()
         )
     )
 
-    auditor_rows = [
-        [
-            sql_text(row["bu"]),
-            sql_text(row["name"]),
-            sql_text(row["position"]),
-            "TRUE",
-        ]
-        for row in auditors
-    ]
+    auditor_rows = []
+    for row in auditors:
+        employee_id = row.get("employee id")
+        if employee_id is not None and not isinstance(employee_id, str):
+            raise ValueError("auditor.json employee id must be text")
+        auditor_rows.append(
+            [
+                sql_text(row["bu"]),
+                sql_text(row["name"]),
+                sql_text(row["position"]),
+                sql_text(employee_id.strip() or None if employee_id is not None else None),
+                "TRUE",
+            ]
+        )
     statements.extend(
         insert_values(
             "auditors",
-            ["bu", "name", "position", "active"],
+            ["bu", "name", "position", "employee_id", "active"],
             auditor_rows,
             "(bu, name)",
         )
@@ -420,7 +425,7 @@ $$;""".strip()
                         sql_text(audit["id"]),
                         sql_text(source_key),
                         str(int(topic)),
-                        "NULL",
+                        "NULL::uuid",
                         sql_text(reference),
                         "NULL",
                         "NULL",
@@ -428,10 +433,10 @@ $$;""".strip()
                         if metadata.get("content_type") or mimetypes.guess_type(filename)[0]
                         else "NULL",
                         str(local_path.stat().st_size) if local_path and local_path.is_file() else "NULL",
-                        "NULL",
-                        "NULL",
-                        "NULL",
-                        "NULL",
+                        "NULL::integer",
+                        "NULL::integer",
+                        "NULL::timestamptz",
+                        "NULL::timestamptz",
                         sql_text("failed" if is_external else "pending"),
                         "FALSE",
                     ]

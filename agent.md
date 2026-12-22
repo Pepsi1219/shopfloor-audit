@@ -3,32 +3,37 @@
 
 # บริบทของโปรเจกต์ (Project Context)
 โปรเจกต์นี้คือ **"NiSE Assessment"** (ระบบตรวจประเมินคุณภาพไลน์ผลิตโรงงาน NYG)
-**สถานะปัจจุบัน:** เรากำลัง **Migrate (ย้ายระบบ)** ออกจาก Google Apps Script (GAS) อย่างสมบูรณ์
+**สถานะปัจจุบัน:** เว็บย้ายจาก Google Apps Script (GAS) แล้ว ส่วนหน้าเว็บใช้ Supabase เป็น data service
 
 **สถาปัตยกรรมใหม่ (New Architecture):**
-- **Frontend:** HTML + Vanilla JS + CSS (ไฟล์เดียวอยู่) ผมต้องการให้แยกไฟล์ออกจากกัน รวมถึงไฟล์แปลภาษาก็แยกออกมา
+- **Frontend:** Cloudflare Pages ให้บริการ HTML + Vanilla JS + CSS โดยแยก logic และ catalog ภาษาไว้แล้ว; build artifact อยู่ใน `dist/`
 
-- **Backend/Database:** **ไม่มี Backend แล้ว** ใช้วิธี Pre-generate ข้อมูลจาก Google Sheets เป็นไฟล์ `.json` แล้วให้ Frontend อ่านไฟล์เหล่านี้โดยตรง (Static JSON files)
-- **Data Source:** ไฟล์ `.json` ที่ถูก Decode มาจากสคริปต์ Python (`decode.py`) และถูกเก็บไว้ในโฟลเดอร์ `data/`
-ข้อมูลถูกดึงออกมาเป็นไฟล์ Static JSON (เช่น `data/g1.json`, `data/g2.json`) ผ่านสคริปต์ Python เพื่อใช้เป็น Mockup Database ชั่วคราวในเครื่อง
+- **Backend/Database:** Supabase Auth, Postgres, RPC และ private Storage; browser เรียกผ่าน `supabase-client.js` และ `supabase-data-reader.js`
+- **Data Source:** report, criteria และ master data อ่านจาก Supabase; การเขียน Audit ต้องผ่าน service/RPC ที่ตรวจ Auth และ RLS
+- **Local-only migration inputs:** ข้อมูลจริง, evidence photos, workbooks, audit JSON และ one-off SQL seeds อยู่ในเครื่อง/backup ที่ได้รับอนุมัติเท่านั้น; `/data/` และ `/supabase/seeds/` ถูก ignore และห้าม force-add เข้า public Git
+- **Versioned backend source:** `supabase/migrations/` และ `supabase/tests/` เป็น source code ที่ตรวจทานและเก็บใน Git ได้; ห้ามใส่ production exports หรือ credentials ในไฟล์เหล่านี้
+- **Cloudflare build:** `npm run build` คัดลอกเฉพาะไฟล์เว็บและ locale ที่อนุญาตไป `dist/`; ห้าม deploy repository root เพราะอาจเผย source data, migrations และเครื่องมือ
 
-**โครงสร้างโฟลเดอร์ข้อมูล (Data Structure):**
+**โครงสร้างหลัก:**
 ```text
-ืnise assessment/
-├── data/
-│   ├── g1.json   (ข้อมูล Audit ของไลน์/กลุ่ม g1)
-│   ├── g2.json   (ข้อมูล Audit ของไลน์/กลุ่ม g2)
-│   ├── g3.json   (ข้อมูล Audit ของไลน์/กลุ่ม g3)
-│   ├── g4.json   (ข้อมูล Audit ของไลน์/กลุ่ม g4)
-│   ├── ea.json   (ข้อมูล Audit ของไลน์/กลุ่ม ea)
-│   └── trm.json  (ข้อมูล Audit ของไลน์/กลุ่ม trm)
-├── index.html    (โค้ดหลักที่เรากำลังพัฒนา)
-└── decode.py     (สคริปต์ที่ใช้ดึงข้อมูลในอนาคต)
+shopfloor-audit/
+├── locales/      (th, en, vi, lo)
+├── scripts/      (static allowlist build)
+├── supabase/
+│   ├── migrations/ (reviewed database source)
+│   ├── tests/      (SQL regression/smoke tests)
+│   └── seeds/      (local-only imports; gitignored)
+├── index.html
+└── dist/         (generated Cloudflare Pages output; do not commit)
+```
 
-สิ่งที่เปลี่ยนไปจากเดิม (Crucial Changes)
+Operational input data may exist in the developer's local `data/` directory,
+but that directory is intentionally untracked and is not a runtime source.
+
+## สิ่งที่เปลี่ยนไปจากเดิม
 ห้ามใช้ google.script.run เด็ดขาด: โค้ดเดิมที่เคยเรียก google.script.run.getAudits() หรือ saveAudit() จะใช้ไม่ได้แล้ว
 
-การโหลดข้อมูล: Frontend ต้องเปลี่ยนไปใช้ fetch('data/g1.json') หรืออ่านข้อมูลผ่าน JavaScript (ถ้ามีการโหลดมารวมกัน)
+การโหลดข้อมูล: ใช้ Supabase client/data reader; อย่าเพิ่มการอ่าน production data จาก Static JSON
 
 # กติกาการทำงานและคุณภาพโค้ด
 - ก่อนแก้ไข ให้ตรวจโค้ดและบริบทที่เกี่ยวข้อง รวมถึงจุดเรียกใช้และพฤติกรรมเดิม เพื่อหลีกเลี่ยงการทำให้ฟังก์ชันอื่นเสียหาย
@@ -37,5 +42,5 @@
 - หากมีผลกระทบสำคัญต่อพฤติกรรมผู้ใช้ ข้อมูล ความปลอดภัย หรือสถาปัตยกรรม หรือมีหลายแนวทางที่เหมาะสม ให้หยุดรอการตัดสินใจจากผู้ใช้ก่อนลงมือ
 - เมื่อได้รับอนุมัติหรือคำสั่งที่ระบุขอบเขตชัดเจนแล้ว ให้ทำตามขอบเขตนั้น และตรวจสอบด้วยการทดสอบหรือเครื่องมือที่เหมาะสม พร้อมรายงานผลและข้อจำกัด
 - ไม่ต้องเปิด Preview หรือจับภาพหน้าจอเพื่อตรวจความสวยงาม ผู้ใช้จะเปิด Preview และตรวจด้วยตนเองได้ การตรวจสอบอัตโนมัติที่จำเป็นต่อความถูกต้องยังทำได้
-- ห้ามใช้ `google.script.run` และห้ามเพิ่มการเขียนข้อมูลจากเว็บตามสถาปัตยกรรม Static JSON แบบอ่านอย่างเดียว
+- ห้ามใช้ `google.script.run`; การเขียน Audit ต้องผ่าน Supabase service/RPC ที่ตรวจ Auth และ RLS; ห้ามใส่ `service_role` key ใน browser
 

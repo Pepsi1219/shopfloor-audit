@@ -521,6 +521,7 @@ td.n,th.n{text-align:center;font-variant-numeric:tabular-nums}
 }
 .week-period-picker[hidden],#w-period[hidden],#ex-period[hidden]{display:none}
 .week-period-step{display:inline-grid;place-items:center;flex:0 0 40px;width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
+.week-period-step:disabled,.week-period-day:disabled{opacity:.42;cursor:not-allowed}
 .week-period-step svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .week-period-step:hover,.week-period-today:hover{border-color:var(--brand);color:var(--brand)}
 .week-period-trigger{display:inline-flex;align-items:center;justify-content:space-between;gap:2px;flex:1;min-width:0;min-height:40px;padding:3px;border:1px solid var(--brand);border-radius:999px;background:var(--card);color:#000;box-shadow:0 1px 4px rgba(26,69,147,.08)}
@@ -747,6 +748,9 @@ td.n,th.n{text-align:center;font-variant-numeric:tabular-nums}
 .bcard.is-selected{border:2px solid var(--brand);box-shadow:0 0 0 3px var(--brandSoft)}
 .admin-only{display:none!important}body.is-admin .tabs .admin-only{display:flex!important}
 .manage-page{max-width:1120px;margin:0 auto}
+.admin-account-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:14px;align-items:start}
+.admin-form-note,.admin-form-status{grid-column:1/-1;margin:0;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink2);font-size:12px;overflow-wrap:anywhere}
+.admin-form-status.is-error{border-color:#e6bcbc;background:var(--badBg);color:var(--bad)}
 .manage-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:4px 0 18px}
 .manage-head h1{margin:0 0 3px}
 .manage-head .sub{margin:0}

@@ -4,6 +4,7 @@
     common: {
       documentTitle: 'NiSE Assessment',
       loading: 'Loading…',
+      reportRefreshFailed: 'Could not refresh; showing the saved report.',
       saving: 'Saving…',
       otherBU: 'Other',
       loadFailed: 'Unable to load data: {error}',
@@ -66,7 +67,8 @@
       adminMode: 'Admin mode',
       lineModel: 'Line model',
       auditors: 'Auditors',
-      assessmentConfig: 'Assessment criteria'
+      assessmentConfig: 'Assessment criteria',
+      administration: 'Administration'
     },
     home: {
       selectBU: 'Select BU',
@@ -1051,37 +1053,37 @@
   catalogs.en.manage = {
     lineModel: {
       title: 'Line model',
-      description: 'This list is read directly from data/line.json · edit the file and reload the page',
+      description: 'Production-line data is loaded from Supabase. This page is read-only.',
       cardTitle: 'Production lines',
-      note: 'Line, BU, Leader, Image and Active values come from this file · place images in data/images/ and set the image path in data/line.json, e.g. data/images/NYG1_Line_11_KhunPond.jpg',
+      note: 'Line, BU, leader, and status values come from Supabase. Update master records through the authorized data-management process.',
       count: '{active} Active / {total} items',
       line: 'Line', bu: 'BU', leader: 'Leader', image: 'Image', status: 'Status',
       noLeader: 'Not specified', noImage: 'No image',
       active: 'Active', inactive: 'Inactive',
       emptyTitle: 'No production lines',
-      emptyHint: 'Add entries to data/line.json and reload the page',
+      emptyHint: 'No production lines are available from Supabase.',
       imageAlt: 'Photo of {name}',
-      loading: 'Reading data/line.json…',
-      loadFailed: 'Unable to read data/line.json: {error}'
+      loading: 'Loading production lines…',
+      loadFailed: 'Unable to load production lines: {error}'
     },
     auditors: {
       title: 'Auditors',
-      description: 'Names and BUs are read from data/auditor.json · edit the file and reload the page',
+      description: 'Active Auditor accounts are loaded from Supabase.',
       cardTitle: 'Auditor list',
       note: 'Select multiple BUs by clicking them · this prototype only changes the current page; changes are not saved and reset on reload',
       count: '{count} items',
-      name: 'Name', position: 'Position', auditorBU: 'Auditor BU',
+      name: 'Name', employeeId: 'Employee ID', position: 'Position', auditorBU: 'Auditor BU',
       emptyTitle: 'No auditors',
-      emptyHint: 'Add names to data/auditor.json and reload the page'
+      emptyHint: 'No active Auditors are available from Supabase.'
     },
     assessment: {
       title: 'Assessment criteria',
-      description: 'Criteria are read from data/assessment.json · edit the file and reload the page',
+      description: 'Published assessment criteria are loaded from Supabase.',
       cardTitle: 'NiSE Process Checklist',
-      note: 'Data comes from data/assessment.json · rows can be added or removed; reload the page afterward · keep existing item_id values to match historical scores',
+      note: 'Published criteria are read-only in this view. Keep item IDs stable when managing assessment versions to preserve historical scores.',
       count: '{criteria} criteria · {topics} topics',
       id: 'ID', section: 'Section', topic: 'Topic', subtitle: 'Topic subtitle', criterion: 'Criterion', score: 'Score',
-      empty: 'No data in data/assessment.json'
+      empty: 'No published assessment criteria are available from Supabase.'
     },
     pagination: {
       label: 'Change list page',
@@ -1093,17 +1095,50 @@
     admin: {
       access: 'Admin access',
       loginTitle: 'Admin sign in',
-      prototypeTitle: 'Admin access is active in this prototype',
-      browserOnly: 'This prototype checks the password in the browser only',
-      deviceOnly: 'Changes appear only on this device and are not saved to Supabase',
-      password: 'Password',
+      authenticatedTitle: 'Signed in with Supabase Auth',
+      signInHint: 'Enter the Admin account password to continue.',
+      authenticatedAs: 'Signed in as {email}.',
       cancel: 'Cancel',
       signIn: 'Sign in',
+      signInFailed: 'Admin sign-in failed',
       close: 'Close',
       logout: 'Sign out',
-      invalidPassword: 'Incorrect password',
       loginSucceeded: 'Admin sign-in successful',
       logoutSucceeded: 'Signed out of Admin'
+    },
+    administration: {
+      title: 'Administration',
+      description: 'Manage your Admin account profile and credentials.',
+      profileTitle: 'Admin profile',
+      profileNote: 'Email changes require confirmation. Password-only sign-in uses the saved email on this browser; other browsers use the email configured in supabase-config.js.',
+      name: 'Name',
+      email: 'Email',
+      saveProfile: 'Save profile',
+      passwordTitle: 'Password',
+      passwordNote: 'Passwords are never displayed. Supabase Auth stores them securely; verify your current password to set a new one.',
+      currentPassword: 'Current password',
+      newPassword: 'New password',
+      confirmPassword: 'Confirm new password',
+      updatePassword: 'Update password',
+      profileSaved: 'Profile updated.',
+      emailPending: 'Confirm the change using the link sent to {email}.',
+      passwordUpdated: 'Password updated.',
+      passwordMismatch: 'The new passwords do not match.',
+      passwordTooShort: 'Use at least 8 characters for the new password.'
+    },
+    auditorAuth: {
+      title: 'Auditor sign in',
+      description: 'Authenticate to start the assessment for {line}',
+      email: 'Email',
+      password: 'Password',
+      employeeId: 'Employee ID',
+      signIn: 'Sign in',
+      cancel: 'Cancel',
+      signInFailed: 'Sign-in failed',
+      signInRequired: 'Sign in before starting an assessment.',
+      lineNotAssigned: 'This Auditor account is not listed for {line}.',
+      signOut: 'Sign out',
+      signOutSucceeded: 'Signed out of the Auditor account.'
     }
   };
 })(window);

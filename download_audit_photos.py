@@ -78,6 +78,23 @@ def make_filename(reference, extension):
     ) + extension
 
 
+def resolve_local_photo(reference):
+    allowed_roots = (
+        ROOT / "data" / "audit_photos",
+        ROOT / "data" / "audit_photos_update",
+    )
+    for allowed_root in allowed_roots:
+        prefix = allowed_root.relative_to(ROOT).as_posix() + "/"
+        if not reference.startswith(prefix):
+            continue
+        resolved_root = allowed_root.resolve()
+        resolved_path = (ROOT / reference).resolve()
+        if resolved_root not in resolved_path.parents or not resolved_path.is_file():
+            raise ValueError("Local photo reference is missing or unsafe: " + reference)
+        return resolved_path
+    return None
+
+
 def collect_photo_references(input_path):
     try:
         records = json.loads(input_path.read_text(encoding="utf-8"))
@@ -104,9 +121,7 @@ def collect_photo_references(input_path):
             for photo_index, url in enumerate(urls, start=1):
                 if not isinstance(url, str) or not url.strip():
                     raise ValueError(label + ".photos." + str(photo_key) + " contains an invalid URL")
-                if url.startswith("data/audit_photos/"):
-                    if not (ROOT / url).is_file():
-                        raise ValueError(label + " references a missing local photo: " + url)
+                if resolve_local_photo(url):
                     continue
                 file_id = extract_drive_file_id(url)
                 references.append(
@@ -230,6 +245,52 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
+def recover_existing_photo(reference, output_dir):
+    extensions = set(IMAGE_MIME_EXTENSIONS.values()) | {
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".gif",
+        ".webp",
+        ".bmp",
+        ".tif",
+        ".heic",
+        ".heif",
+        ".avif",
+    }
+    candidates = [
+        output_dir / make_filename(reference, extension)
+        for extension in extensions
+        if (output_dir / make_filename(reference, extension)).is_file()
+    ]
+    if not candidates:
+        return None
+    if len(candidates) != 1:
+        raise ValueError("Multiple untracked copies exist for one photo reference")
+
+    path = candidates[0]
+    with path.open("rb") as photo_file:
+        header = photo_file.read(32)
+    content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    detected_extension = image_extension(content_type, header)
+    if not detected_extension or path.suffix.lower() not in {
+        detected_extension,
+        ".jpeg" if detected_extension == ".jpg" else detected_extension,
+        ".tiff" if detected_extension == ".tif" else detected_extension,
+    }:
+        raise ValueError("Untracked existing file is not a valid image: " + path.name)
+
+    return {
+        "status": "recovered_existing",
+        "file_name": path.name,
+        "relative_path": path.name,
+        "content_type": content_type,
+        "bytes": path.stat().st_size,
+        "sha256": file_sha256(path),
+        "error": None,
+    }
+
+
 def download_photo(reference, output_dir, access_token, timeout, overwrite):
     output_dir.mkdir(parents=True, exist_ok=True)
     temporary_path = None
@@ -328,7 +389,8 @@ def update_dataset_photo_paths(dataset_path, manifest_entries, output_dir):
         download_identity_key(entry): entry
         for entry in manifest_entries
         if isinstance(entry, dict)
-        and entry.get("status") in ("downloaded", "skipped_existing", "reused_existing")
+        and entry.get("status")
+        in ("downloaded", "skipped_existing", "reused_existing", "recovered_existing")
     }
     try:
         output_root = output_dir.resolve().relative_to(ROOT.resolve())
@@ -345,7 +407,7 @@ def update_dataset_photo_paths(dataset_path, manifest_entries, output_dir):
                     "record " + str(record_index) + ".photos." + str(photo_key) + " must be an array"
                 )
             for photo_index, url in enumerate(urls, start=1):
-                if isinstance(url, str) and url.startswith("data/audit_photos/"):
+                if isinstance(url, str) and resolve_local_photo(url):
                     continue
                 file_id = extract_drive_file_id(url)
                 identity = (
@@ -378,7 +440,8 @@ def migrate_photos(input_path, output_dir, access_token=None, timeout=60, overwr
     existing_entries = read_existing_manifest(manifest_path)
     successful_entries = [
         entry for entry in existing_entries
-        if entry.get("status") in ("downloaded", "skipped_existing", "reused_existing")
+        if entry.get("status")
+        in ("downloaded", "skipped_existing", "reused_existing", "recovered_existing")
     ]
     existing_by_reference = {
         reference_key(entry): entry for entry in successful_entries
@@ -413,6 +476,23 @@ def migrate_photos(input_path, output_dir, access_token=None, timeout=60, overwr
                 "sha256": previous.get("sha256"),
                 "error": None,
             }
+        elif not overwrite:
+            try:
+                recovered = recover_existing_photo(reference, output_dir)
+            except ValueError as error:
+                recovered = {
+                    "status": "failed",
+                    "file_name": None,
+                    "relative_path": None,
+                    "content_type": None,
+                    "bytes": None,
+                    "sha256": None,
+                    "error": str(error),
+                }
+            if recovered:
+                result = recovered
+            else:
+                result = download_photo(reference, output_dir, access_token, timeout, overwrite)
         else:
             result = download_photo(reference, output_dir, access_token, timeout, overwrite)
         entry.update(result)
@@ -474,11 +554,18 @@ def main():
 
     counts = {
         status: sum(1 for entry in results if entry["status"] == status)
-        for status in ("downloaded", "skipped_existing", "reused_existing", "failed")
+        for status in (
+            "downloaded",
+            "skipped_existing",
+            "reused_existing",
+            "recovered_existing",
+            "failed",
+        )
     }
     print(
         "Photos: {downloaded} downloaded, {skipped_existing} already present, "
-        "{reused_existing} reused from previous inputs, {failed} failed.".format(**counts)
+        "{reused_existing} reused from previous inputs, "
+        "{recovered_existing} recovered after interruption, {failed} failed.".format(**counts)
     )
     print("Manifest: " + str(args.output_dir.resolve() / MANIFEST_NAME))
     for entry in results:

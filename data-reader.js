@@ -399,10 +399,12 @@
         const bu = typeof model.bu === 'string' ? model.bu.trim().toUpperCase() : '';
         const name = typeof model.name === 'string' ? model.name.trim() : '';
         const position = typeof model.position === 'string' ? model.position.trim() : '';
+        const employeeId = model['employee id'] == null ? '' : model['employee id'];
         if (!bu) throw new Error(label + ' has no valid bu');
         if (!name) throw new Error(label + ' has no valid name');
         if (!position) throw new Error(label + ' has no valid position');
-        return { bu, name, position };
+        if (typeof employeeId !== 'string') throw new Error(label + '.employee id must be a string');
+        return { bu, name, position, employeeId: employeeId.trim() };
       });
       const latestDate = records.reduce((latest, record) =>
         record.date > latest ? record.date : latest, '');

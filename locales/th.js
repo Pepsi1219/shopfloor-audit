@@ -4,6 +4,7 @@
     common: {
       documentTitle: 'การประเมิน NiSE',
       loading: 'กำลังโหลด…',
+      reportRefreshFailed: 'อัปเดตข้อมูลล่าสุดไม่ได้ กำลังแสดงข้อมูลที่บันทึกไว้',
       saving: 'กำลังบันทึก…',
       otherBU: 'อื่น ๆ',
       loadFailed: 'โหลดข้อมูลไม่ได้: {error}',
@@ -66,7 +67,8 @@
       adminMode: 'โหมดผู้ดูแลระบบ',
       lineModel: 'โมเดลไลน์',
       auditors: 'ผู้ตรวจประเมิน',
-      assessmentConfig: 'เกณฑ์การประเมิน'
+      assessmentConfig: 'เกณฑ์การประเมิน',
+      administration: 'จัดการบัญชี Admin'
     },
     home: {
       selectBU: 'เลือก BU',
@@ -1051,37 +1053,37 @@
   catalogs.th.manage = {
     lineModel: {
       title: 'จัดการข้อมูลไลน์',
-      description: 'รายการนี้อ่านจาก data/line.json โดยตรง · แก้ไขไฟล์แล้วโหลดหน้าใหม่',
+      description: 'ข้อมูลไลน์โหลดจาก Supabase · หน้านี้ใช้ดูข้อมูลเท่านั้น',
       cardTitle: 'รายการสายการผลิต',
-      note: 'ข้อมูลไลน์, BU, หัวหน้าไลน์, รูปภาพ และสถานะใช้งานมาจากไฟล์นี้ · วางรูปใน data/images/ แล้วระบุ path ในฟิลด์ image ของ data/line.json เช่น data/images/NYG1_Line_11_KhunPond.jpg',
+      note: 'ข้อมูลไลน์, BU, หัวหน้าไลน์ และสถานะโหลดจาก Supabase · หากต้องแก้ไขให้ใช้ขั้นตอนจัดการข้อมูลที่ได้รับอนุญาต',
       count: 'ใช้งาน {active} / ทั้งหมด {total} รายการ',
       line: 'ไลน์', bu: 'BU', leader: 'หัวหน้าไลน์', image: 'รูปภาพ', status: 'สถานะ',
       noLeader: 'ยังไม่ระบุ', noImage: 'ยังไม่มีรูป',
       active: 'ใช้งาน', inactive: 'ไม่ใช้งาน',
       emptyTitle: 'ยังไม่มีสายการผลิต',
-      emptyHint: 'เพิ่มรายการใน data/line.json แล้วโหลดหน้าใหม่',
+      emptyHint: 'ไม่พบข้อมูลไลน์จาก Supabase',
       imageAlt: 'รูป {name}',
-      loading: 'กำลังอ่าน data/line.json…',
-      loadFailed: 'อ่าน data/line.json ไม่ได้: {error}'
+      loading: 'กำลังโหลดข้อมูลไลน์…',
+      loadFailed: 'โหลดข้อมูลไลน์ไม่ได้: {error}'
     },
     auditors: {
       title: 'ผู้ประเมิน',
-      description: 'รายชื่อและ BU อ่านจาก data/auditor.json · แก้ไขไฟล์แล้วโหลดหน้าใหม่',
+      description: 'รายชื่อผู้ประเมินที่ใช้งานโหลดจาก Supabase',
       cardTitle: 'รายชื่อผู้ประเมิน',
       note: 'คลิก BU เพื่อเลือกได้หลาย BU · ตัวอย่างนี้เปลี่ยนเฉพาะในหน้านี้ ไม่บันทึก และจะคืนค่าเมื่อโหลดหน้าใหม่',
       count: '{count} รายการ',
-      name: 'ชื่อ', position: 'ตำแหน่ง', auditorBU: 'BU ที่ประเมิน',
+      name: 'ชื่อ', employeeId: 'รหัสพนักงาน', position: 'ตำแหน่ง', auditorBU: 'BU ที่ประเมิน',
       emptyTitle: 'ยังไม่มีรายชื่อผู้ประเมิน',
-      emptyHint: 'เพิ่มรายชื่อใน data/auditor.json แล้วโหลดหน้าใหม่'
+      emptyHint: 'ไม่พบรายชื่อผู้ประเมินที่ใช้งานใน Supabase'
     },
     assessment: {
       title: 'เกณฑ์การประเมิน',
-      description: 'แบบประเมินอ่านจาก data/assessment.json · แก้ไขไฟล์แล้วโหลดหน้าใหม่',
+      description: 'เกณฑ์ประเมินฉบับเผยแพร่โหลดจาก Supabase',
       cardTitle: 'รายการตรวจประเมินกระบวนการ NiSE',
-      note: 'ข้อมูลมาจาก data/assessment.json · เพิ่ม/ลบแถวได้ แล้วโหลดหน้าใหม่ · คง item_id ของข้อเดิมไว้เพื่อจับคู่คะแนนย้อนหลัง',
+      note: 'หน้านี้ใช้ดูเกณฑ์ฉบับเผยแพร่เท่านั้น · คง item ID เดิมเมื่อตั้งค่าเวอร์ชันใหม่เพื่อรักษาคะแนนย้อนหลัง',
       count: '{criteria} เกณฑ์ · {topics} หัวข้อ',
       id: 'ID', section: 'หมวด', topic: 'หัวข้อ', subtitle: 'คำอธิบายหัวข้อ', criterion: 'เกณฑ์', score: 'คะแนน',
-      empty: 'ยังไม่มีข้อมูลใน data/assessment.json'
+      empty: 'ไม่พบเกณฑ์ประเมินฉบับเผยแพร่จาก Supabase'
     },
     pagination: {
       label: 'เปลี่ยนหน้ารายการ',
@@ -1093,17 +1095,50 @@
     admin: {
       access: 'สิทธิ์ Admin',
       loginTitle: 'เข้าสู่ระบบ Admin',
-      prototypeTitle: 'กำลังใช้สิทธิ์ Admin ในต้นแบบนี้',
-      browserOnly: 'ต้นแบบนี้ตรวจรหัสผ่านในหน้าเว็บเท่านั้น',
-      deviceOnly: 'ข้อมูลที่เพิ่มจะแสดงในอุปกรณ์นี้เท่านั้น ยังไม่ได้บันทึกไปยัง Supabase',
-      password: 'รหัสผ่าน',
+      authenticatedTitle: 'เข้าสู่ระบบด้วย Supabase Auth แล้ว',
+      signInHint: 'กรอกรหัสผ่านบัญชี Admin เพื่อเข้าสู่ระบบ',
+      authenticatedAs: 'เข้าสู่ระบบในชื่อ {email}',
       cancel: 'ยกเลิก',
       signIn: 'เข้าสู่ระบบ',
+      signInFailed: 'เข้าสู่ระบบ Admin ไม่สำเร็จ',
       close: 'ปิด',
       logout: 'ออกจากระบบ',
-      invalidPassword: 'รหัสผ่านไม่ถูกต้อง',
       loginSucceeded: 'เข้าสู่ระบบ Admin สำเร็จ',
       logoutSucceeded: 'ออกจากระบบ Admin แล้ว'
+    },
+    administration: {
+      title: 'จัดการบัญชี Admin',
+      description: 'ดูและแก้ไขข้อมูลบัญชี Admin ของคุณ',
+      profileTitle: 'ข้อมูลบัญชี',
+      profileNote: 'การเปลี่ยนอีเมลต้องยืนยันก่อน การเข้าสู่ระบบด้วยรหัสผ่านอย่างเดียวจะใช้อีเมลที่บันทึกในเบราว์เซอร์นี้ ส่วนเบราว์เซอร์อื่นใช้อีเมลใน supabase-config.js',
+      name: 'ชื่อ',
+      email: 'อีเมล',
+      saveProfile: 'บันทึกข้อมูล',
+      passwordTitle: 'รหัสผ่าน',
+      passwordNote: 'ระบบไม่สามารถแสดงรหัสผ่านเดิมได้ Supabase Auth เก็บรหัสผ่านอย่างปลอดภัย คุณสามารถยืนยันรหัสผ่านปัจจุบันแล้วตั้งรหัสผ่านใหม่ได้',
+      currentPassword: 'รหัสผ่านปัจจุบัน',
+      newPassword: 'รหัสผ่านใหม่',
+      confirmPassword: 'ยืนยันรหัสผ่านใหม่',
+      updatePassword: 'เปลี่ยนรหัสผ่าน',
+      profileSaved: 'อัปเดตข้อมูลบัญชีแล้ว',
+      emailPending: 'ยืนยันการเปลี่ยนอีเมลจากลิงก์ที่ส่งไปยัง {email}',
+      passwordUpdated: 'เปลี่ยนรหัสผ่านแล้ว',
+      passwordMismatch: 'รหัสผ่านใหม่ไม่ตรงกัน',
+      passwordTooShort: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร'
+    },
+    auditorAuth: {
+      title: 'เข้าสู่ระบบผู้ประเมิน',
+      description: 'ยืนยันตัวตนเพื่อเริ่มประเมิน {line}',
+      email: 'อีเมล',
+      password: 'รหัสผ่าน',
+      employeeId: 'รหัสพนักงาน',
+      signIn: 'เข้าสู่ระบบ',
+      cancel: 'ยกเลิก',
+      signInFailed: 'เข้าสู่ระบบไม่สำเร็จ',
+      signInRequired: 'กรุณาเข้าสู่ระบบก่อนเริ่มการประเมิน',
+      lineNotAssigned: 'บัญชีผู้ประเมินนี้ไม่มีรายชื่อสำหรับ {line}',
+      signOut: 'ออกจากบัญชี',
+      signOutSucceeded: 'ออกจากบัญชีผู้ประเมินแล้ว'
     }
   };
 })(window);

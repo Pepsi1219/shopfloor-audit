@@ -72,6 +72,7 @@
           <a href="#line-model" data-p="line-model" data-i18n="nav.lineModel" aria-current="false">Line model</a>
           <a href="#auditors" data-p="auditors" data-i18n="nav.auditors" aria-current="false">Auditor</a>
           <a href="#assessment" data-p="assessment" data-i18n="nav.assessmentConfig" aria-current="false">Assessment</a>
+          <a href="#administration" data-p="administration" data-i18n="nav.administration" aria-current="false">Administration</a>
         </div>
       </div>
     </nav>
@@ -139,7 +140,7 @@
 
 
 <section class="page" id="p-assess">
-  <div class="as-top"><button type="button" class="btn sm" id="as-back" data-i18n="assessment.ui.back">‹ เลือกไลน์</button><b id="as-line">Line 05 · คุณมิ้ม</b><span id="team" class="team" hidden=""></span></div>
+  <div class="as-top"><button type="button" class="btn sm" id="as-back" data-i18n="assessment.ui.back">‹ เลือกไลน์</button><b id="as-line">Line 05 · คุณมิ้ม</b><span id="team" class="team" hidden=""></span><button type="button" class="btn sm" id="auditor-signout" data-i18n="manage.auditorAuth.signOut" hidden="">ออกจากบัญชี</button></div>
   <div id="pending"></div>
   <nav class="catnav" id="catnav" aria-label="หมวด" data-i18n-aria-label="assessment.ui.category"><a href="#assess" data-jump="6S" id="nav-6S" data-n="7" style="--sc:#2E7D4E">6S<span>0/7</span></a><a href="#assess" data-jump="SW" id="nav-SW" data-n="4" style="--sc:#1F4E78">SW<span>0/4</span></a><a href="#assess" data-jump="LM" id="nav-LM" data-n="5" style="--sc:#5A3EA0">LM<span>0/5</span></a><a href="#assess" data-jump="VM" id="nav-VM" data-n="4" style="--sc:#9A6A00">VM<span>0/4</span></a><a href="#assess" data-jump="MM" id="nav-MM" data-n="3" style="--sc:#127A86">MM<span>0/3</span></a><a href="#assess" data-jump="QM" id="nav-QM" data-n="5" style="--sc:#B5531C">QM<span>0/5</span></a><a href="#assess" data-jump="PR" id="nav-PR" data-n="1" style="--sc:#7A4A26">PR<span>0/1</span></a><a href="#assess" data-jump="KN" id="nav-KN" data-n="2" style="--sc:#5B6B82">KN<span>0/2</span></a></nav>
   <div class="paper">
@@ -162,7 +163,7 @@
         <tr class="hd"><th colspan="5" data-i18n="assessment.ui.department">Department</th></tr>
         <tr><th><span data-i18n="assessment.ui.line">Line</span> <i>*</i></th><td class="in" colspan="4" data-slot="f-line"><select id="f-line" data-bu="NYG4" aria-label="Line" data-i18n-aria-label="assessment.ui.line" disabled><option value="">— เลือกไลน์ —</option><option value="NYG4 Line 05">Line 05 · คุณมิ้ม</option><option value="NYG4 Line 17">Line 17 · คุณเชอรี่</option></select></td></tr>
         <tr><th><span data-i18n="assessment.ui.evaluationDate">Evaluation Date</span> <i>*</i></th><td class="in" colspan="4" data-slot="f-date"><input type="date" id="f-date" aria-label="Evaluation date" data-i18n-aria-label="assessment.ui.evaluationDate" title="กำหนดวันที่ปัจจุบันอัตโนมัติ" data-i18n-title="assessment.ui.todayAuto" disabled></td></tr>
-        <tr><th><span data-i18n="assessment.ui.auditor">Auditor</span> <i>*</i></th><td class="in" colspan="4" data-slot="f-aud"><span id="f-aud" class="aud"><select id="f-aud-sel" aria-label="Auditor" data-i18n-aria-label="assessment.ui.auditor"><option value="">— เลือกชื่อของคุณ —</option><option value="__other">อื่น ๆ (พิมพ์ชื่อ)</option></select><input id="f-auditor" autocomplete="name" placeholder="ชื่อผู้ประเมิน" data-i18n-placeholder="assessment.ui.auditorPlaceholder" aria-label="Auditor name" data-i18n-aria-label="assessment.ui.auditor" hidden=""></span></td></tr>
+        <tr><th><span data-i18n="assessment.ui.auditor">Auditor</span> <i>*</i></th><td class="in" colspan="4" data-slot="f-aud"><span id="f-aud" class="aud"><select id="f-aud-sel" aria-label="Auditor" data-i18n-aria-label="assessment.ui.auditor"><option value="">— เลือกชื่อของคุณ —</option></select><input id="f-auditor" type="hidden"></span></td></tr>
         <tr><th data-i18n="assessment.ui.auditType">Audit Type</th><td class="v" colspan="4" style="text-align:left;padding-left:10px" data-i18n="assessment.ui.selfAssessment">Self Assessment</td></tr>
         <tr class="kx"><th data-i18n="assessment.ui.efficiencyH1">Efficiency H1 (%)</th><td class="in" colspan="4" data-slot="k-h1"><input class="num" id="k-h1" inputmode="decimal" placeholder="" data-l="NYG4 Line 05" aria-label="Efficiency H1 (%)" data-i18n-aria-label="assessment.ui.efficiencyH1"></td></tr>
         <tr class="kx"><th data-i18n="assessment.ui.multiskillActual">Multi-skill Actual</th><td class="in ms" colspan="4" data-slot="k-msbox"><span id="k-msbox" class="msbox"><input class="num" id="k-ms" inputmode="numeric" placeholder="" aria-label="Multi-skill (คน)" data-i18n-aria-label="assessment.ui.multiskillActual"><i>/</i><input class="num" id="k-hc" inputmode="numeric" placeholder="" aria-label="Headcount (คน)" data-i18n-aria-label="assessment.ui.headcount"><b id="k-mspct">–</b></span></td></tr>
@@ -458,10 +459,10 @@
 <section class="page" id="p-line-model">
   <div class="manage-page">
     <div class="manage-head">
-      <div><h1 data-i18n="manage.lineModel.title">Line model</h1><p class="sub" data-i18n="manage.lineModel.description">รายการนี้อ่านจาก data/line.json โดยตรง · แก้ไขไฟล์แล้วโหลดหน้าใหม่</p></div>
+      <div><h1 data-i18n="manage.lineModel.title">Line model</h1><p class="sub" data-i18n="manage.lineModel.description">ข้อมูลไลน์โหลดจาก Supabase · หน้านี้ใช้ดูข้อมูลเท่านั้น</p></div>
     </div>
     <div class="card manage-card">
-      <div class="card-h"><div><h2 data-i18n="manage.lineModel.cardTitle">รายการ Production line</h2><p class="note" data-i18n="manage.lineModel.note">ข้อมูล Line, BU, Leader, Image และ Active มาจากไฟล์นี้ · วางรูปใน data/images/ แล้วระบุ path ใน image ของ data/line.json เช่น data/images/NYG1_Line_11_KhunPond.jpg</p></div><span class="manage-count" id="line-model-count">0 รายการ</span></div>
+      <div class="card-h"><div><h2 data-i18n="manage.lineModel.cardTitle">รายการ Production line</h2><p class="note" data-i18n="manage.lineModel.note">ข้อมูล Line, BU, หัวหน้าไลน์ และสถานะโหลดจาก Supabase · หากต้องแก้ไขให้ใช้ขั้นตอนจัดการข้อมูลที่ได้รับอนุญาต</p></div><span class="manage-count" id="line-model-count">0 รายการ</span></div>
       <div id="line-model-table"></div>
     </div>
   </div>
@@ -470,10 +471,10 @@
 <section class="page" id="p-auditors">
   <div class="manage-page">
     <div class="manage-head">
-      <div><h1 data-i18n="manage.auditors.title">Auditor</h1><p class="sub" data-i18n="manage.auditors.description">รายชื่อและ BU อ่านจาก data/auditor.json · แก้ไขไฟล์แล้วโหลดหน้าใหม่</p></div>
+      <div><h1 data-i18n="manage.auditors.title">Auditor</h1><p class="sub" data-i18n="manage.auditors.description">รายชื่อผู้ประเมินที่ใช้งานโหลดจาก Supabase</p></div>
     </div>
     <div class="card manage-card">
-      <div class="card-h"><div><h2 data-i18n="manage.auditors.cardTitle">รายชื่อ Auditor</h2><p class="note" data-i18n="manage.auditors.note">คลิก BU เพื่อเลือกได้หลาย BU · mockup นี้เปลี่ยนเฉพาะในหน้านี้ ไม่บันทึก และจะคืนค่าเมื่อโหลดหน้าใหม่</p></div><span class="manage-count" id="auditor-count">0 รายการ</span></div>
+      <div class="card-h"><div><h2 data-i18n="manage.auditors.cardTitle">รายชื่อ Auditor</h2><p class="note" data-i18n="manage.auditors.note">คลิก BU เพื่อเลือกได้หลาย BU · การเลือกมีผลเฉพาะหน้านี้ ไม่บันทึก และจะคืนค่าเมื่อโหลดหน้าใหม่</p></div><span class="manage-count" id="auditor-count">0 รายการ</span></div>
       <div id="auditor-table"></div>
     </div>
   </div>
@@ -482,11 +483,41 @@
 <section class="page" id="p-assessment">
   <div class="manage-page">
     <div class="manage-head">
-      <div><h1 data-i18n="manage.assessment.title">Assessment</h1><p class="sub" data-i18n="manage.assessment.description">แบบประเมินอ่านจาก data/assessment.json · แก้ไขไฟล์แล้วโหลดหน้าใหม่</p></div>
+      <div><h1 data-i18n="manage.assessment.title">Assessment</h1><p class="sub" data-i18n="manage.assessment.description">เกณฑ์ประเมินฉบับเผยแพร่โหลดจาก Supabase</p></div>
     </div>
     <div class="card manage-card">
-      <div class="card-h"><div><h2 data-i18n="manage.assessment.cardTitle">NiSE Process Checklist</h2><p class="note" data-i18n="manage.assessment.note">ข้อมูลมาจาก data/assessment.json · เพิ่ม/ลบแถวได้ แล้วโหลดหน้าใหม่ · คง item_id ของข้อเดิมไว้เพื่อจับคู่คะแนนย้อนหลัง</p></div><span class="manage-count" id="assessment-count">0 เกณฑ์</span></div>
+      <div class="card-h"><div><h2 data-i18n="manage.assessment.cardTitle">NiSE Process Checklist</h2><p class="note" data-i18n="manage.assessment.note">หน้านี้ใช้ดูเกณฑ์ฉบับเผยแพร่เท่านั้น · คง item ID เดิมเมื่อตั้งค่าเวอร์ชันใหม่เพื่อรักษาคะแนนย้อนหลัง</p></div><span class="manage-count" id="assessment-count">0 เกณฑ์</span></div>
       <div id="assessment-table"></div>
+    </div>
+  </div>
+</section>
+
+<section class="page" id="p-administration">
+  <div class="manage-page">
+    <div class="manage-head">
+      <div><h1 data-i18n="manage.administration.title">Administration</h1><p class="sub" data-i18n="manage.administration.description">Manage your Admin account profile and credentials.</p></div>
+    </div>
+    <div class="admin-account-grid">
+      <div class="card manage-card">
+        <div class="card-h"><div><h2 data-i18n="manage.administration.profileTitle">Admin profile</h2><p class="note" data-i18n="manage.administration.profileNote">Changes apply only to your signed-in Supabase account.</p></div></div>
+        <form id="admin-profile-form" class="manage-form">
+          <div class="fld wide"><label for="admin-profile-name" data-i18n="manage.administration.name">Name</label><input class="inp" id="admin-profile-name" name="displayName" autocomplete="name" maxlength="100" required></div>
+          <div class="fld wide"><label for="admin-profile-email" data-i18n="manage.administration.email">Email</label><input class="inp" id="admin-profile-email" name="email" type="email" autocomplete="email" required></div>
+          <p class="admin-form-note" id="admin-email-confirmation-note" role="status" hidden></p>
+          <p class="admin-form-status" id="admin-profile-status" role="status" aria-live="polite" hidden></p>
+          <div class="manage-form-actions"><button type="submit" class="btn pri" data-i18n="manage.administration.saveProfile">Save profile</button></div>
+        </form>
+      </div>
+      <div class="card manage-card">
+        <div class="card-h"><div><h2 data-i18n="manage.administration.passwordTitle">Password</h2><p class="note" data-i18n="manage.administration.passwordNote">Passwords are never displayed. Supabase Auth stores them securely; you can verify your current password and set a new one here.</p></div></div>
+        <form id="admin-password-form" class="manage-form">
+          <div class="fld wide"><label for="admin-current-password" data-i18n="manage.administration.currentPassword">Current password</label><input class="inp" id="admin-current-password" name="currentPassword" type="password" autocomplete="current-password" required></div>
+          <div class="fld wide"><label for="admin-new-password" data-i18n="manage.administration.newPassword">New password</label><input class="inp" id="admin-new-password" name="newPassword" type="password" autocomplete="new-password" minlength="8" required></div>
+          <div class="fld wide"><label for="admin-confirm-password" data-i18n="manage.administration.confirmPassword">Confirm new password</label><input class="inp" id="admin-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></div>
+          <p class="admin-form-status" id="admin-password-status" role="status" aria-live="polite" hidden></p>
+          <div class="manage-form-actions"><button type="submit" class="btn pri" data-i18n="manage.administration.updatePassword">Update password</button></div>
+        </form>
+      </div>
     </div>
   </div>
 </section>
@@ -508,14 +539,18 @@
 
 
 
-  <script src="data-reader.js"></script>
-  <script src="domain-rules.js"></script>
-  <script src="safe-media-url.js"></script>
-  <script src="locales.js"></script>
-  <script src="locales/th.js"></script>
-  <script src="locales/en.js"></script>
-  <script src="locales/vi.js"></script>
-  <script src="locales/lo.js"></script>
-  <script src="i18n.js"></script>
-  <script src="app.js"></script>
+  <script defer src="data-reader.js"></script>
+  <script defer src="domain-rules.js"></script>
+  <script defer src="safe-media-url.js"></script>
+  <script defer src="locales.js"></script>
+  <script defer src="locales/th.js"></script>
+  <script defer src="locales/en.js"></script>
+  <script defer src="locales/vi.js"></script>
+  <script defer src="locales/lo.js"></script>
+  <script defer src="i18n.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="supabase-config.js"></script>
+  <script defer src="supabase-client.js"></script>
+  <script defer src="supabase-data-reader.js"></script>
+  <script defer src="app.js"></script>
 </body></html>

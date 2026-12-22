@@ -4,6 +4,7 @@
     common: {
       documentTitle: 'ການປະເມີນ NiSE',
       loading: 'ກຳລັງໂຫຼດ…',
+      reportRefreshFailed: 'ອັບເດດຂໍ້ມູນລ່າສຸດບໍ່ໄດ້ ກຳລັງສະແດງຂໍ້ມູນທີ່ບັນທຶກໄວ້',
       saving: 'ກຳລັງບັນທຶກ…',
       otherBU: 'ອື່ນໆ',
       loadFailed: 'ບໍ່ສາມາດໂຫຼດຂໍ້ມູນໄດ້: {error}',
@@ -66,7 +67,8 @@
       adminMode: 'ໂໝດຜູ້ດູແລລະບົບ',
       lineModel: 'ໂມເດວສາຍ',
       auditors: 'ຜູ້ປະເມີນ',
-      assessmentConfig: 'ເກນການປະເມີນ'
+      assessmentConfig: 'ເກນການປະເມີນ',
+      administration: 'ຈັດການບັນຊີ Admin'
     },
     home: {
       selectBU: 'ເລືອກ BU',
@@ -1051,37 +1053,37 @@
   catalogs.lo.manage = {
     lineModel: {
       title: 'ໂມເດວສາຍ',
-      description: 'ລາຍການອ່ານໂດຍກົງຈາກ data/line.json · ແກ້ໄຂໄຟລ໌ແລ້ວໂຫຼດໜ້າໃໝ່',
+      description: 'ຂໍ້ມູນສາຍການຜະລິດໂຫຼດຈາກ Supabase · ໜ້ານີ້ສຳລັບເບິ່ງເທົ່ານັ້ນ',
       cardTitle: 'ລາຍການສາຍການຜະລິດ',
-      note: 'ຂໍ້ມູນ Line, BU, Leader, Image ແລະ Active ມາຈາກໄຟລ໌ນີ້ · ວາງຮູບໃນ data/images/ ແລະ ລະບຸ path ໃນ image ຂອງ data/line.json ເຊັ່ນ data/images/NYG1_Line_11_KhunPond.jpg',
+      note: 'ຂໍ້ມູນ Line, BU, ຫົວໜ້າສາຍ ແລະ ສະຖານະໂຫຼດຈາກ Supabase · ການແກ້ໄຂຕ້ອງເຮັດຜ່ານຂັ້ນຕອນຈັດການຂໍ້ມູນທີ່ມີສິດ',
       count: '{active} ເປີດໃຊ້ / {total} ລາຍການ',
       line: 'ສາຍ', bu: 'BU', leader: 'ຫົວໜ້າສາຍ', image: 'ຮູບ', status: 'ສະຖານະ',
       noLeader: 'ບໍ່ລະບຸ', noImage: 'ບໍ່ມີຮູບ',
       active: 'ເປີດໃຊ້', inactive: 'ປິດໃຊ້',
       emptyTitle: 'ຍັງບໍ່ມີສາຍການຜະລິດ',
-      emptyHint: 'ເພີ່ມລາຍການໃນ data/line.json ແລ້ວໂຫຼດໜ້າໃໝ່',
+      emptyHint: 'ບໍ່ມີຂໍ້ມູນສາຍການຜະລິດໃນ Supabase',
       imageAlt: 'ຮູບຂອງ {name}',
-      loading: 'ກຳລັງອ່ານ data/line.json…',
-      loadFailed: 'ອ່ານ data/line.json ບໍ່ໄດ້: {error}'
+      loading: 'ກຳລັງໂຫຼດຂໍ້ມູນສາຍການຜະລິດ…',
+      loadFailed: 'ໂຫຼດຂໍ້ມູນສາຍການຜະລິດບໍ່ໄດ້: {error}'
     },
     auditors: {
       title: 'ຜູ້ປະເມີນ',
-      description: 'ຊື່ ແລະ BU ອ່ານຈາກ data/auditor.json · ແກ້ໄຂໄຟລ໌ແລ້ວໂຫຼດໜ້າໃໝ່',
+      description: 'ລາຍຊື່ຜູ້ປະເມີນທີ່ໃຊ້ງານໂຫຼດຈາກ Supabase',
       cardTitle: 'ລາຍຊື່ຜູ້ປະເມີນ',
       note: 'ຄລິກ BU ເພື່ອເລືອກຫຼາຍ BU ໄດ້ · ຕົວຢ່າງນີ້ປ່ຽນສະເພາະໜ້ານີ້; ບໍ່ບັນທຶກ ແລະ ຄ່າຈະກັບຄືນເມື່ອໂຫຼດໃໝ່',
       count: '{count} ລາຍການ',
-      name: 'ຊື່', position: 'ຕຳແໜ່ງ', auditorBU: 'BU ຂອງຜູ້ປະເມີນ',
+      name: 'ຊື່', employeeId: 'ລະຫັດພະນັກງານ', position: 'ຕຳແໜ່ງ', auditorBU: 'BU ຂອງຜູ້ປະເມີນ',
       emptyTitle: 'ຍັງບໍ່ມີລາຍຊື່ຜູ້ປະເມີນ',
-      emptyHint: 'ເພີ່ມຊື່ໃນ data/auditor.json ແລ້ວໂຫຼດໜ້າໃໝ່'
+      emptyHint: 'ບໍ່ມີລາຍຊື່ຜູ້ປະເມີນທີ່ໃຊ້ງານໃນ Supabase'
     },
     assessment: {
       title: 'ເກນການປະເມີນ',
-      description: 'ເກນອ່ານຈາກ data/assessment.json · ແກ້ໄຂໄຟລ໌ແລ້ວໂຫຼດໜ້າໃໝ່',
+      description: 'ເກນປະເມີນສະບັບເຜີຍແຜ່ໂຫຼດຈາກ Supabase',
       cardTitle: 'NiSE Process Checklist',
-      note: 'ຂໍ້ມູນມາຈາກ data/assessment.json · ເພີ່ມ ຫຼື ລຶບແຖວໄດ້ ແລ້ວໂຫຼດໜ້າໃໝ່ · ຮັກສາ item_id ເກົ່າເພື່ອຈັບຄູ່ຄະແນນຍ້ອນຫຼັງ',
+      note: 'ໜ້ານີ້ສະແດງເກນສະບັບເຜີຍແຜ່ເທົ່ານັ້ນ · ຮັກສາ item ID ເມື່ອຈັດການເວີຊັນເພື່ອຮັກສາຄະແນນເກົ່າ',
       count: '{criteria} ເກນ · {topics} ຫົວຂໍ້',
       id: 'ID', section: 'ພາກ', topic: 'ຫົວຂໍ້', subtitle: 'ຄຳອະທິບາຍຫົວຂໍ້', criterion: 'ເກນຍ່ອຍ', score: 'ຄະແນນ',
-      empty: 'ບໍ່ມີຂໍ້ມູນໃນ data/assessment.json'
+      empty: 'ບໍ່ມີເກນປະເມີນສະບັບເຜີຍແຜ່ໃນ Supabase'
     },
     pagination: {
       label: 'ປ່ຽນໜ້າລາຍການ',
@@ -1093,17 +1095,50 @@
     admin: {
       access: 'ສິດ Admin',
       loginTitle: 'ເຂົ້າລະບົບ Admin',
-      prototypeTitle: 'ກຳລັງໃຊ້ສິດ Admin ໃນຕົວຢ່າງນີ້',
-      browserOnly: 'ຕົວຢ່າງນີ້ກວດລະຫັດຜ່ານໃນ browser ເທົ່ານັ້ນ',
-      deviceOnly: 'ການປ່ຽນແປງສະແດງສະເພາະອຸປະກອນນີ້ ແລະ ບໍ່ໄດ້ບັນທຶກໃນ Supabase',
-      password: 'ລະຫັດຜ່ານ',
+      authenticatedTitle: 'ເຂົ້າລະບົບດ້ວຍ Supabase Auth ແລ້ວ',
+      signInHint: 'ປ້ອນລະຫັດຜ່ານບັນຊີ Admin ເພື່ອດຳເນີນຕໍ່',
+      authenticatedAs: 'ເຂົ້າລະບົບເປັນ {email}',
       cancel: 'ຍົກເລີກ',
       signIn: 'ເຂົ້າລະບົບ',
+      signInFailed: 'ເຂົ້າລະບົບ Admin ບໍ່ສຳເລັດ',
       close: 'ປິດ',
       logout: 'ອອກຈາກລະບົບ',
-      invalidPassword: 'ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ',
       loginSucceeded: 'ເຂົ້າລະບົບ Admin ສຳເລັດ',
       logoutSucceeded: 'ອອກຈາກລະບົບ Admin ແລ້ວ'
+    },
+    administration: {
+      title: 'ຈັດການບັນຊີ Admin',
+      description: 'ເບິ່ງ ແລະ ແກ້ໄຂຂໍ້ມູນບັນຊີ Admin ຂອງທ່ານ',
+      profileTitle: 'ຂໍ້ມູນ Admin',
+      profileNote: 'ການປ່ຽນອີເມວຕ້ອງຢືນຢັນກ່ອນ. ການເຂົ້າລະບົບດ້ວຍລະຫັດຜ່ານຢ່າງດຽວຈະໃຊ້ອີເມວທີ່ບັນທຶກໃນ browser ນີ້; browser ອື່ນໃຊ້ອີເມວຈາກ supabase-config.js',
+      name: 'ຊື່',
+      email: 'ອີເມວ',
+      saveProfile: 'ບັນທຶກຂໍ້ມູນ',
+      passwordTitle: 'ລະຫັດຜ່ານ',
+      passwordNote: 'ບໍ່ສາມາດເບິ່ງລະຫັດຜ່ານເກົ່າໄດ້ Supabase Auth ເກັບລະຫັດຜ່ານຢ່າງປອດໄພ; ຢືນຢັນລະຫັດປັດຈຸບັນເພື່ອຕັ້ງລະຫັດໃໝ່',
+      currentPassword: 'ລະຫັດຜ່ານປັດຈຸບັນ',
+      newPassword: 'ລະຫັດຜ່ານໃໝ່',
+      confirmPassword: 'ຢືນຢັນລະຫັດຜ່ານໃໝ່',
+      updatePassword: 'ປ່ຽນລະຫັດຜ່ານ',
+      profileSaved: 'ອັບເດດຂໍ້ມູນແລ້ວ',
+      emailPending: 'ຢືນຢັນການປ່ຽນຜ່ານລິ້ງທີ່ສົ່ງໄປຫາ {email}',
+      passwordUpdated: 'ອັບເດດລະຫັດຜ່ານແລ້ວ',
+      passwordMismatch: 'ລະຫັດຜ່ານໃໝ່ບໍ່ກົງກັນ',
+      passwordTooShort: 'ລະຫັດຜ່ານໃໝ່ຕ້ອງມີຢ່າງນ້ອຍ 8 ຕົວອັກສອນ'
+    },
+    auditorAuth: {
+      title: 'ເຂົ້າລະບົບຜູ້ປະເມີນ',
+      description: 'ຢືນຢັນຕົວຕົນເພື່ອເລີ່ມປະເມີນ {line}',
+      email: 'ອີເມວ',
+      password: 'ລະຫັດຜ່ານ',
+      employeeId: 'ລະຫັດພະນັກງານ',
+      signIn: 'ເຂົ້າລະບົບ',
+      cancel: 'ຍົກເລີກ',
+      signInFailed: 'ເຂົ້າລະບົບບໍ່ສຳເລັດ',
+      signInRequired: 'ກະລຸນາເຂົ້າລະບົບກ່ອນເລີ່ມການປະເມີນ.',
+      lineNotAssigned: 'ບັນຊີຜູ້ປະເມີນນີ້ບໍ່ມີລາຍຊື່ສຳລັບ {line}.',
+      signOut: 'ອອກຈາກລະບົບ',
+      signOutSucceeded: 'ອອກຈາກບັນຊີຜູ້ປະເມີນແລ້ວ'
     }
   };
 })(window);

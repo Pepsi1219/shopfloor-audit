@@ -4,6 +4,7 @@
     common: {
       documentTitle: 'Đánh giá NiSE',
       loading: 'Đang tải…',
+      reportRefreshFailed: 'Không thể cập nhật; đang hiển thị báo cáo đã lưu.',
       saving: 'Đang lưu…',
       otherBU: 'Khác',
       loadFailed: 'Không thể tải dữ liệu: {error}',
@@ -66,7 +67,8 @@
       adminMode: 'Chế độ quản trị',
       lineModel: 'Mô hình chuyền',
       auditors: 'Người đánh giá',
-      assessmentConfig: 'Tiêu chí đánh giá'
+      assessmentConfig: 'Tiêu chí đánh giá',
+      administration: 'Quản lý Admin'
     },
     home: {
       selectBU: 'Chọn BU',
@@ -1051,37 +1053,37 @@
   catalogs.vi.manage = {
     lineModel: {
       title: 'Mô hình chuyền',
-      description: 'Danh sách được đọc trực tiếp từ data/line.json · sửa tệp rồi tải lại trang',
+      description: 'Dữ liệu chuyền được tải từ Supabase. Trang này chỉ dùng để xem.',
       cardTitle: 'Danh sách chuyền sản xuất',
-      note: 'Thông tin Line, BU, Leader, Image và Active lấy từ tệp này · đặt ảnh trong data/images/ và khai báo đường dẫn trong image của data/line.json, ví dụ data/images/NYG1_Line_11_KhunPond.jpg',
+      note: 'Thông tin chuyền, BU, tổ trưởng và trạng thái lấy từ Supabase. Hãy cập nhật dữ liệu chính theo quy trình được cấp quyền.',
       count: '{active} đang hoạt động / {total} mục',
       line: 'Chuyền', bu: 'BU', leader: 'Tổ trưởng', image: 'Ảnh', status: 'Trạng thái',
       noLeader: 'Chưa xác định', noImage: 'Chưa có ảnh',
       active: 'Đang hoạt động', inactive: 'Ngừng hoạt động',
       emptyTitle: 'Chưa có chuyền sản xuất',
-      emptyHint: 'Thêm mục vào data/line.json rồi tải lại trang',
+      emptyHint: 'Không có dữ liệu chuyền trong Supabase.',
       imageAlt: 'Ảnh của {name}',
-      loading: 'Đang đọc data/line.json…',
-      loadFailed: 'Không thể đọc data/line.json: {error}'
+      loading: 'Đang tải dữ liệu chuyền…',
+      loadFailed: 'Không thể tải dữ liệu chuyền: {error}'
     },
     auditors: {
       title: 'Người đánh giá',
-      description: 'Tên và BU được đọc từ data/auditor.json · sửa tệp rồi tải lại trang',
+      description: 'Danh sách người đánh giá đang hoạt động được tải từ Supabase.',
       cardTitle: 'Danh sách người đánh giá',
       note: 'Nhấp BU để chọn nhiều BU · bản mẫu chỉ thay đổi trên trang này; không lưu và sẽ khôi phục khi tải lại',
       count: '{count} mục',
-      name: 'Tên', position: 'Chức vụ', auditorBU: 'BU của người đánh giá',
+      name: 'Tên', employeeId: 'Mã nhân viên', position: 'Chức vụ', auditorBU: 'BU của người đánh giá',
       emptyTitle: 'Chưa có người đánh giá',
-      emptyHint: 'Thêm tên vào data/auditor.json rồi tải lại trang'
+      emptyHint: 'Không có người đánh giá đang hoạt động trong Supabase.'
     },
     assessment: {
       title: 'Tiêu chí đánh giá',
-      description: 'Tiêu chí được đọc từ data/assessment.json · sửa tệp rồi tải lại trang',
+      description: 'Tiêu chí đánh giá đã phát hành được tải từ Supabase.',
       cardTitle: 'Danh sách kiểm tra quy trình NiSE',
-      note: 'Dữ liệu lấy từ data/assessment.json · có thể thêm hoặc xóa hàng rồi tải lại trang · giữ nguyên item_id cũ để khớp điểm lịch sử',
+      note: 'Trang này chỉ hiển thị tiêu chí đã phát hành. Giữ nguyên item ID khi quản lý phiên bản để bảo toàn điểm lịch sử.',
       count: '{criteria} tiêu chí · {topics} chủ đề',
       id: 'ID', section: 'Phần', topic: 'Chủ đề', subtitle: 'Mô tả chủ đề', criterion: 'Tiêu chí', score: 'Điểm',
-      empty: 'Không có dữ liệu trong data/assessment.json'
+      empty: 'Không có tiêu chí đánh giá đã phát hành trong Supabase.'
     },
     pagination: {
       label: 'Chuyển trang danh sách',
@@ -1093,17 +1095,50 @@
     admin: {
       access: 'Quyền Admin',
       loginTitle: 'Đăng nhập Admin',
-      prototypeTitle: 'Đang dùng quyền Admin trong bản mẫu này',
-      browserOnly: 'Bản mẫu chỉ kiểm tra mật khẩu trên trình duyệt',
-      deviceOnly: 'Thay đổi chỉ hiển thị trên thiết bị này và chưa được lưu vào Supabase',
-      password: 'Mật khẩu',
+      authenticatedTitle: 'Đã đăng nhập bằng Supabase Auth',
+      signInHint: 'Nhập mật khẩu tài khoản Admin để tiếp tục.',
+      authenticatedAs: 'Đã đăng nhập với tên {email}.',
       cancel: 'Hủy',
       signIn: 'Đăng nhập',
+      signInFailed: 'Đăng nhập Admin không thành công',
       close: 'Đóng',
       logout: 'Đăng xuất',
-      invalidPassword: 'Mật khẩu không chính xác',
       loginSucceeded: 'Đăng nhập Admin thành công',
       logoutSucceeded: 'Đã đăng xuất Admin'
+    },
+    administration: {
+      title: 'Quản lý Admin',
+      description: 'Xem và chỉnh sửa thông tin tài khoản Admin của bạn.',
+      profileTitle: 'Hồ sơ Admin',
+      profileNote: 'Thay đổi email cần được xác nhận. Đăng nhập chỉ bằng mật khẩu sử dụng email đã lưu trên trình duyệt này; trình duyệt khác dùng email trong supabase-config.js.',
+      name: 'Tên',
+      email: 'Email',
+      saveProfile: 'Lưu hồ sơ',
+      passwordTitle: 'Mật khẩu',
+      passwordNote: 'Không thể xem mật khẩu hiện tại. Supabase Auth lưu mật khẩu an toàn; hãy xác minh mật khẩu hiện tại để đặt mật khẩu mới.',
+      currentPassword: 'Mật khẩu hiện tại',
+      newPassword: 'Mật khẩu mới',
+      confirmPassword: 'Xác nhận mật khẩu mới',
+      updatePassword: 'Cập nhật mật khẩu',
+      profileSaved: 'Đã cập nhật hồ sơ.',
+      emailPending: 'Hãy xác nhận thay đổi qua liên kết đã gửi đến {email}.',
+      passwordUpdated: 'Đã cập nhật mật khẩu.',
+      passwordMismatch: 'Hai mật khẩu mới không khớp.',
+      passwordTooShort: 'Mật khẩu mới phải có ít nhất 8 ký tự.'
+    },
+    auditorAuth: {
+      title: 'Đăng nhập người đánh giá',
+      description: 'Xác thực để bắt đầu đánh giá {line}',
+      email: 'Email',
+      password: 'Mật khẩu',
+      employeeId: 'Mã nhân viên',
+      signIn: 'Đăng nhập',
+      cancel: 'Hủy',
+      signInFailed: 'Đăng nhập không thành công',
+      signInRequired: 'Vui lòng đăng nhập trước khi bắt đầu đánh giá.',
+      lineNotAssigned: 'Tài khoản người đánh giá này không được đăng ký cho {line}.',
+      signOut: 'Đăng xuất',
+      signOutSucceeded: 'Đã đăng xuất tài khoản người đánh giá.'
     }
   };
 })(window);

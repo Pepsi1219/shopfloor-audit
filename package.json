@@ -1,0 +1,11 @@
+{
+  "name": "shopfloor-audit",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build-static-site.js",
+    "test": "node --test"
+  }
+}

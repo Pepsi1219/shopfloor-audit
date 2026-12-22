@@ -1,7 +1,7 @@
 # คำอธิบายการคำนวณคะแนน NiSE Assessment
 
-เอกสารนี้อธิบายวิธีที่เว็บ NiSE Assessment คำนวณคะแนนจากข้อมูลในไฟล์ JSON
-เพื่อให้เจ้าของงาน ทีมผู้พัฒนา และผู้ตรวจสอบสามารถอ้างอิงและตรวจความถูกต้องได้
+เอกสารนี้อธิบายวิธีที่เว็บ NiSE Assessment คำนวณคะแนนจากข้อมูลที่อ่านผ่าน Supabase
+โดย JSON ใน repository เป็น snapshot สำหรับ migration ไม่ใช่ runtime data
 
 ## แหล่งข้อมูลหลัก
 
@@ -20,7 +20,8 @@
 - `ts`: timestamp ต้นทางจาก Google ที่ใช้เลือก record ล่าสุดภายในกลุ่ม; รูปแบบข้อมูลเดิมไม่มี timezone offset จึงห้ามแปลงเป็น UTC หรือใช้แทน `date`
 - `id`: ใช้ระบุ record และจัดการ duplicate
 
-รายการเกณฑ์ประเมินและคะแนนเต็มของหัวข้ออยู่ใน `data/assessment.json`
+เกณฑ์ประเมินที่ใช้งานจริงมาจาก Supabase `public_assessment_structure`;
+`data/assessment.json` เป็นแหล่งข้อมูลสำหรับ migration เท่านั้น
 
 ## ความหมายของ `scores`
 
@@ -36,15 +37,15 @@
 รวม = 61 ผ่าน และ 12 ไม่ผ่าน
 ```
 
-เกณฑ์ย่อยจะจับคู่กับรายการใน `data/assessment.json` โดยใช้ `assessment_item_ids`
+เกณฑ์ย่อยจะจับคู่กับรายการจาก assessment version โดยใช้ `assessment_item_ids`
 เมื่อ record เดิมไม่มี `assessment_item_ids` ระบบจะใช้ลำดับรายการย้อนหลัง:
 
 ```text
 1.1, 1.2, 2.1, 2.2, 2.3, ...
 ```
 
-ข้อมูลคะแนนใน JSON ถูกตรวจใน `validateRecord()` ของ `data-reader.js` ให้เป็น 0/1
-ส่วน `scoresForAssessment()` ของ `app.js` จะแปลงให้เรียงตามรายการประเมินปัจจุบัน
+ข้อมูลจาก Supabase ถูกแปลงเป็น audit model ใน `supabase-data-reader.js`;
+`scoresForAssessment()` ของ `app.js` จะแปลงคะแนนให้เรียงตามรายการประเมินปัจจุบัน
 และใช้ `null` เมื่อ audit เก่าไม่มี ID ของเกณฑ์นั้นใน `assessment_item_ids`
 
 ## การคำนวณคะแนนต่อหัวข้อ

@@ -2,25 +2,40 @@
 
 ## เป้าหมาย
 
-ทำให้เว็บ NiSE Assessment เป็น Static Read-only สำหรับช่วงเปลี่ยนผ่าน โดยอ่านข้อมูลจากไฟล์ JSON ใน `data/` แล้วนำเสนอเป็นรายงาน ตาราง และกราฟ พร้อมเตรียมแผนระยะที่ 2 สำหรับปรับปรุง UX/UI, Security, GitHub/Cloudflare และย้ายข้อมูลไปยังระบบฐานข้อมูลเมื่อเจ้าของงานอนุมัติ
+ย้ายเว็บ NiSE Assessment จากรายงาน Static ที่อ่าน JSON ไปสู่ Supabase และเตรียม deploy frontend ผ่าน Cloudflare Pages โดยแยกการทดสอบโค้ด, การเปลี่ยนฐานข้อมูล และการ deploy ออกจากกัน
 
-**สถานะปัจจุบัน (ตรวจ workspace 2026-12-11):** Frontend ยังเป็น Static Read-only และอ่าน `data/g1.json` กับ `data/g3-supplement.json` ตาม `data/manifest.json`; ข้อมูล G3 จาก workbook เพิ่ม 29 audits ใหม่ และมี alias 68 รายการที่ชี้กลับไปยัง audit IDs เดิม รายละเอียด inventory ปัจจุบันอยู่ในขั้นที่ 1 และหัวข้อ 2.8 ข้อมูลใน working tree ยังมีการเปลี่ยนแปลงที่ไม่ commit จึงยังไม่ใช่ชุดข้อมูลที่ยืนยันสำหรับ production เจ้าของงานอนุมัติ staging-only Supabase schema/Auth/RLS PoC ด้วยข้อมูลทดสอบหรือข้อมูลปกปิด แต่ยังไม่อนุมัติ production schema/data migration, เปิด write หรือ production deployment
+## สถานะปัจจุบัน (อัปเดต 2026-12-22)
 
-**อัปเดตข้อกำหนดจากเจ้าของงาน (2026-12-15):** ยืนยันความหมายของ `date`, `ts`, KPI fields, Multi-skill และ `ext`; ยืนยันว่า `data/auditor.json` เป็น roster ที่ครบถ้วน ณ ปัจจุบันและแก้ไขเพิ่ม/ลบได้; ต้องรองรับผู้ประเมินหลายคนโดยเลือกจาก roster และผูกกับ auditor master พร้อมเก็บชื่อ snapshot; audit ทุกใบต้องอ้างอิง assessment version; ระบุความสัมพันธ์ Action Plan/รูปและหน้า/รายงานที่ Viewer เปิดได้ ดูรายละเอียดและรายการที่ยังต้องตัดสินใจในหัวข้อ 2.2 และ 2.8 การอัปเดตนี้ไม่เปลี่ยนขอบเขต staging-only หรืออนุมัติ production migration/write
+- **Backend:** ผู้ใช้ยืนยันว่า Supabase เป็น backend ที่ใช้งาน และก่อนหน้านี้แก้ปัญหา RPC จนบันทึก Audit ได้แล้ว; ผู้ใช้ยืนยันว่า seed ชุดเพิ่มเติมวันที่ 2026-12-21 รันสำเร็จ. นี่เป็นสถานะจากการยืนยันของผู้ใช้ ไม่ใช่การตรวจ Production โดยตรงในรอบนี้.
+- **Cloudflare:** ผู้ใช้แจ้งว่า deployment เดิมเกิดก่อนเชื่อม backend และยืนยันเมื่อ 2026-12-22 ว่าค่า Pages settings จริงถูกต้อง. Build ล่าสุดยังไม่ได้ push/deploy; `npm run build` ผ่านในเครื่อง.
+- **รูปชุดเพิ่มเติม:** เจ้าของงานเลือกอัปโหลดผ่าน Supabase UI; ยังไม่ได้ยืนยันว่ารูปครบ 217 รายการและ metadata เปลี่ยนเป็น active แล้ว.
+- **ผลตรวจใน worktree:** `npm test` ผ่าน 113 tests, `python -m unittest discover -s tests` ผ่าน 23 tests และ `npm run build` สำเร็จ. ผลเหล่านี้ไม่แทนการทดสอบ live Auth/RLS/Storage หรือ browser smoke test บน deployment ใหม่.
+- **เตรียม public GitHub:** ข้อมูลจาก `/data/` และ `supabase/seeds/` เป็นข้อมูลปฏิบัติงานและถูกแยกออกจาก Git index; ต้องตรวจ `git status` และ staged diff ก่อน push. การลบจาก revision ปัจจุบันไม่ลบข้อมูลที่อาจอยู่ในประวัติ Git เดิม.
+- **ข้อควรระวังก่อน deploy สาธารณะ:** Cloudflare artifact มี `locales/*.js` ซึ่งรวมข้อความเกณฑ์ประเมิน; ซ่อนหน้าใน UI ไม่ได้ป้องกันการดาวน์โหลดข้อความเหล่านั้น. เจ้าของงานยอมรับให้ข้อความเกณฑ์เข้าถึงได้สาธารณะเมื่อ 2026-12-21.
+
+บันทึกสถานะที่ลงวันที่ 2026-12-18 ด้านล่างเป็นประวัติของช่วงก่อน backend writes และ frontend deployment ไม่ใช่สถานะล่าสุด.
+
+**บันทึก Storage ณ 2026-12-18 (ประวัติ):** เจ้าของงานอนุมัติให้เตรียมและย้ายรูปหลักฐานขึ้น Production ในช่วงนั้น; ข้อความนี้ไม่ใช่สถานะ deployment ปัจจุบัน. Apply migration `20261218000000_private_audit_evidence_storage.sql` แล้ว; bucket `audit-evidence` เป็น private, รับเฉพาะ `image/webp` และจำกัด 5 MiB. เตรียม WebP 1,315 รูปจากไฟล์ที่ match กับ Production metadata (รวม 235,971,470 bytes; ไม่มี EXIF; ไฟล์ใหญ่สุด 497,564 bytes); 1 metadata row เป็น external URL ที่ไม่มี local source จึงไม่นำมาขึ้น Storage. Upload ครบทั้ง 1,315 รูปแล้ว; เปรียบเทียบ path, MIME และ bytes กับ manifest ไม่พบ missing, extra หรือ mismatch. Metadata ทั้ง 1,315 แถว active. Viewer สร้าง signed URL ได้ครบ 1,254 รูปของ Self audits และทดสอบ download ตัวอย่าง 3 รูปเป็น WebP สำเร็จ; อีก 61 รูปเป็น Master audit และถูกปฏิเสธต่อ Viewer ตาม policy ที่ตั้งใจไว้. Dashboard สร้าง `.emptyFolderPlaceholder` 0 bytes ไว้ 1 object; ไม่ถูกอ้างโดย audit และยังไม่ได้ลบ. staging/manifest ชั่วคราวใน `%TEMP%` ถูกลบหลังตรวจสอบครบ
+
+**อัปเดต Audit writes (2026-12-18; local code only):** เพิ่ม migration draft `supabase/migrations/20261218100000_audit_writes.sql` และต่อแบบประเมินเข้ากับ `NiseSupabase.saveAudit`. Flow เตรียม/อัปเดต Draft, เขียน scores/notes และ pending attachment metadata ผ่าน RPC, แปลงภาพเป็น WebP แล้วอัปโหลดลง private bucket, จากนั้น finalize เป็น Submitted; ใช้ submission UUID ที่เก็บกับ local draft เพื่อให้ลองส่งซ้ำได้ และคง local draft ไว้เมื่อขั้นตอนใดล้มเหลว. Reader ตัด Draft และ pending/failed attachments ออกจากรายงาน. RPC แปลง BU ของผู้ประเมิน `G1`–`G4` ให้ตรงกับ BU ของไลน์ `NYG1`–`NYG4` ก่อนตรวจสิทธิ์. Viewer read grant สำหรับ `workflow_status` ใน `20261218090000_public_audit_workflow_status.sql` ผู้ใช้รันด้วยตนเองใน SQL Editor แล้ว; Audit write migration ยังเป็น local only. Node tests ทั้งหมดผ่าน. **ยังไม่ได้รัน Audit write migration, ยังไม่มีการทดสอบเขียนข้อมูล Production และไม่ deploy/เปิด Production writes.** ขอบเขตนี้ยังไม่รวมการเขียน Action Plan; ต้องตรวจ SQL กับ PostgreSQL, role/RLS, Storage upload/finalize, backup/restore และ rollback ก่อนขออนุมัติแยก
+
+**อัปเดตข้อกำหนดจากเจ้าของงาน (2026-12-15 และยืนยันเพิ่มเติมภายหลัง):** ยืนยันความหมายของ `date`, `ts`, KPI fields, Multi-skill และ `ext`; ยืนยันว่า `data/auditor.json` เป็น roster ที่ครบถ้วน ณ ปัจจุบันและแก้ไขเพิ่ม/ลบได้; ต้องรองรับผู้ประเมินหลายคนโดยเลือกจาก roster และผูกกับ auditor master พร้อมเก็บชื่อ snapshot; audit ทุกใบต้องอ้างอิง assessment version; ระบุความสัมพันธ์ Action Plan/รูปและสิทธิ์ Viewer ในหัวข้อ 2.2 และ 2.8. ภายหลัง owner อนุมัติ Production import จาก snapshot ปัจจุบัน และการนำเข้าเสร็จแล้ว; การอนุมัตินี้ไม่ใช่การอนุมัติให้เปิด production writes หรือถือว่า frontend cutover เสร็จ
 
 ## ขอบเขตและหลักการ
 
 - ดูคำอธิบายข้อมูลและสูตรคำนวณ NiSE ได้ที่ [docs/score-calculation.md](docs/score-calculation.md)
-- เว็บใหม่อ่านข้อมูลเท่านั้น ห้ามบันทึกหรือแก้ไขข้อมูลต้นทาง
-- ใช้ JSON ที่สร้างจากข้อมูล GAS/Sheets เป็นแหล่งข้อมูลสำหรับรายงาน
-- แสดงข้อผิดพลาดเมื่อไฟล์หาย อ่านไม่ได้ หรือมีรูปแบบไม่ถูกต้อง ห้ามแทนข้อมูลจริงด้วยข้อมูลตัวอย่างโดยไม่แจ้งผู้ใช้
-- รักษารูปแบบรายงานและการคำนวณเดิมเท่าที่ข้อมูล Static รองรับ
+- Frontend ปัจจุบันอ่านรายงานจาก Supabase; Audit submission ใช้ Auth/RPC/Storage และผู้ใช้ยืนยันว่าเคยบันทึก Audit สำเร็จแล้ว
+- การเปลี่ยน production write behavior, schema, role/RLS หรือ data import ต้องผ่านการทดสอบและอนุมัติแยกตามความเสี่ยง
+- แสดงข้อผิดพลาดเมื่อ Supabase query ล้มเหลวหรือข้อมูลไม่ครบ ห้ามแทนข้อมูลจริงด้วยข้อมูลตัวอย่างโดยไม่แจ้งผู้ใช้
+- รักษารูปแบบรายงานและการคำนวณเดิม พร้อมตรวจ report parity กับ snapshot ก่อน deploy
 - แยก HTML, CSS, JavaScript และไฟล์ภาษาออกจากกันตามข้อกำหนดใน `agent.md`
 - ดำเนินงานตามขั้นที่เจ้าของงานอนุมัติ; ขั้นที่ 1–4 ดำเนินการและตรวจสอบแล้ว
 - งานเตรียมบ้านในระยะที่ 2 ต้องไม่ทำให้เว็บปัจจุบันเขียนข้อมูลหรือแสดงข้อมูลจริงที่ผู้ใช้ไม่มีสิทธิ์เห็น
 - การเลือกฐานข้อมูล, การเปิดระบบ Authentication/Authorization, การย้ายข้อมูล และการเปิดโหมดเขียน ต้องผ่านจุดอนุมัติแยกจากกัน
 
-## สถานะข้อมูลใน workspace ที่ตรวจล่าสุด
+## Historical inventory ของข้อมูล migration ใน workspace
+
+ตัวเลขและข้อสังเกตในหัวข้อนี้เป็น snapshot ของไฟล์ migration ในเครื่อง ไม่ใช่สถานะ live ของ Production หรือแหล่งข้อมูล runtime หลัง cutover.
 
 - `data/manifest.json` ปัจจุบันระบุ `g1.json` และ `g3-supplement.json`; ไม่มี `g2.json`, `g3.json`, `g4.json`, `trm.json` หรือ `ea.json`
 - ตรวจซ้ำจาก working tree เมื่อ 2026-12-17: `g1.json` มี 387 records (Self 367, Master 20), IDs ไม่ซ้ำ และมี 58 IDs ที่ขึ้นต้น `G3S-`; Self ทั้ง 367 รายการมี `date`/`ts` และไม่มีวันที่ไม่ตรงกัน; aliases 68 รายการชี้ไปยัง audit ที่มีอยู่ครบ; `g3-supplement.json` ปัจจุบันเป็น array ว่าง ตัวเลข inventory ในหัวข้อขั้นที่ 1 ด้านล่างเป็น snapshot เก่าและไม่ใช่ baseline ปัจจุบัน
@@ -28,7 +43,12 @@
 - ผู้ประเมินเดิมมี 116/367 audit records ที่ข้อความชื่อ match กับ roster แบบ exact; อีก 251 records มีข้อความเดิมที่ไม่ match (รวมชื่อกลุ่ม/ข้อความอิสระ) ตามคำยืนยันเจ้าของงานต้องย้าย records เหล่านี้ครบ โดยเก็บค่าเดิมใน `auditor_snapshot` ห้ามทิ้ง แยกชื่อ หรือเดา ID; `auditor_id` เป็น optional mapping เพิ่มเติมเท่านั้น และ auditor สำหรับการประเมินใหม่ต้องเลือกจาก roster
 - เพิ่ม `migration_dry_run.py` สำหรับตรวจ snapshot/checksum, compare IDs/fields กับ Git ref, ตรวจข้อมูลหลัก/รูป/aliases และรายงาน auditor snapshot ที่ map ไม่ได้โดยไม่เขียนฐานข้อมูล; รายงานรอบนี้ไม่มี errors และมี external photo 1 รายการที่เจ้าของงานอนุมัติให้เลื่อน upload
 - เพิ่ม `migration_sql_export.py` และสร้าง `supabase/seeds/20261217_initial_import.sql` จาก snapshot ปัจจุบัน มี SQL สำหรับ audits, scores, notes, actions, attachment metadata, roster/line masters และ aliases; มี snapshot guard และไม่ upload ไฟล์/ไม่ execute SQL
-- เริ่มทำ staging schema แบบ local ใน `supabase/migrations/20261216000000_initial_schema.sql` แล้ว; SQL/PL/pgSQL ผ่าน parser syntax check แต่ยังไม่ได้ apply หรือทดสอบกับ PostgreSQL runtime; ไม่มีการ import ข้อมูล; ทุกตารางเปิด RLS แบบไม่มี policy จึงปิดการเข้าถึง client ไว้ก่อน; เครื่องนี้ไม่มี Supabase CLI/psql และ Docker daemon ไม่ทำงาน
+- Apply `supabase/migrations/20261216000000_initial_schema.sql` ไปยัง Supabase Staging เมื่อ 2026-12-17. ภายหลัง owner สร้าง Supabase Production project `rndljghkfqgkqbvrchys`; migrations `20261217180000` (Employee ID) และ `20261217190000` (จำกัดการอ่าน master data) ถูก apply บน Production แล้ว
+- `supabase/tests/auth_rls_smoke.sql` ผ่านบน Production ใน transaction ที่ rollback fixtures ทั้งหมด; Viewer อ่านรายงานแบบ read-only แต่ไม่เห็น Draft และอ่าน `auditors`, `lines`, `assessment_criteria` โดยตรงไม่ได้; REST ด้วย publishable key ตรวจว่า master tables คืน 0 rows ขณะที่ report tables อ่านได้
+- Owner อนุมัติ Production import จาก snapshot SHA-256 `a6c2aaa867d89217c0233f50d7c461f6562ac67464030495effca7445ebdb1cf`; import แบบ idempotent เสร็จแล้ว: audits 387, scores 28,251, auditors 16, lines 35, assessment version 1 / criteria 73, notes 1,773, actions 20, attachment metadata 1,316, aliases 68. ข้อมูล Auditor เดิมที่จับคู่ roster ไม่ได้ยังเก็บ `auditor_snapshot`; รูปจริงยังไม่ได้ upload (มี metadata 1,315 references และ 1 รายการภายนอก/ไม่มีไฟล์ในเครื่อง)
+- เพิ่ม `supabase-client.js` สำหรับ Auditor sign-in และ role/roster lookup; publishable key ตั้งค่าแล้วและ Admin role mapping active. `supabase-data-reader.js` และ `app.js` ใช้ Supabase สำหรับ report reads; Viewer ใช้ active line choices จาก `public_assessment_line_choices` รวมกับไลน์จากประวัติรายงาน โดยไม่อ่าน `lines` โดยตรง; หลัง Auditor sign-in จึงโหลด roster/line masters. ปุ่มบันทึกยัง disabled; Auditor sign-in end-to-end, Admin UI/Auth และ report parity ใน browser ยังต้องตรวจ. Employee ID แบบ optional จาก `data/auditor.json` ถูกเพิ่มใน schema/import
+- Apply `20261217200000_public_assessment_structure.sql` ไปยัง Production แล้ว; view เปิดเฉพาะ metadata ที่ใช้คำนวณโดยไม่เปิดข้อความ criteria และ Viewer ไม่มีสิทธิ์อ่าน Auditor snapshots หรือ `audit_auditors`. `supabase/tests/auth_rls_smoke.sql` รันสำเร็จใน transaction ที่จบด้วย rollback; REST count ตรวจตรงกับ import inventory. การเปิดอ่าน report ผ่าน adapter ยังต้องผ่านการตรวจ parity และ UX ก่อน deploy
+- Apply `20261217220000_public_assessment_line_choices.sql` ไปยัง Production หลังเจ้าของงานอนุมัติ; Viewer เห็นเฉพาะ BU/ชื่อไลน์/หัวหน้าของไลน์ Active 29 รายการผ่าน view. REST ยืนยัน NYG2 Line 52 อยู่ในรายการ และ `lines` โดยตรงยังคืน 0 rows; ทดสอบ local UI เห็น Line 52 และเรียก Auditor sign-in ก่อนเริ่ม Audit
 - มีไฟล์ JSON ระดับ `data/` ได้แก่ `g1.json`, `g3-supplement.json`, `audit-id-aliases.json`, `audit-findings.json`, `assessment.json`, `line.json`, `auditor.json` และ `manifest.json`; รูปหลักฐานอยู่ใน `data/audit_photos/`
 - `data/line.json` มี 35 รายการและ active ทั้งหมด; `data/auditor.json` มี roster 16 รายการและเจ้าของงานยืนยันว่าครบถ้วน ณ 2026-12-15 โดยสามารถเพิ่ม/ลบรายการได้; ต้องบันทึก snapshot/สถานะให้ประวัติ audit เดิมยังอ้างอิงได้
 - `data/audit-findings.json` เป็น normalized sidecar ที่ Static UI ใช้อยู่ในปัจจุบัน ไม่ใช่ source of truth สำหรับ migration; ตามการตัดสินใจ 2026-12-16 จะไม่ import หรือ reconcile ไฟล์นี้เป็นตาราง findings แยก
@@ -77,13 +97,13 @@
 
 - ย้าย CSS, JavaScript และ dictionary ภาษาออกจาก `index.html` เป็น `styles.css`, `data-reader.js`, `locales.js` และ `app.js`
 - หน้าเริ่มต้นเป็น Overview สำหรับเลือก BU; รายงานเริ่มช่วงวันที่จากวันที่ล่าสุดใน JSON (`2026-12-11` ตาม snapshot ที่ตรวจ)
-- ปิด route และซ่อน UI แบบประเมิน; มี Admin prototype สำหรับช่วยพัฒนาหน้าและตรวจ flow ต่อไปจน backend authentication พร้อม โดยไม่ถือเป็นระบบยืนยันตัวตน; QR controls ถูกถอด และ Executive เปิดได้โดยไม่ต้องใช้รหัส Admin
+- ปิด route และซ่อน UI แบบประเมิน; Admin sign-in ใช้ Supabase Auth และตรวจ active `admin` role จาก `app_user_roles`; QR controls ถูกถอด และ Executive เปิดได้โดยไม่ต้องใช้สิทธิ์ Admin
 - จำกัด `call()` ไว้เฉพาะ `getConfig`, `getAudits`, `getKPI` และ `getActions`; operation อื่นถูกปฏิเสธ
 - คง Daily, Line Result, Action Plan, Summary W/M และ Executive ในโหมดอ่านอย่างเดียว; ปิดช่องแก้ Action และ KPI
 - มี `data/auditor.json` 16 roster entries ซึ่งเจ้าของงานยืนยันว่าครบถ้วน ณ 2026-12-15 และ `data/line.json` 35 active lines; ก่อน migration ให้ reconcile IDs/สถานะ roster และ line master กับ source-of-truth โดยไม่ตีความ roster ว่าเป็นบัญชี Auth
 - แจ้งผู้ใช้เมื่อโหลดข้อมูล Static ไม่สำเร็จ และไม่มีข้อมูลตัวอย่างเป็น fallback
 
-**จุดตรวจ:** ไม่พบ `google.script.run`, `DEMO` หรือปุ่ม QR; มีปุ่ม/ล็อกอิน Admin prototype สำหรับการพัฒนาเท่านั้น; reader อนุญาตเฉพาะ operations อ่านข้อมูล
+**จุดตรวจ:** ไม่พบ `google.script.run`, `DEMO` หรือปุ่ม QR; Admin ไม่ใช้รหัสผ่าน/role ที่กำหนดใน client; report reader อนุญาตเฉพาะ operations อ่านข้อมูล
 
 ### ขั้นที่ 4: ตรวจสอบผลลัพธ์และถดถอย — เสร็จแล้ว
 
@@ -99,7 +119,7 @@
 
 ## แผนระยะที่ 2: เตรียมระบบให้พร้อมก่อน Migration
 
-เจ้าของงานเลือก Supabase (PostgreSQL + Auth + Storage) และ Cloudflare Pages แล้ว; รายละเอียด schema, Free Plan, compression/retention และขั้นตอน migration ในส่วนนี้เป็นแผนดำเนินงานที่ต้องยืนยันตามจุดอนุมัติ ไม่ใช่การอนุมัติให้ย้าย production data, เปิดการเขียน หรือลบรูปจริง เว็บปัจจุบันยังคง Read-only
+เจ้าของงานเลือก Supabase (PostgreSQL + Auth + Storage) และ Cloudflare Pages แล้ว; Production database schema และ snapshot import ได้รับอนุมัติและดำเนินการแล้ว. รายละเอียด Free Plan, compression/retention, การเชื่อม frontend, การเปิดเขียน และการลบรูปจริงยังเป็นงานแยกที่ต้องผ่านจุดตรวจรับ/อนุมัติ เว็บปัจจุบันยังคง Read-only
 
 ### 2.1 สถาปัตยกรรมเป้าหมายที่เลือก
 
@@ -110,18 +130,19 @@
 **สถาปัตยกรรมเป้าหมาย:**
 
 ```text
-Viewer (ไม่ต้อง sign-in; เข้าถึงได้เฉพาะรายงานที่อนุมัติให้เปิดเผย)
-  └── Cloudflare Pages ── Supabase PostgreSQL (public-safe read policies/views)
+Viewer (ไม่ต้อง sign-in; อ่านรายงานแบบ read-only)
+  └── Cloudflare Pages ── Supabase PostgreSQL (anonymous read-only policies เฉพาะ report data)
 
-Auditor/Admin (ต้อง sign-in)
+Auditor (sign-in เฉพาะ workflow ประเมิน) / Admin (sign-in)
   └── Cloudflare Pages ── Supabase Auth + PostgreSQL + private Storage
 ```
 
 - การเข้าถึงข้อมูลจาก browser ใช้ publishable/anon key ร่วมกับ RLS ที่ทดสอบแล้วเท่านั้น; ห้ามใส่ `service_role` key, database password หรือ secret ในไฟล์ frontend, GitHub repository หรือ build artifact
-- Viewer ไม่ต้อง sign-in ตามที่เจ้าของงานกำหนด; ต้องถือว่าข้อมูลที่ Viewer อ่านได้เป็นข้อมูลที่เปิดเผยต่อผู้ใช้อินเทอร์เน็ตทั่วไป และอนุญาตด้วย RLS/view เฉพาะ field/records ที่ผ่านการจัดชั้นข้อมูลแล้ว ไม่ใช้การซ่อน UI เป็น security boundary
-- Auditor/Admin ต้อง sign-in และถูกบังคับสิทธิ์ที่ฐานข้อมูล/API; bucket รูปหลักฐานคงเป็น private และไม่เปิด listing/อ่านตรงจาก Storage ให้ Viewer; Viewer อาจเห็นเฉพาะรูปที่เจ้าของงานอนุมัติไว้ในรายงาน ผ่านเส้นทางส่งรูปที่จำกัดเฉพาะ object ที่ได้รับอนุญาต (เช่น signed URL ระยะสั้น) โดยต้องถือว่ารูป/URL เหล่านั้นเปิดเผยต่อสาธารณะได้
+- Viewer ไม่ต้อง sign-in; RLS ให้ anonymous อ่าน report data แบบ read-only และซ่อน Draft. ไม่อนุญาตให้อ่านตาราง `lines`, `auditors`, `assessment_criteria` โดยตรง; ยกเว้น view `public_assessment_line_choices` ที่เปิดเฉพาะ BU/ชื่อไลน์/หัวหน้า ของไลน์ Active เพื่อให้เลือกไลน์ได้ก่อน sign-in. ข้อคำถาม/เนื้อหา criteria และหน้า Line Model สำหรับจัดการ master ยังคงซ่อน. การป้องกัน master data ต้องครอบคลุม static JSON assets ด้วย ไม่ใช่เฉพาะ Supabase
+- Auditor ใช้บัญชีส่วนตัว Email + Password เมื่อเริ่ม workflow ประเมิน; Admin ใช้บัญชีแยก; สิทธิ์เขียนบังคับด้วย Auth/RLS ไม่ใช่ client-side state
+- Viewer อ่าน metadata รูปได้ตามรายงาน; Storage bucket/การอ่านไฟล์จริงยังไม่ตั้งค่าและต้องทดสอบแยกก่อนนำรูปขึ้นระบบ
 - ใช้ migration files ที่ version control ได้สำหรับ schema; มี dev/staging/prod แยกกันและใช้ secrets แยกตาม environment
-- ก่อนนำข้อมูลจริงเข้า ให้ทำ proof of concept ที่ทดสอบ public Viewer โดยไม่ sign-in, Auth/RLS ของ Auditor/Admin, query รายงานหลัก, การอัปโหลด/อ่านรูป และค่าใช้จ่ายโดยประมาณ; การเลือกแพลตฟอร์มนี้ไม่ได้เท่ากับอนุมัติ production migration หรือเปิดระบบเขียน
+- Production import, RLS smoke test และ Viewer report reader เสร็จแล้ว; ทดสอบตัวเลือกไลน์ Active จาก Production รวม NYG2 Line 52 บน local UI แล้ว. ขั้นถัดไปคือยืนยัน report parity ให้ครบ, พิสูจน์ว่าไม่มี master data ที่ต้องซ่อนถูกโหลดจาก static JSON, ทำ Auth/RLS tests สำหรับ Auditor/Admin, ทดสอบ Storage upload/read และตรวจค่าใช้จ่าย ก่อนเปิด write workflow
 - ใช้ Supabase Free Plan ในช่วงเริ่ม production ประมาณ 3 เดือน แล้ววางแผนย้าย PostgreSQL, Auth และไฟล์ใน Storage ไปยัง server ของบริษัท; Cloudflare Pages คงเป็น frontend ตามแผนปัจจุบัน เว้นแต่บริษัทกำหนดอย่างอื่น
 - ก่อนเริ่ม production ต้องยืนยัน server ปลายทางของบริษัท (ผู้ดูแล, PostgreSQL version/การเชื่อมต่อ, Auth/SSO, object/file storage, backup และ network/security); ออกแบบ schema และ export process ให้พกพาได้ และซ้อมย้ายก่อนครบช่วง 3 เดือน
 - ตรวจสอบ limits, pricing, backup/recovery และนโยบาย Supabase Free Plan ณ เวลาจะเริ่มใช้จริง; ห้ามถือว่าเพดาน Free Plan คงที่หรือรองรับ production ได้โดยไม่ตรวจสอบ
@@ -130,17 +151,17 @@ Auditor/Admin (ต้อง sign-in)
 
 | บทบาท | สิทธิ์ที่เสนอ |
 |---|---|
-| ผู้ชม (Viewer) | ไม่ต้อง sign-in; เข้าถึง Assess แบบอ่านอย่างเดียว, Daily report, Line results, Action plan, Summary และ Executive; อนุญาตให้แสดงชื่อ Auditor, ผู้รับผิดชอบ Action, รายละเอียด Action, due date/status และรูปหลักฐานในรายงาน; ไม่มีสิทธิ์สร้าง แก้ไข หรือลบข้อมูล และไม่มีสิทธิ์เข้าหน้า Assessment criteria master โดยตรง (แต่ดู criteria snapshot ที่แสดงใน audit ได้ตามขอบเขต read-only) |
-| Auditor | ต้อง sign-in; ดูแบบประเมินที่ได้รับมอบหมาย, กรอกและส่งผลประเมิน, แนบหลักฐาน; แก้ไข Draft ของตนได้ แต่หลังส่งแล้วถูกล็อก |
-| Admin | จัดการผู้ใช้และการกำหนดบทบาท, เปิด/ปิดการใช้งาน, จัดการแบบประเมิน/จำนวนคำถาม/เวอร์ชันแบบประเมิน, กำหนด auditor และการตั้งค่าระบบ; ไม่ควรแก้ผล audit โดยไม่มีประวัติการเปลี่ยนแปลง |
+| ผู้ชม (Viewer) | ไม่ต้อง sign-in; อ่าน Daily report, Line results, Action plan, Summary และ Executive; หน้า Assess แสดงตัวเลือกไลน์ Active และต้องยืนยัน Auditor ก่อนเริ่มประเมิน; ไม่มีสิทธิ์สร้าง แก้ไข หรือลบข้อมูล; ซ่อนหน้า Line Model สำหรับจัดการ master, Auditor roster และข้อความ criteria |
+| Auditor | มีบัญชีส่วนตัว; ดูรายงานได้โดยไม่ต้องกรอกรหัส แต่ต้องยืนยันบัญชี/รหัสเมื่อเข้า workflow ทำแบบประเมิน; เลือก auditor จาก roster, แก้ Draft ของตนได้ และหลังส่งแล้วถูกล็อก |
+| Admin | มีบัญชี Admin แยกต่างหาก; จัดการผู้ใช้และการกำหนดบทบาท, เปิด/ปิดการใช้งาน, จัดการแบบประเมิน/จำนวนคำถาม/เวอร์ชันแบบประเมิน, กำหนด auditor และการตั้งค่าระบบ; ไม่ควรแก้ผล audit โดยไม่มีประวัติการเปลี่ยนแปลง |
 
 - ใช้หลัก least privilege และ deny-by-default; Admin ไม่ควรถูกกำหนดจากค่าที่ผู้ใช้แก้เองได้
 - ใช้ role assignment ฝั่ง server/database และ RLS; แยกการตั้งค่าแบบประเมินกับผลที่บันทึกแล้ว เพื่อให้การเปลี่ยนแบบสอบถามในอนาคตไม่เปลี่ยนความหมายของ audit เก่า
 - กำหนดสถานะ audit (Draft, Submitted/Locked, Reopened) ให้ Auditor แก้ไข Draft ได้เท่านั้น; หลังส่งแล้ว Admin เป็นผู้ปลดล็อก โดยบันทึกผู้ปลดล็อก, เวลา, เหตุผล และประวัติค่าก่อน/หลังการแก้ไข
 - กำหนดให้มีผู้ดูแลระบบอย่างน้อยสองบัญชี, ขั้นตอนเชิญ/ปิดบัญชี และการกู้คืนสิทธิ์โดยไม่พึ่งการแก้ role ผ่าน client
-- เนื่องจาก Viewer ไม่ต้อง sign-in ข้อมูลที่ API/RLS เปิดให้ role `anon` อ่านได้ถือว่าเปิดเผยต่อสาธารณะ; เจ้าของงานอนุมัติให้รายงานแสดงชื่อ Auditor, ผู้รับผิดชอบ/รายละเอียด Action, due date/status และรูปหลักฐานแล้ว แต่ก่อน production ยังต้องตรวจ row/record scope และเนื้อหารูปจริงว่าไม่มีข้อมูลที่ห้ามเผยแพร่
-- รายการหน้า Viewer และ field ที่อนุญาตยืนยันแล้ว แต่สิทธิ์ต้องจำกัดไว้ที่ public-safe views/RLS ไม่ใช่เปิดตาราง master; การเปิดชื่อ Auditor/owner และรูปหลักฐานถือเป็นการเปิดเผยต่อผู้ใช้อินเทอร์เน็ตทั่วไป
-- แยกหน้า Assessment criteria master ออกจาก criteria snapshot ของ audit: Viewer ห้ามเข้าถึงหน้า/รายการ master โดยตรง แต่เจ้าของงานอนุมัติให้แสดงข้อความเกณฑ์ที่ผูกกับ assessment version ภายในหน้า Assess แบบ read-only เพื่อให้ดูผลประเมินย้อนหลังได้
+- Viewer ไม่มีรหัสผ่าน จึงเข้าถึง report data ได้ทุกคนที่เข้าถึง URL; ซ่อน Line Model management, Auditor roster และข้อความ Assessment criteria ทั้งจาก API และไฟล์ static. อนุญาตเฉพาะ active line-choice view ที่คืน BU/ชื่อไลน์/หัวหน้า; ห้ามเปิดตาราง master โดยตรง
+- Auditor ใช้บัญชีส่วนตัวแบบ Email + Password; ไม่ต้องลงชื่อเข้าใช้เพื่อดูรายงาน แต่ต้องยืนยันตัวตนเมื่อเข้า workflow ทำแบบประเมิน; Admin เป็นบัญชีแยกและเป็นผู้จัดการ role/account
+- แม้ผู้ใช้รู้จักกันในทีม การกำหนดสิทธิ์เขียนยังต้องบังคับที่ฐานข้อมูล/API; Viewer ไม่มีสิทธิ์เขียน ส่วน Auditor/Admin ทำได้ตาม workflow และ role ที่กำหนด
 
 ### 2.3 UX/UI, Responsive และการเข้าถึง
 
@@ -167,7 +188,7 @@ Auditor/Admin (ต้อง sign-in)
 - เมื่อเพิ่ม Auth: เปิด RLS ทุกตาราง/พื้นที่เก็บไฟล์ที่ browser เข้าถึงได้, ทดสอบทั้ง allow/deny cases ของแต่ละ role และป้องกันการยกระดับสิทธิ์ด้วยการแก้ request/client state
 - ห้ามเก็บ credential, token ระยะยาว หรือข้อมูลลับใน repository; ใช้ environment secrets ของ Cloudflare/GitHub และหมุน secret หากเคยเผยแพร่
 - เพิ่ม validation ฝั่ง server/database, rate limiting ที่เหมาะสม, file type/size checks สำหรับรูป, จำกัดการเข้าถึงไฟล์, และ audit log สำหรับการเปลี่ยนบทบาท/แบบประเมิน/ผล audit
-- จัดทำ backup/restore และทดสอบกู้คืนก่อนนำ production data เข้า; กำหนดเจ้าของการตอบสนองเมื่อมีการเข้าถึงผิดปกติ
+- จัดทำ backup/restore และทดสอบกู้คืนก่อนเปิด production writes; กำหนดเจ้าของการตอบสนองเมื่อมีการเข้าถึงผิดปกติ
 - Storage bucket หลักฐานชื่อ `audit-evidence` ต้องเป็น private; จำกัด MIME type เป็น WebP และกำหนด file-size limit หลังทดสอบรูปหลักฐานจริง; อ่านรูปผ่าน authenticated access หรือ signed URL อายุสั้นตามนโยบาย
 - การลบไฟล์ที่ใช้ `service_role` ต้องทำจากเครื่องมือ/สภาพแวดล้อมที่ปลอดภัยหรือ server-side เท่านั้น; ห้ามส่ง key ไป frontend แม้หน้า Admin จะต้องเป็นผู้เริ่มคำสั่งลบ
 
@@ -202,13 +223,13 @@ Auditor/Admin (ต้อง sign-in)
    - Action Plan ผูกกับ audit และ topic โดยตรง (audit_id + topic_no); รูปหลักฐานอ้างอิง audit/topic/action ตามข้อมูลต้นทาง โดยเก็บ metadata/reference ใน DB และไฟล์ใน object storage ไม่เก็บ Base64 ในตารางหลัก
 3. **กำหนดวิธีนำเข้ารูป:** รูปใหม่ต้องผ่าน client-side compression ก่อน upload; รูปเก่าจาก Drive ต้องประเมินการดึง/แปลงรูปและสิทธิ์เข้าถึงเป็นงาน migration แยก พร้อมรายงานรูปที่หายหรือจับคู่ไม่ได้
 4. **ทำ migration แบบทำซ้ำได้:** สร้าง importer ที่มี dry-run, validation, error report และ idempotency; เก็บ source ID เพื่อ trace กลับ, ตรวจ duplicate/conflict และบันทึก mapping ของไฟล์/รูป โดยไม่เขียนทับข้อมูลต้นทาง
-   - ระหว่างพัฒนาให้ JSON/ไฟล์ต้นทางเป็น source of truth ต่อไป; ไม่ sync production data เข้าฐานระหว่างที่ข้อมูลยังเปลี่ยน
+   - **แนวทางในช่วงก่อน cutover (ประวัติ):** JSON/ไฟล์ต้นทางเคยเป็น source of truth; หลัง cutover ให้ Supabase เป็น source of truth และห้ามแก้ข้อมูล production ขนานในไฟล์ local
    - ทุก dry-run อ่านไฟล์ตาม manifest ล่าสุดและบันทึก SHA-256 ของ manifest/ไฟล์ต้นทางกับเวลาที่ตรวจ เพื่อให้รู้ว่ารายงานอ้างอิง snapshot ใด; สรุป added/changed/unchanged/missing records และเปรียบเทียบ source ID, scores/KPI, actions และ photo references
    - ใช้ `(source_system, source_id)` เป็น idempotency key; hash record เดิมไม่เปลี่ยนให้เป็น no-op, ถ้า ID เดิมแต่เนื้อหาเปลี่ยนให้รายงานความต่างและเก็บ revision/หลักฐานก่อน apply; การไม่พบ ID ใน snapshot รอบใหม่ห้ามตีความเป็นคำสั่งลบ
-   - ข้อมูลปัจจุบันมีจำนวนไม่มาก จึงแนะนำ full import จาก snapshot สุดท้ายหลัง freeze แทนการทำ live sync ต่อเนื่อง; ให้รองรับ retry/import ซ้ำอย่างปลอดภัย แต่ไม่เปิด production import จนเจ้าของงานตรวจ dry-run และอนุมัติ
+   - Production initial import จาก snapshot ที่ owner อนุมัติเสร็จแล้ว; การ re-import หรือแก้ข้อมูล production รอบถัดไปต้อง dry-run, รายงานความต่าง และได้รับอนุมัติใหม่; ไม่ทำ live sync ต่อเนื่องจาก JSON/GAS
 5. **Reconcile:** เปรียบเทียบ record counts, unique IDs, คะแนน, KPI/report aggregates, Action Plan และภาพตัวอย่างระหว่างต้นทางกับฐานใหม่; เจ้าของงานลงนามรับรองผล
 6. **Staging และ pilot:** ทดสอบ Viewer/Auditor/Admin, RLS, แบบประเมินเวอร์ชันใหม่, upload, การแก้ไขตามสถานะ, การ restore และรายงานกับข้อมูลที่ปกปิดหรืออนุมัติแล้ว
-7. **Cutover:** เลือกช่วง freeze/แหล่งข้อมูลหลัก, สำรองและ reconcile รอบสุดท้าย, เปลี่ยน frontend ไป API/database, เฝ้าดู error/metrics และเตรียม rollback; คงต้นทาง GAS/Sheets แบบ read-only ตามช่วงเวลาที่ตกลงจนยืนยันระบบใหม่
+7. **Cutover (แผนที่ดำเนินการแล้วตามเจ้าของงาน):** เลือกช่วง freeze/แหล่งข้อมูลหลัก, สำรองและ reconcile รอบสุดท้าย, เปลี่ยน frontend ไป Supabase, เฝ้าดู error/metrics และเตรียม rollback; สถานะ Cloudflare frontend ล่าสุดให้ยึด release status ด้านบนและ `docs/cloudflare-pages.md`. การนำ source files ออกจาก artifact ปัจจุบันไม่ลบข้อมูลที่เคย push ใน Git history
    - ก่อน freeze เจ้าของงานยังเพิ่ม/แก้ข้อมูลต้นทางได้ตามปกติ; ระหว่าง freeze ให้หยุดแก้ source ชั่วคราวและสร้าง snapshot final พร้อม checksum
    - ทำ dry-run จาก snapshot final, ตรวจ exceptions และยืนยันรายงาน reconciliation ก่อน import; ถ้าต้องแก้ข้อมูลระหว่าง freeze ให้สร้าง snapshot/checksum ใหม่และรัน dry-run/reconciliation ซ้ำ
    - หลัง backend เป็น source of truth แล้ว ให้หยุดแก้ JSON ต้นทาง; ถ้าจำเป็นต้องเปลี่ยนกลับชั่วคราว ต้องกำหนดเจ้าของข้อมูลและนำ delta กลับเข้าระบบใหม่อย่างชัดเจน ห้ามแก้สองฝั่งพร้อมกัน
@@ -224,7 +245,7 @@ Auditor/Admin (ต้อง sign-in)
 - `ext` เป็นแหล่งที่มา/ตัวบ่งชี้ external WEB; ค่าว่างคือไม่ระบุ และไม่จำเป็นต้องนำเข้าใน schema ระยะแรก
 - คะแนน checklist ปัจจุบันมี 73 เกณฑ์; ให้ยึดพฤติกรรมจากโค้ดเป็น baseline: `null` ไม่รวมในตัวหารของ `ratio` และหัวข้อที่ทุกค่าเป็น `null` คืน `null` ก่อนที่ aggregate จะใช้ logic เดิมของรายงาน; ห้ามอนุมานหรือเปลี่ยน semantics เป็น `null = 0` โดยไม่อนุมัติ
 - ผู้ประเมินรองรับหลายคนในอนาคต แต่เลือกจาก auditor master เท่านั้น; ข้อมูลประวัติต้องมี ID reference และชื่อ snapshot
-- Viewer เปิดหน้า Assess แบบ read-only โดยเห็น criteria snapshot ของ audit, Daily report, Line results, Action plan, Summary และ Executive ได้; อนุญาตให้รายงานแสดงชื่อ Auditor, ผู้รับผิดชอบ/รายละเอียด Action, due date/status และรูปหลักฐาน; ไม่เปิด Line model, Auditor master หรือหน้า Assessment criteria master โดยตรง
+- Viewer เปิดรายงานโดยไม่ต้อง sign-in และเห็นเฉพาะรายการไลน์ Active (BU/ชื่อไลน์/หัวหน้า) เพื่อเริ่ม workflow; เมื่อเลือกไลน์ต้องเข้าสู่ระบบ Auditor ก่อนเห็นแบบประเมิน/เริ่ม Audit. Viewer ไม่เห็นหน้า Line Model management, Auditor roster หรือข้อความ criteria และไม่มีสิทธิ์เขียน
 - issue list สำหรับการแสดงผล derive จากคะแนน/criteria/note; Action Plan และรูปเก็บแยกตาม audit/topic/action โดยไม่ต้องมี findings table ซ้ำ
 
 ### 2.9 การจัดการรูปหลักฐานและการเก็บรักษา 3 เดือน
@@ -311,35 +332,35 @@ ORDER BY a.closed_at ASC;
 | A | UX/UI + responsive audit และจัดอันดับ bug | รายการปัญหาพร้อมภาพ/หน้าจอ, severity, ผู้ใช้ที่ได้รับผลกระทบ และ acceptance criteria | อนุมัติ backlog ก่อนปรับหน้าจอเป็นชุด |
 | B | GitHub, secret hygiene, CI และ Cloudflare Preview | เจ้าของงาน push repository; ตรวจ secret ก่อน push, checks ผ่าน, Preview deployment ใช้งานได้และ rollback ได้ | เจ้าของงานจัดการ GitHub; อนุมัติก่อน production deploy |
 | C | Design system, Light/Dark และ responsive improvements | token, palette ที่ผ่าน contrast, ตรวจหน้า/ตารางที่ตกลงบนมือถือ/desktop; รายงานเดิมไม่ถดถอย | รีวิว UX/UI ก่อน merge แต่ละชุด |
-| D | Supabase schema/Auth/RLS proof of concept และ threat/permission model | schema ที่ไม่ซ้ำของเดิม, RLS test matrix, Viewer/Auditor/Admin allow/deny tests และข้อจำกัด | อนุมัติ staging-only PoC ด้วยข้อมูลทดสอบ/ปกปิดแล้ว; production schema, งบประมาณ, backup/restore และ migration ต้องอนุมัติแยก |
-| E | Image compression และ private Storage | ทดสอบ JPEG/PNG → WebP, orientation/EXIF, ความชัด/ขนาด, upload/read policies และ metadata | อนุมัติ acceptance criteria และ bucket limits ก่อนใช้ข้อมูลจริง |
+| D | Supabase schema/Auth/RLS และ threat/permission model | Schema, RLS policies, migration `20261217200000`, Production Viewer REST checks และ rollback-only RLS smoke test ผ่าน; ยังเหลือ end-to-end Auditor/Admin workflow, backup/restore และ Storage checks | schema/import อนุมัติและทำแล้ว; production writes และ frontend deployment ต้องอนุมัติแยก |
+| E | Image compression และ private Storage | เตรียมและ upload WebP 1,315 รูปแล้ว; path/MIME/ขนาดตรงกับ manifest; metadata active ครบ; Viewer signed URL ผ่านครบ 1,254 รูปของ Self audit และ policy ปฏิเสธ 61 รูปของ Master audit ตามขอบเขต; เหลือ placeholder ว่าง 1 object | upload และตรวจสอบ Storage เสร็จ; deployment แยกอนุมัติ |
 | F | Manual retention/deletion workflow ใน staging | dry-run, legal hold, export/review, deletion batch/log, verify, failure/retry และ no-automation test ผ่าน | อนุมัติ workflow ก่อนลบไฟล์จริง; ต้องอนุมัติแต่ละ deletion batch |
-| G | Migration staging และ reconciliation | dry-run, รายงานความต่างเป็นศูนย์หรือข้อยกเว้นที่อนุมัติ, รูปตรวจครบ, role tests ผ่าน | อนุมัติข้อมูลและ cutover แยกต่างหาก |
+| G | Production import และ reconciliation | Snapshot import/counts ตรงกับ REST counts; Self audits 367 รายการตรงกับ JSON หลัง normalize line endings; ตรวจผลรายงานที่ derive จาก scores/criteria ตามสูตร โดยไม่ใช้ `audit-findings.json` เป็น baseline; ตรวจ static assets และจัดการรูปที่ยังไม่ upload ก่อน frontend deployment | initial import อนุมัติและทำแล้ว; re-import / frontend deployment แยกจุดตรวจรับ |
 | H | Production cutover และเปิด Auditor/Admin workflows | rollback ซ้อมแล้ว, monitoring/backup พร้อม, ผู้ใช้/role ตั้งค่าแล้ว, audit trail ทำงาน | **ต้องอนุมัติก่อนเปิดการเขียนและก่อนยุติ GAS** |
 | I | ย้ายออกจาก Supabase ไป server บริษัท | ยืนยันปลายทาง, ซ้อมย้าย DB/Auth/Storage, ตรวจยอดข้อมูลและไฟล์, switch endpoint และ rollback ผ่าน | อนุมัติจากเจ้าของงานและผู้ดูแล IT บริษัทก่อน cutover |
 
-**ลำดับแนะนำ:** ทำ A และ B ก่อน (เจ้าของงานเป็นผู้ push repository ไป GitHub); ทำ C เป็นรอบเล็กโดยรักษาโหมดอ่านอย่างเดียว; D ทำได้เฉพาะ staging-only PoC ตามการอนุมัติปัจจุบัน โดยใช้ข้อมูลทดสอบ/ปกปิดและไม่เชื่อม frontend production; ขออนุมัติ production schema/งบก่อน migration; ทำ E/F ใน staging ก่อนเริ่ม G/H; เริ่มเตรียม I ตั้งแต่ก่อน production และย้ายตามกำหนดประมาณ 3 เดือน; การลบ production files เป็นการดำเนินการ manual ของเจ้าของงานในรอบที่กำหนด โดยตรวจ candidate และ legal hold ก่อนทุกครั้ง
+**ขั้นถัดไป (อัปเดต 2026-12-21):** ตรวจความปลอดภัยของ public Git diff และประวัติข้อมูล, ยืนยัน Cloudflare Pages build/settings, แล้วจึง push/deploy รุ่นที่เชื่อม Supabase. หลัง deploy ให้ทดสอบ Viewer, Auditor save, รูป และ mobile UX กับ production; ยืนยันสถานะรูปเสริม 217 รายการใน Storage. อย่าใช้ local test/build เป็นหลักฐานแทน live smoke test. แผนย้าย backend ไป server บริษัทให้ทบทวนตามกำหนดธุรกิจ ไม่ถือว่าเริ่ม/เสร็จจากการ deploy frontend.
 
 ## เกณฑ์ตรวจรับโดยรวม
 
-- **เกณฑ์ของระบบปัจจุบัน:** ไม่มี Backend ใหม่; GAS/Sheets ยังคงเป็นต้นทาง; เว็บไซต์อ่าน JSON ผ่าน `fetch()`; ไม่มีการเขียนข้อมูล; ไม่มีการรวม record ซ้ำโดยไม่มีกติกา; แจ้ง error เมื่อข้อมูลขาด/ผิด; ไฟล์ HTML/CSS/JavaScript/ภาษาถูกแยก; รายงานเดิมผ่านการทดสอบ
+- **เกณฑ์ของระบบปัจจุบัน:** Report reads และ Audit submission เชื่อม Supabase; ผู้ใช้ยืนยันว่า Audit save ทำงาน. Unit tests ตรวจ client/RPC/error/retry paths แต่ไม่แทน live role checks. Cloudflare deployment ปัจจุบันยังเป็นรุ่นก่อน backend ตามผู้ใช้; build ใหม่ยังไม่ deploy. เกณฑ์ก่อน redeploy: public Git diff ไม่มีข้อมูลจริง, criterion access policy ถูกตัดสิน, build สำเร็จ, และ production smoke tests ผ่าน
 - **เกณฑ์ระยะที่ 2:** แต่ละงานต้องผ่าน acceptance criteria และจุดอนุมัติในตารางก่อนขยับระยะ; การ migrate/เปิด write ต้องมีผล reconciliation, role/security tests, backup/restore และ rollback plan ที่เจ้าของงานยอมรับ; การลบรูปต้องมี dry-run, Admin approval, legal-hold checks, Storage verification และ deletion log
 
 ## นอกขอบเขต
 
-- **ระบบปัจจุบัน:** Frontend คง Static Read-only; ยังไม่เชื่อม Supabase, เพิ่ม login/สิทธิ์, sync หรือเขียน production data
-- **PoC ที่อนุมัติ:** สร้าง/ทดสอบ schema/Auth/RLS ใน staging ด้วยข้อมูลทดสอบหรือข้อมูลปกปิดเท่านั้น; ห้าม import ข้อมูล production หรือใช้ service key ใน frontend
-- **ต้องอนุมัติแยกก่อน production:** ยืนยัน schema และงบ/ข้อจำกัด, ขอบเขตข้อมูล Viewer, ย้าย production data/รูป, เปิด login/การเขียน, ยุติ GAS/Sheets และ production deployment
-- ห้ามเก็บ production password, service key หรือ credential จริงในไฟล์ Static; ยกเว้น Admin prototype ชั่วคราวที่คงไว้เพื่อพัฒนา ซึ่งมีรหัสทดสอบฝังใน client และไม่ใช่ security boundary/authentication; ห้ามใช้ป้องกันข้อมูลหรือเปิด production writes
+- **ระบบปัจจุบัน:** Supabase เป็น backend ของ report และ Audit submission ตามที่เจ้าของงานยืนยัน; incremental seed ชุด 2026-12-21 รันสำเร็จ. ยังต้องยืนยันว่า Cloudflare ปัจจุบันชี้ build ใหม่หรือไม่ และรูปชุดเสริม upload/activate ครบหรือยัง.
+- **Production ที่ทำแล้วตามประวัติผู้ใช้:** schema/read-path/Auth/RLS, snapshot import, private Storage และ write workflow ถูกนำมาใช้ตามลำดับ; สถานะ migration ล่าสุดควรตรวจจาก Supabase migration history ก่อน SQL changes ใหม่. งานนี้ไม่ได้เชื่อม Production เพื่อสอบทาน migration history.
+- **ต้องตรวจรับ/อนุมัติแยกก่อนขั้นต่อไป:** ตรวจ migration history/SQL/RPC, Auth/RLS, สถานะรูปเสริม 217 รายการ, backup/restore + rollback, Admin/Action Plan workflows และ production frontend smoke tests. ปัจจุบัน `/data/` ไม่อยู่ใน Cloudflare allowlist/Git index; public Git history ยังมี snapshot เก่าตามที่ระบุใน `docs/cloudflare-pages.md`.
+- ห้ามเก็บ production password, service key หรือ credential จริงในไฟล์ Static; Admin authentication ใช้ Supabase Auth และ role assignment ในฐานข้อมูล โดย RLS เป็น security boundary; ห้ามใช้ client-side checks เพียงอย่างเดียวเพื่อป้องกันข้อมูลหรือเปิด production writes
 
 ## การอนุมัติ
 
-เจ้าของงานอนุมัติให้ดำเนินการขั้นที่ 1–2 และภายหลังอนุมัติขั้นที่ 3–4 แล้ว โดยกำหนด `g1.json`/Self เป็นแหล่งข้อมูลและคงรายงานเดิมรวม Executive; ล่าสุดสั่งให้คืน Admin prototype ไว้ระหว่างพัฒนา และให้ถอด/แทนที่เมื่อ backend authentication พร้อม
+เจ้าของงานเป็นผู้ควบคุมการ push และ Cloudflare production deploy. สถานะการอนุมัติ deploy ครั้งถัดไป, criterion access policy และการอัปโหลดรูปเสริมต้องยืนยันก่อน cutover.
 
-**สถานะการตัดสินใจระยะที่ 2 (อัปเดต 2026-12-15):** ยืนยันแล้วว่า Supabase (PostgreSQL + Auth + Storage) และ Cloudflare Pages เป็นแพลตฟอร์มเป้าหมาย; Viewer ไม่ต้อง sign-in และเปิดหน้า/รายงานตามรายการในหัวข้อ 2.2; Auditor เลือกได้จาก roster ที่ยืนยันว่าครบถ้วนและรองรับหลายคน พร้อม auditor master reference/name snapshot; audit ต้องผูก assessment version; ความหมาย `date`, `ts`, KPI, `ext`, ms/hc และความสัมพันธ์ audit/finding/action/photo บันทึกไว้ในหัวข้อ 2.8; Auditor แก้ไขได้ก่อนส่งเท่านั้น และหลังส่ง Admin ต้องปลดล็อกพร้อมประวัติ; เจ้าของงานจะลบรูปด้วยตนเองใน Supabase ประมาณทุก 3 เดือน; ใช้ Supabase Free ใน production ช่วงเริ่มต้นประมาณ 3 เดือนแล้ววางแผนย้ายไป server บริษัท; เจ้าของงานเป็นผู้ push GitHub เอง; อนุมัติ staging-only schema/Auth/RLS PoC ด้วยข้อมูลทดสอบหรือปกปิดแล้ว
+**ขอบเขตระบบ (บันทึกการตัดสินใจ):** Supabase (PostgreSQL + Auth + Storage) และ Cloudflare Pages เป็นแพลตฟอร์มเป้าหมาย. Viewer อ่าน report แบบ anonymous; Audit submission ต้องผ่าน Auditor Auth/RPC/RLS. ห้ามเพิ่ม source datasets หรือ private seed ใน public Git ปัจจุบัน. เจ้าของงานยอมรับ public availability ของข้อความเกณฑ์ที่อยู่ใน locale bundle ณ 2026-12-21; UI ที่ซ่อนเกณฑ์ไม่ใช่การควบคุมสิทธิ์เข้าถึง.
 
-**การตัดสินใจเรื่อง findings (2026-12-16):** ไม่ย้าย `data/audit-findings.json` และไม่สร้าง findings table จาก sidecar นี้ เพราะถือว่าเป็นข้อมูลซ้ำ/รูปแบบแปลงจาก scores, assessment criteria และ topic notes ใน audit; backend สร้าง issue/finding display เป็น derived view จากข้อมูลหลักแทน และเก็บ Action Plan/attachments ตาม audit + topic/action โดยตรง การตัดสินใจนี้ไม่เปลี่ยน Static UI ปัจจุบันซึ่งยังใช้ sidecar จนกว่าจะสลับไป backend
+**การตัดสินใจเรื่อง findings (2026-12-16):** ไม่ย้าย `data/audit-findings.json` และไม่สร้าง findings table จาก sidecar นี้ เพราะถือว่าเป็นข้อมูลซ้ำ/รูปแบบแปลงจาก scores, assessment criteria และ topic notes ใน audit; Supabase reader สร้าง issue/finding display เป็น derived view จากข้อมูลหลักแทน และอ่าน Action Plan/attachment metadata ตาม audit + topic/action โดยตรง
 
-**ประเด็นค้างก่อนปิด data/security contract:** (1) การจัดการ auditor ที่ถูกนำออกจาก roster โดยไม่ทำลายประวัติ; (2) reconciliation source-of-truth, รูปที่ failed และ mapping ระหว่างรูปกับ audit ก่อน migration. ขอบเขต Assess แบบ read-only/criteria snapshot และ Viewer-visible fields ตามที่ระบุข้างต้นได้รับการยืนยันแล้ว; พฤติกรรม `null` ให้ยึด logic ปัจจุบันตามข้อกำหนด migration ไม่ใช่เปลี่ยนไปนับเป็น 0
+**ประเด็นค้าง:** (1) การจัดการ auditor ที่ถูกนำออกจาก roster โดยไม่ทำลายประวัติ; (2) ยืนยัน report parity และ smoke test บน Cloudflare deployment ใหม่; (3) ตรวจสถานะรูปเสริม 217 รายการใน Storage และ backup/restore/rollback; (4) Admin และ Action Plan write workflows; (5) จัดการความเสี่ยงข้อมูลจริงใน public Git history ตามความเหมาะสม. รูปหลักฐานชุดเดิมผ่านการ upload/ตรวจแล้วตามบันทึก Storage; พฤติกรรม `null` ให้ยึด logic ปัจจุบันตามข้อกำหนด migration ไม่ใช่เปลี่ยนไปนับเป็น 0
 
-การอนุมัติ PoC ไม่ใช่การอนุมัติ production schema/งบประมาณ, การนำข้อมูลจริงเข้า Supabase หรือ deploy production; ก่อน go-live ต้องยืนยันขอบเขตข้อมูลสาธารณะสำหรับ Viewer และความพร้อม/ขอบเขตของ server บริษัท ส่วนการเปิดระบบเขียน, ย้าย production data/รูป, ลบไฟล์จริง และ cutover ต้องผ่านการตรวจรับ/อนุมัติตามแต่ละจุดในแผน
+การตรวจครั้งนี้ไม่ได้เชื่อมต่อ Production Supabase หรือ Cloudflare. สถานะ live ที่บันทึกไว้เป็นข้อมูลจากเจ้าของงาน; ก่อน migration หรือเปลี่ยนระบบจริงให้ตรวจ migration history, role/RLS, backup/restore และ rollback แยกต่างหาก.

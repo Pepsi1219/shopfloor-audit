@@ -11,6 +11,19 @@ test('allows same-origin media, approved Google image hosts, and raster data ima
   assert.equal(safeMediaUrl('data:image/jpeg;base64,AAAA', baseUrl), 'data:image/jpeg;base64,AAAA');
 });
 
+test('allows HTTPS media from the configured Supabase project only', () => {
+  globalThis.NISE_SUPABASE_CONFIG = {url: 'https://rndljghkfqgkqbvrchys.supabase.co'};
+  try {
+    assert.equal(
+      safeMediaUrl('https://rndljghkfqgkqbvrchys.supabase.co/storage/v1/object/sign/audit-evidence/file.webp?token=abc', baseUrl),
+      'https://rndljghkfqgkqbvrchys.supabase.co/storage/v1/object/sign/audit-evidence/file.webp?token=abc'
+    );
+    assert.equal(safeMediaUrl('https://other-project.supabase.co/storage/file.webp', baseUrl), '');
+  } finally {
+    delete globalThis.NISE_SUPABASE_CONFIG;
+  }
+});
+
 test('rejects unsafe schemes, unapproved hosts, traversal, and CSS-breaking URLs', () => {
   [
     'javascript:alert(1)',

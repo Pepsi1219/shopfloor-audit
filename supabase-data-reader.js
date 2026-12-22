@@ -38,6 +38,17 @@
     throw new Error('Supabase returned an invalid response for ' + operation + '.');
   }
 
+  function hasStructuredNoteRows(rows) {
+    return Array.isArray(rows) && rows.every(row =>
+      row !== null &&
+      typeof row === 'object' &&
+      !Array.isArray(row) &&
+      typeof row.audit_id === 'string' &&
+      Number.isInteger(row.topic_no) &&
+      typeof row.note === 'string'
+    );
+  }
+
   function splitRpcDateRange(from, to) {
     if (from == null || to == null) return [{from, to}];
 
@@ -196,7 +207,7 @@
       throw new Error('Supabase table ' + table + ' exceeded the read limit of ' + MAX_ROWS + ' rows.');
     }
 
-    async function readByAuditIds(table, columns, auditIds, orderColumn) {
+    async function readByAuditIds(table, columns, auditIds, orderColumn, auditIdColumn = 'audit_id') {
       const batches = [];
       for (let offset = 0; offset < auditIds.length; offset += AUDIT_ID_BATCH_SIZE) {
         batches.push(auditIds.slice(offset, offset + AUDIT_ID_BATCH_SIZE));
@@ -212,7 +223,7 @@
               table,
               columns,
               orderColumn,
-              query => query.in('audit_id', batches[index])
+              query => query.in(auditIdColumn, batches[index])
             );
           }
         }
@@ -506,6 +517,7 @@
           ts: row.source_timestamp || '',
           type: row.audit_type,
           line: row.line_snapshot,
+          auditorName: row.auditor_snapshot || '',
           auditor: '',
           leader: '',
           mgr: '',
@@ -539,7 +551,7 @@
       const summaryOnly = options && options.summary === true;
       const auditRows = await readAll(
         TABLES.audits,
-        'id,source_id,assessment_version_id,assessment_date,source_timestamp,audit_type,workflow_status,line_snapshot,style,external_source,kpi_values',
+        'id,source_id,assessment_version_id,assessment_date,source_timestamp,audit_type,workflow_status,line_snapshot,auditor_snapshot,style,external_source,kpi_values',
         'id',
         query => {
           if (from != null) query = query.gte('assessment_date', from);
@@ -596,6 +608,7 @@
         audit_type: row.audit_type,
         workflow_status: 'submitted',
         line_snapshot: row.line_snapshot,
+        auditor_snapshot: row.auditor_snapshot || '',
         style: row.style,
         external_source: row.external_source,
         kpi_values: row.kpi_values,
@@ -662,7 +675,34 @@
       const raw = snapshots.length === 1
         ? snapshots[0]
         : mergeRpcSnapshots(snapshots, from, to, summaryOnly);
-      return {mapped: buildSnapshotFromRpcRaw(raw), raw};
+      const reportAudits = Array.isArray(raw.audits) ? raw.audits : [];
+      const auditorRows = await readByAuditIds(
+        TABLES.audits,
+        'id,auditor_snapshot',
+        reportAudits.map(row => row.database_id),
+        'id',
+        'id'
+      );
+      const auditorNames = new Map(auditorRows.map(row => [row.id, row.auditor_snapshot || '']));
+      const namedRaw = {
+        ...raw,
+        audits: reportAudits.map(row => ({
+          ...row,
+          auditor_snapshot: auditorNames.get(row.database_id) || ''
+        }))
+      };
+      const normalizedRaw = hasStructuredNoteRows(namedRaw.notes)
+        ? namedRaw
+        : {
+          ...namedRaw,
+          notes: await readByAuditIds(
+            TABLES.notes,
+            'audit_id,topic_no,note',
+            reportAudits.map(row => row.database_id),
+            'audit_id'
+          )
+        };
+      return {mapped: buildSnapshotFromRpcRaw(normalizedRaw), raw: normalizedRaw};
     }
 
     async function loadSnapshot(from, to, options) {
@@ -681,7 +721,7 @@
     async function loadCurrentSnapshot(from, to, options, rangeKey) {
       const bundle = await startupBundle();
       const version = bundle.version || '';
-      const versionKey = 'snapshot-v2|' + rangeKey + '|' + version;
+      const versionKey = 'snapshot-v3|' + rangeKey + '|' + version;
       let raw = null;
       let mapped = null;
       if (cacheStore && version) raw = await cacheStore.get(versionKey);
@@ -720,7 +760,9 @@
           const fullRangeKey = (from || '') + '|' + (to || '') + '|full';
           staleRaw = await cacheStore.get('snapshot-latest|' + fullRangeKey);
         }
-        if (staleRaw) {
+        const hasAuditorSnapshots = staleRaw && Array.isArray(staleRaw.audits) &&
+          staleRaw.audits.every(row => Object.prototype.hasOwnProperty.call(row, 'auditor_snapshot'));
+        if (hasAuditorSnapshots) {
           const staleMapped = buildSnapshotFromRpcRaw(staleRaw);
           void loadCurrentSnapshot(from, to, options, rangeKey).then(fresh => {
             snapshotCache.set(rangeKey, {

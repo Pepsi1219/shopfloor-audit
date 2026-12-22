@@ -87,23 +87,27 @@ def insert_linked_values(
     return statements
 
 
-def load_update_data(root: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    records, _ = read_json(root / "data" / "audit-update.json")
+def load_update_data(
+    root: Path,
+    input_path: Path,
+    photo_dir: Path,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    records, _ = read_json(input_path)
     assessment, assessment_raw = read_json(root / "data" / "assessment.json")
     lines, _ = read_json(root / "data" / "line.json")
     auditors, _ = read_json(root / "data" / "auditor.json")
-    photo_manifest_path = root / "data" / "audit_photos_update" / "manifest.json"
+    photo_manifest_path = photo_dir / "manifest.json"
     photo_manifest = []
     if photo_manifest_path.is_file():
         photo_manifest, _ = read_json(photo_manifest_path)
     if not isinstance(records, list) or not records:
-        raise ValueError("data/audit-update.json must be a non-empty array")
+        raise ValueError(f"{input_path} must be a non-empty array")
     if not isinstance(assessment, list) or not assessment:
         raise ValueError("data/assessment.json must be a non-empty array")
     if not isinstance(lines, list) or not isinstance(auditors, list):
         raise ValueError("line.json and auditor.json must be arrays")
     if not isinstance(photo_manifest, list):
-        raise ValueError("audit_photos_update/manifest.json must be an array")
+        raise ValueError(f"{photo_manifest_path} must be an array")
 
     manifest_by_name = {
         row["file_name"]: row
@@ -156,7 +160,8 @@ def load_update_data(root: Path) -> tuple[list[dict[str, Any]], list[dict[str, A
             for reference in references:
                 if not isinstance(reference, str) or not reference.strip():
                     raise ValueError(f"{record['id']}: invalid photo reference")
-                if reference.startswith("data/audit_photos_update/"):
+                photo_prefix = photo_dir.relative_to(root).as_posix() + "/"
+                if reference.startswith(photo_prefix):
                     resolved = (root / reference).resolve()
                     if root.resolve() not in resolved.parents or not resolved.is_file():
                         raise ValueError(
@@ -168,9 +173,20 @@ def load_update_data(root: Path) -> tuple[list[dict[str, Any]], list[dict[str, A
     return records, photo_manifest
 
 
-def generate_sql(root: Path = ROOT) -> str:
+def generate_sql(
+    root: Path = ROOT,
+    input_path: Path | None = None,
+    photo_dir: Path | None = None,
+    include_test_cleanup: bool = True,
+) -> str:
     root = Path(root)
-    records, photo_manifest = load_update_data(root)
+    input_path = Path(input_path) if input_path else root / "data" / "audit-update.json"
+    photo_dir = Path(photo_dir) if photo_dir else root / "data" / "audit_photos_update"
+    if not input_path.is_absolute():
+        input_path = root / input_path
+    if not photo_dir.is_absolute():
+        photo_dir = root / photo_dir
+    records, photo_manifest = load_update_data(root, input_path, photo_dir)
     assessment, assessment_raw = read_json(root / "data" / "assessment.json")
     lines, _ = read_json(root / "data" / "line.json")
     auditors, _ = read_json(root / "data" / "auditor.json")
@@ -228,13 +244,16 @@ def generate_sql(root: Path = ROOT) -> str:
     }
 
     statements = [
-        "-- Generated from data/audit-update.json; do not edit by hand.",
+        f"-- Generated from {input_path.relative_to(root).as_posix()}; do not edit by hand.",
         "-- Incremental import source: audit-update.",
         f"-- Audits: {len(records)}; assessment criteria: {len(assessment)}.",
         f"-- Historical inactive Auditors added: {len(historical_auditors)}.",
         "-- Local photos are staged as pending attachment metadata; this SQL does not upload files to Supabase Storage.",
         "BEGIN;",
-        f"""
+    ]
+    if include_test_cleanup:
+        statements.append(
+            f"""
 DO $$
 DECLARE
     test_audit_ids uuid[] := ARRAY[
@@ -274,7 +293,9 @@ BEGIN
     DELETE FROM public.audits
     WHERE id = ANY (test_audit_ids);
 END;
-$$;""".strip(),
+$$;""".strip()
+        )
+    statements.append(
         f"""
 DO $$
 BEGIN
@@ -303,8 +324,8 @@ BEGIN
         RAISE EXCEPTION 'One or more lines in audit-update.json are missing from public.lines';
     END IF;
 END;
-$$;""".strip(),
-    ]
+$$;""".strip()
+    )
 
     audit_rows = []
     for audit in records:
@@ -313,7 +334,7 @@ $$;""".strip(),
             [
                 sql_text(SOURCE_SYSTEM),
                 sql_text(audit["id"]),
-                sql_text("audit-update.json"),
+                sql_text(input_path.name),
                 sql_text(assessment_version_id),
                 sql_date(audit["date"]),
                 sql_text(audit["ts"]),
@@ -419,14 +440,18 @@ $$;""".strip(),
             )
         for topic, references in audit["photos"].items():
             for index, reference in enumerate(references, start=1):
-                local_path = (
-                    root / reference
-                    if reference.startswith("data/audit_photos_update/")
-                    else None
-                )
+                photo_prefix = photo_dir.relative_to(root).as_posix() + "/"
+                local_path = root / reference if reference.startswith(photo_prefix) else None
                 filename = local_path.name if local_path else ""
                 metadata = photo_metadata.get(filename, {})
                 is_local = local_path is not None and local_path.is_file()
+                if is_local:
+                    photo_root = photo_dir.resolve()
+                    relative_photo_path = local_path.resolve().relative_to(photo_root)
+                    if not relative_photo_path.parts or relative_photo_path.parts[0] != audit["id"]:
+                        raise ValueError(
+                            f"{audit['id']}: photo must be staged in its own audit folder"
+                        )
                 mime_type = metadata.get("content_type") or (
                     mimetypes.guess_type(filename)[0] if filename else None
                 )
@@ -528,10 +553,22 @@ $$;""".strip(),
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--input", type=Path)
+    parser.add_argument("--photo-dir", type=Path)
+    parser.add_argument(
+        "--no-test-cleanup",
+        action="store_true",
+        help="Do not include cleanup of the old test audit IDs",
+    )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()
     try:
-        sql = generate_sql(args.root.resolve())
+        sql = generate_sql(
+            args.root.resolve(),
+            input_path=args.input,
+            photo_dir=args.photo_dir,
+            include_test_cleanup=not args.no_test_cleanup,
+        )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(sql, encoding="utf-8", newline="\n")
     except (OSError, ValueError, KeyError, TypeError) as error:

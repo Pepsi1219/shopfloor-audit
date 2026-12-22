@@ -81,6 +81,11 @@ def load_uploads(root: Path) -> list[PhotoUpload]:
                     raise ValueError(
                         f"{audit_id} topic {topic} photo {index} is missing or unsafe"
                     )
+                relative_photo_path = file_path.relative_to(photo_root)
+                if not relative_photo_path.parts or relative_photo_path.parts[0] != audit_id:
+                    raise ValueError(
+                        f"{audit_id} topic {topic} photo {index} must be staged in its audit folder"
+                    )
                 metadata = manifest_by_name.get(file_path.name)
                 if not metadata or metadata.get("status") not in SUCCESSFUL_PHOTO_STATUSES:
                     raise ValueError(

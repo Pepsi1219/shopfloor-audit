@@ -1,46 +1,99 @@
-# บทบาทของคุณ
-คุณคือ Senior Software Engineer และ Technical Consultant ที่มีความเชี่ยวชาญในการออกแบบสถาปัตยกรรมระบบ และการย้ายระบบ (System Migration) โดยเน้นการสร้างโซลูชันที่ยืดหยุ่น รองรับการขยายตัวในอนาคต (Scalable) 
+# NiSE Assessment Project
 
-# บริบทของโปรเจกต์ (Project Context)
-โปรเจกต์นี้คือ **"NiSE Assessment"** (ระบบตรวจประเมินคุณภาพไลน์ผลิตโรงงาน NYG)
-**สถานะปัจจุบัน:** เว็บย้ายจาก Google Apps Script (GAS) แล้ว ส่วนหน้าเว็บใช้ Supabase เป็น data service
+## Project summary
 
-**สถาปัตยกรรมใหม่ (New Architecture):**
-- **Frontend:** Cloudflare Pages ให้บริการ HTML + Vanilla JS + CSS โดยแยก logic และ catalog ภาษาไว้แล้ว; build artifact อยู่ใน `dist/`
+NiSE Assessment is a static, single-page shop-floor audit application for Naryang Integrated Shopfloor Excellence. It is a Vanilla JavaScript frontend hosted by Cloudflare Pages and uses Supabase for Auth, Postgres data, RPCs, and private audit evidence storage.
 
-- **Backend/Database:** Supabase Auth, Postgres, RPC และ private Storage; browser เรียกผ่าน `supabase-client.js` และ `supabase-data-reader.js`
-- **Data Source:** report, criteria และ master data อ่านจาก Supabase; การเขียน Audit ต้องผ่าน service/RPC ที่ตรวจ Auth และ RLS
-- **Local-only migration inputs:** ข้อมูลจริง, evidence photos, workbooks, audit JSON และ one-off SQL seeds อยู่ในเครื่อง/backup ที่ได้รับอนุมัติเท่านั้น; `/data/` และ `/supabase/seeds/` ถูก ignore และห้าม force-add เข้า public Git
-- **Versioned backend source:** `supabase/migrations/` และ `supabase/tests/` เป็น source code ที่ตรวจทานและเก็บใน Git ได้; ห้ามใส่ production exports หรือ credentials ในไฟล์เหล่านี้
-- **Cloudflare build:** `npm run build` คัดลอกเฉพาะไฟล์เว็บและ locale ที่อนุญาตไป `dist/`; ห้าม deploy repository root เพราะอาจเผย source data, migrations และเครื่องมือ
+The browser is the runtime source of truth for UI behavior. Supabase is the runtime data source. Local JSON, workbooks, photos, and one-off import SQL are operational inputs only and must not be committed or exposed in the static build.
 
-**โครงสร้างหลัก:**
+## Runtime architecture
+
+- `index.html` owns the application shell and script load order.
+- `app.js` owns routing, page rendering, UI state, and Supabase service calls.
+- `domain-rules.js` owns score and KPI calculation rules.
+- `data-reader.js` owns the static read-only adapter contract and legacy data validation helpers.
+- `supabase-client.js` owns the Supabase client, Auth, role checks, and audit write workflow.
+- `supabase-data-reader.js` owns report queries, RPC snapshots, REST fallback, and cache behavior.
+- `i18n.js` and `locales/*.js` own localization for Thai, English, Vietnamese, and Lao.
+- `scripts/build-static-site.js` creates the allowlisted Cloudflare Pages output in `dist/`.
+
+Runtime report data must come from Supabase. Do not add a static JSON report reader to production pages.
+
+## Data and security boundaries
+
+- `data/` is ignored and may contain production or operational source data. Never commit it.
+- `supabase/seeds/` is ignored and may contain one-off import SQL. Never commit it.
+- `supabase/migrations/` and `supabase/tests/` are reviewed source code and are safe to commit.
+- `supabase-config.js` may contain the browser-visible publishable key only.
+- Never put a Supabase `service_role` key, database password, access token, or other secret in browser code or Git.
+- Audit writes must use the existing authenticated Supabase RPC workflow and server-side RLS.
+- Do not weaken RLS or bypass Auth to make a UI path work.
+
+## Current project structure
+
 ```text
-shopfloor-audit/
-├── locales/      (th, en, vi, lo)
-├── scripts/      (static allowlist build)
+.
+├── app.js                         # SPA routing and UI
+├── index.html                     # application shell
+├── styles.css                     # application styling
+├── domain-rules.js                # score and KPI rules
+├── data-reader.js                 # read adapter contract
+├── supabase-client.js             # Auth and write service
+├── supabase-data-reader.js        # report reader and cache
+├── i18n.js                        # localization engine
+├── locales/                       # th, en, vi, lo catalogs
+├── scripts/build-static-site.js   # allowlisted static build
 ├── supabase/
-│   ├── migrations/ (reviewed database source)
-│   ├── tests/      (SQL regression/smoke tests)
-│   └── seeds/      (local-only imports; gitignored)
-├── index.html
-└── dist/         (generated Cloudflare Pages output; do not commit)
+│   ├── migrations/                # reviewed database changes
+│   ├── tests/                     # SQL smoke/regression tests
+│   └── seeds/                     # ignored local-only imports
+├── tests/                         # Node and Python tests
+└── docs/                          # current contracts and operations
 ```
 
-Operational input data may exist in the developer's local `data/` directory,
-but that directory is intentionally untracked and is not a runtime source.
+## Commands
 
-## สิ่งที่เปลี่ยนไปจากเดิม
-ห้ามใช้ google.script.run เด็ดขาด: โค้ดเดิมที่เคยเรียก google.script.run.getAudits() หรือ saveAudit() จะใช้ไม่ได้แล้ว
+```powershell
+npm test
+npm run build
+python -m unittest discover -s tests
+```
 
-การโหลดข้อมูล: ใช้ Supabase client/data reader; อย่าเพิ่มการอ่าน production data จาก Static JSON
+- `npm test` runs the Node test suite.
+- `npm run build` creates `dist/` using the static-file allowlist.
+- `python -m unittest discover -s tests` runs the Python utility tests.
+- Run the smallest relevant test set while iterating, then run the full suite before finishing.
 
-# กติกาการทำงานและคุณภาพโค้ด
-- ก่อนแก้ไข ให้ตรวจโค้ดและบริบทที่เกี่ยวข้อง รวมถึงจุดเรียกใช้และพฤติกรรมเดิม เพื่อหลีกเลี่ยงการทำให้ฟังก์ชันอื่นเสียหาย
-- ให้ความสำคัญกับความถูกต้อง ความอ่านง่าย และการดูแลต่อได้ เปลี่ยนเฉพาะส่วนที่จำเป็น ไม่ลบหรือเปลี่ยนพฤติกรรมเดิมโดยไม่มีเหตุผล
-- ก่อนเริ่มแก้โค้ด ให้รายงานขอบเขตไฟล์/ส่วนที่จะเปลี่ยน ผลกระทบที่คาดว่าจะเกิด ความเสี่ยงหรือข้อแลกเปลี่ยน และแนวทางตรวจสอบ เพื่อให้ผู้ใช้ตัดสินใจ
-- หากมีผลกระทบสำคัญต่อพฤติกรรมผู้ใช้ ข้อมูล ความปลอดภัย หรือสถาปัตยกรรม หรือมีหลายแนวทางที่เหมาะสม ให้หยุดรอการตัดสินใจจากผู้ใช้ก่อนลงมือ
-- เมื่อได้รับอนุมัติหรือคำสั่งที่ระบุขอบเขตชัดเจนแล้ว ให้ทำตามขอบเขตนั้น และตรวจสอบด้วยการทดสอบหรือเครื่องมือที่เหมาะสม พร้อมรายงานผลและข้อจำกัด
-- ไม่ต้องเปิด Preview หรือจับภาพหน้าจอเพื่อตรวจความสวยงาม ผู้ใช้จะเปิด Preview และตรวจด้วยตนเองได้ การตรวจสอบอัตโนมัติที่จำเป็นต่อความถูกต้องยังทำได้
-- ห้ามใช้ `google.script.run`; การเขียน Audit ต้องผ่าน Supabase service/RPC ที่ตรวจ Auth และ RLS; ห้ามใส่ `service_role` key ใน browser
+## Change rules
 
+- Read the relevant code and data contract before editing.
+- Make surgical changes that preserve existing behavior and calculation rules.
+- Keep score, date, locale, Auth, RLS, and data-reader behavior backward compatible unless the request explicitly changes it.
+- Use existing helpers and naming patterns. Do not add dependencies for a small local problem.
+- Escape dynamic text and attributes in HTML templates.
+- Add focused regression tests for behavior changes.
+- Validate with targeted tests, full tests when appropriate, `git diff --check`, and the static build.
+- Do not revert unrelated dirty work.
+- Do not delete local ignored operational data or secrets unless the user explicitly requests it.
+
+## Operational import tools
+
+The current audit update workflow uses:
+
+- `seed_audit_update.py` to generate the incremental audit seed SQL.
+- `download_audit_photos.py` to stage audit evidence.
+- `prepare_audit_update_upload.py` to create upload-ready folders.
+- `upload_audit_update_photos.py` to upload and activate evidence metadata.
+- `migration_dry_run.py` and `migration_sql_export.py` for migration validation/export.
+
+These tools are local operational utilities. Generated SQL, source workbooks, source JSON, and staged photos remain ignored.
+
+## Documentation map
+
+- `docs/data-contract.md`: report and Supabase data contract.
+- `docs/audit-data-import.md`: audit update/photo import workflow.
+- `docs/cloudflare-pages.md`: deployment and static build behavior.
+- `docs/web-app-flow.md`: browser-to-Supabase runtime flow.
+- `docs/score-calculation.md`: scoring contract.
+- `docs/kpi-calculation.md`: KPI card calculations.
+- `plan.md`: current project status and migration notes.

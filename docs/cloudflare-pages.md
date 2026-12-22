@@ -7,12 +7,16 @@ files and images, SQL seeds/migrations, tests, documentation, and Python tools.
 
 ## Current release state
 
-As of 2026-12-22, the owner has checked the actual Cloudflare Pages settings and
-confirmed they are correct. The owner reports that the existing deployment
-predates the Supabase backend integration; the current worktree has not been
-pushed or verified as a new deployment on Cloudflare. A successful local build
-only validates the static artifact; it does not deploy the site, apply
-Supabase migrations, or verify production Auth/RLS/Storage behavior.
+As of 2026-12-22, the owner confirmed the Pages settings, pushed the current
+changes, and completed a Cloudflare deployment. The owner tested the deployed
+domain: report data loads, Admin and Auditor sign-in work, and a submitted
+Audit was saved to Supabase. These are owner-reported production smoke-test
+results; this workspace did not independently access the Cloudflare dashboard
+or production database.
+
+The deployment does not apply Supabase migrations. Successful sign-in and
+Audit save verify the tested paths, not every migration, role, Storage photo,
+mobile layout, or backup/restore scenario.
 
 The local checks currently pass:
 
@@ -69,16 +73,14 @@ the owner chose not to rewrite history. Anyone can still retrieve historical
 versions through GitHub until the repository is made private or its history is
 rewritten. Do not assume the current `.gitignore` fixes prior exposure.
 
-## Release sequence
+## Release status and follow-up checks
 
-1. Confirm the GitHub repository and Cloudflare Pages project are the intended
-   public deployment targets, and review `git status` for accidental local data.
-2. Run the tests and build commands above. Inspect `dist/`; it should contain
-   only the allowlisted runtime files.
-3. Check the existing Pages project settings and production Supabase
-   configuration. Cloudflare deployment does not run SQL migrations.
-4. Resolve the public Git history exposure separately. Push only after the
-   intended repository visibility and data-retention decision are accepted.
-   Wait for the Pages build/deployment to succeed, then smoke-test Viewer
-   reports, authenticated Auditor assessment save, photos, and mobile layouts
-   against the intended environment.
+The owner reports that pushing and deployment completed successfully and
+verified the deployed domain for report reads, Admin/Auditor sign-in, and Audit
+submission to Supabase. Remaining checks not covered by that report: verify
+the 217 supplemental photo objects and their attachment status, test mobile
+layouts, and review operational monitoring/backup.
+
+The public Git history exposure is separate from deployment. The owner chose
+not to rewrite history; old data snapshots may remain retrievable from earlier
+public commits.

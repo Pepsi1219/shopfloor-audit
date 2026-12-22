@@ -104,7 +104,8 @@ test('Action Plan reads only its selected date and Summary requests the compact 
   assert.match(compactReportSnapshotMigration, /'attachments',\s*case\s+when p_summary then '\[\]'::jsonb/s);
 });
 
-test('Summary and Executive week pickers cannot select a future week', () => {
+test('Home, Summary, and Executive week pickers cannot select a future week', () => {
+  assert.match(app, /const isWeekPickerBounded = prefix => prefix === 'home' \|\| prefix === 'w' \|\| prefix === 'ex'/);
   assert.match(app, /el\('next'\)\.disabled = bounded && monday\(state\.selectedDate \|\| today\) >= latestWeek/);
   assert.match(app, /menuNext\.disabled = bounded && draftFrom >= latestWeek/);
   assert.match(app, /bounded && date > today\?' disabled':''/);

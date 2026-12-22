@@ -78,6 +78,12 @@ def make_filename(reference, extension):
     ) + extension
 
 
+def photo_relative_path(reference, file_name, group_by_audit=False):
+    if not group_by_audit:
+        return Path(file_name)
+    return Path(safe_component(reference["audit_id"])) / file_name
+
+
 def resolve_local_photo(reference):
     allowed_roots = (
         ROOT / "data" / "audit_photos",
@@ -245,7 +251,7 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
-def recover_existing_photo(reference, output_dir):
+def recover_existing_photo(reference, output_dir, group_by_audit=False):
     extensions = set(IMAGE_MIME_EXTENSIONS.values()) | {
         ".jpg",
         ".jpeg",
@@ -259,9 +265,21 @@ def recover_existing_photo(reference, output_dir):
         ".avif",
     }
     candidates = [
-        output_dir / make_filename(reference, extension)
+        output_dir
+        / photo_relative_path(
+            reference,
+            make_filename(reference, extension),
+            group_by_audit,
+        )
         for extension in extensions
-        if (output_dir / make_filename(reference, extension)).is_file()
+        if (
+            output_dir
+            / photo_relative_path(
+                reference,
+                make_filename(reference, extension),
+                group_by_audit,
+            )
+        ).is_file()
     ]
     if not candidates:
         return None
@@ -283,7 +301,7 @@ def recover_existing_photo(reference, output_dir):
     return {
         "status": "recovered_existing",
         "file_name": path.name,
-        "relative_path": path.name,
+        "relative_path": path.relative_to(output_dir).as_posix(),
         "content_type": content_type,
         "bytes": path.stat().st_size,
         "sha256": file_sha256(path),
@@ -291,7 +309,14 @@ def recover_existing_photo(reference, output_dir):
     }
 
 
-def download_photo(reference, output_dir, access_token, timeout, overwrite):
+def download_photo(
+    reference,
+    output_dir,
+    access_token,
+    timeout,
+    overwrite,
+    group_by_audit=False,
+):
     output_dir.mkdir(parents=True, exist_ok=True)
     temporary_path = None
     try:
@@ -325,17 +350,20 @@ def download_photo(reference, output_dir, access_token, timeout, overwrite):
             )
 
         file_name = make_filename(reference, extension)
-        destination = output_dir / file_name
+        relative_path = photo_relative_path(reference, file_name, group_by_audit)
+        destination = output_dir / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
         if destination.exists() and not overwrite:
             raise FileExistsError(
-                "Output file already exists; use --overwrite to replace it: " + file_name
+                "Output file already exists; use --overwrite to replace it: "
+                + relative_path.as_posix()
             )
         os.replace(str(temporary_path), str(destination))
         temporary_path = None
         return {
             "status": "downloaded",
             "file_name": file_name,
-            "relative_path": file_name,
+            "relative_path": relative_path.as_posix(),
             "content_type": content_type,
             "bytes": size,
             "sha256": digest.hexdigest(),
@@ -434,7 +462,14 @@ def update_dataset_photo_paths(dataset_path, manifest_entries, output_dir):
     return updated
 
 
-def migrate_photos(input_path, output_dir, access_token=None, timeout=60, overwrite=False):
+def migrate_photos(
+    input_path,
+    output_dir,
+    access_token=None,
+    timeout=60,
+    overwrite=False,
+    group_by_audit=False,
+):
     references = collect_photo_references(input_path)
     manifest_path = output_dir / MANIFEST_NAME
     existing_entries = read_existing_manifest(manifest_path)
@@ -478,7 +513,9 @@ def migrate_photos(input_path, output_dir, access_token=None, timeout=60, overwr
             }
         elif not overwrite:
             try:
-                recovered = recover_existing_photo(reference, output_dir)
+                recovered = recover_existing_photo(
+                    reference, output_dir, group_by_audit
+                )
             except ValueError as error:
                 recovered = {
                     "status": "failed",
@@ -492,9 +529,23 @@ def migrate_photos(input_path, output_dir, access_token=None, timeout=60, overwr
             if recovered:
                 result = recovered
             else:
-                result = download_photo(reference, output_dir, access_token, timeout, overwrite)
+                result = download_photo(
+                    reference,
+                    output_dir,
+                    access_token,
+                    timeout,
+                    overwrite,
+                    group_by_audit,
+                )
         else:
-            result = download_photo(reference, output_dir, access_token, timeout, overwrite)
+            result = download_photo(
+                reference,
+                output_dir,
+                access_token,
+                timeout,
+                overwrite,
+                group_by_audit,
+            )
         entry.update(result)
         results.append(entry)
 
@@ -516,6 +567,11 @@ def main():
         help="Directory for downloaded photos and manifest.json",
     )
     parser.add_argument("--timeout", type=int, default=60, help="Request timeout in seconds")
+    parser.add_argument(
+        "--group-by-audit",
+        action="store_true",
+        help="Store each audit's photos under a separate source audit ID folder",
+    )
     parser.add_argument(
         "--overwrite",
         action="store_true",
@@ -540,6 +596,7 @@ def main():
             access_token=access_token or None,
             timeout=args.timeout,
             overwrite=args.overwrite,
+            group_by_audit=args.group_by_audit,
         )
         manifest_entries = read_existing_manifest(args.output_dir.resolve() / MANIFEST_NAME)
         for dataset_path in args.update_json:

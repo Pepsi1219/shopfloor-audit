@@ -69,6 +69,10 @@ roster matches; never split, normalize into identities, or discard an audit
 because its legacy value is not in the current roster. New assessments must
 select auditors from the roster rather than accept free text.
 
+The public report reader exposes `auditor_snapshot` only for non-draft audits
+so the Daily report can identify each Auditor. It does not expose the Auditor
+master roster or employee IDs to anonymous viewers.
+
 The optional `data/auditor.json` field is named `"employee id"` and must be a
 string so leading zeros are preserved. The reader exposes it as `employeeId`
 for migration and the Auditor list UI; the migration target is
@@ -157,6 +161,12 @@ objects and transitions the audit to Submitted. A stable local submission ID
 supports retries, and a failed remote save must not delete the local draft.
 Report reads exclude Draft audits and pending/failed attachments. Action Plan
 writes are not part of this flow.
+
+For offline incremental imports, keep source photos grouped by source audit ID
+and resolve each photo to the database-generated audit/attachment UUIDs using
+its stable source key before upload. The required local staging layout,
+Storage object path, and reconciliation steps are documented in
+[docs/audit-data-import.md](./audit-data-import.md).
 
 **Deployment boundary:** Cloudflare Pages builds only the allowlisted runtime
 assets using `npm run build`. Source JSON, audit evidence photos, SQL seeds and

@@ -11,6 +11,7 @@ const audits = [
     source_timestamp: '2026-12-10T01:00:00Z',
     audit_type: 'Self',
     line_snapshot: 'NYG1 Line 01',
+    auditor_snapshot: 'Primary Auditor',
     leader_snapshot: 'Leader',
     manager_snapshot: '',
     style: '',
@@ -45,6 +46,7 @@ function createClient({
   pageSize = 2,
   includeDraft = false,
   rpcMode = false,
+  rpcNotesAsStrings = false,
   authenticated = true,
   rpcError = null,
   dataVersion = 1
@@ -248,7 +250,7 @@ function createClient({
             scores: [],
             notes: rows.audit_topic_notes.filter(row =>
               reportAudits.some(audit => audit.id === row.audit_id)
-            ),
+            ).map(row => rpcNotesAsStrings ? row.note : row),
             actions: args.p_summary ? [] : rows.action_plans.filter(row =>
               reportAudits.some(audit => audit.id === row.audit_id)
             ),
@@ -274,7 +276,7 @@ function createMemoryCacheStore() {
   };
 }
 
-test('reads report records from Supabase, paginates, and omits Auditor names', async () => {
+test('reads report records and their auditor name snapshots from Supabase', async () => {
   const {client, calls} = createClient({pageSize: 2});
   const reader = createDataReader(client, {pageSize: 2});
 
@@ -284,11 +286,12 @@ test('reads report records from Supabase, paginates, and omits Auditor names', a
   ]);
   assert.equal(records.length, 1);
   assert.equal(records[0].id, 'SELF-1');
-  assert.equal(records[0].auditor, 'Auditor 1');
-  const auditColumns = calls.find(([type, table]) => type === 'select' && table === 'audits')[2];
-  assert.equal(auditColumns.includes('auditor_snapshot'), false);
-  assert.equal(auditColumns.includes('leader_snapshot'), false);
-  assert.equal(auditColumns.includes('manager_snapshot'), false);
+  assert.equal(records[0].auditorName, 'Primary Auditor');
+  const auditReads = calls.filter(([type, table]) => type === 'select' && table === 'audits');
+  assert.ok(auditReads.some(([, , columns]) => columns.includes('auditor_snapshot')));
+  const reportAuditColumns = auditReads.find(([, , columns]) => columns.includes('source_id'))[2];
+  assert.equal(reportAuditColumns.includes('leader_snapshot'), false);
+  assert.equal(reportAuditColumns.includes('manager_snapshot'), false);
   assert.deepEqual(records[0].scores, [1, 0, 0]);
   assert.deepEqual(records[0].notes, {1: 'Follow up'});
   assert.equal(records[0].acts[2].action, 'Action');
@@ -401,6 +404,7 @@ test('uses one RPC report request and reuses the versioned cache', async () => {
   const firstReader = createDataReader(firstClient.client, {cacheStore, useRpc: true});
 
   const first = await firstReader.getAudits('2026-12-10', '2026-12-10');
+  assert.equal(first[0].auditorName, 'Primary Auditor');
   const second = await firstReader.getAudits('2026-12-10', '2026-12-10');
   const secondClient = createClient({rpcMode: true});
   const secondReader = createDataReader(secondClient.client, {cacheStore, useRpc: true});
@@ -559,6 +563,18 @@ test('RPC report snapshot matches the REST golden result', async () => {
     .getAudits('2026-12-10', '2026-12-10');
 
   assert.deepEqual(rpc, rest);
+});
+
+test('RPC snapshots with flattened note values reload structured notes from Supabase', async () => {
+  const {client, calls} = createClient({rpcMode: true, rpcNotesAsStrings: true});
+  const reader = createDataReader(client, {useRpc: true});
+
+  const records = await reader.getAudits('2026-12-10', '2026-12-10');
+
+  assert.deepEqual(records[0].notes, {1: 'Follow up'});
+  assert.ok(calls.some(([type, table, columns]) =>
+    type === 'select' && table === 'audit_topic_notes' && columns === 'audit_id,topic_no,note'
+  ));
 });
 
 test('RPC startup bundle matches the REST config golden result', async () => {

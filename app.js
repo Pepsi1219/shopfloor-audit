@@ -1114,7 +1114,12 @@ const dateControlText = value => {
     : '--/--/----';
 };
 function syncDateControl(id){
-  const input = $('#'+id), display = input.closest('[data-date-control]')?.querySelector('[data-date-display]');
+  const input = $('#'+id), control = input.closest('[data-date-control]'), today = reportToday();
+  input.max = today;
+  if (input.value > today) input.value = today;
+  const next = control?.querySelector('[data-date-step="1"]');
+  if (next) next.disabled = !input.value || input.value >= today;
+  const display = control?.querySelector('[data-date-display]');
   if (display) display.textContent = dateControlText(input.value);
 }
 function bindDateControls(){
@@ -1128,7 +1133,11 @@ function bindDateControls(){
       if (step && control.contains(step)) {
         const amount = Number(step.dataset.dateStep);
         if (!Number.isInteger(amount) || amount === 0) return;
-        input.value = addD(input.value || reportToday(), amount);
+        const today = reportToday();
+        const base = input.value && input.value <= today ? input.value : today;
+        const candidate = addD(base, amount);
+        if (candidate > today) return;
+        input.value = candidate;
         sync();
         input.dispatchEvent(new Event('change', {bubbles:true}));
       } else if (e.target !== input) {
@@ -2265,8 +2274,10 @@ function applyReportLanguage(){
     if (el) el.setAttribute(name, I18N.t(key));
   };
   text('#p-daily h1', 'reports.daily.title');
-  text('#d-tabs [data-v="sum"]', 'reports.daily.summaryTab');
-  text('#d-tabs [data-v="line"]', 'reports.daily.ptpTab');
+  text('#d-tabs [data-v="sum"] .dr-tab-label-full', 'reports.daily.summaryTab');
+  text('#d-tabs [data-v="sum"] .dr-tab-label-short', 'reports.daily.summaryTabShort');
+  text('#d-tabs [data-v="line"] .dr-tab-label-full', 'reports.daily.ptpTab');
+  text('#d-tabs [data-v="line"] .dr-tab-label-short', 'reports.daily.ptpTabShort');
   text('#p-daily .daily-report-grid .card:first-child .card-h h2', 'reports.daily.tableTitle');
   text('#p-daily .daily-report-grid .card:last-child .card-h h2', 'reports.daily.issuesTitle');
   text('#d-pdf .d-pdf-label', 'reports.common.export');
@@ -2896,7 +2907,7 @@ function lineIssues(g){
   return TOPICS.map(tp => {
     const who = g.filter(a => (topicScore(tp, a.scores) || 0) < tp.points - 0.001);
     const crit = ITEMS.filter(it => it.topic === tp.no).map(it => ({ it, text:tCriterion(it), n: g.filter(a => +a.scores[it.i] === 0).length })).filter(x => x.n);
-    const notes = g.filter(a => (a.notes || {})[tp.no] || phList((a.photos || {})[tp.no]).length).map(a => ({ by: a.auditor, t: (a.notes || {})[tp.no] || '', photo: phList((a.photos || {})[tp.no]) }));
+    const notes = g.filter(a => (a.notes || {})[tp.no] || phList((a.photos || {})[tp.no]).length).map(a => ({ by: a.auditorName || a.auditor, t: (a.notes || {})[tp.no] || '', photo: phList((a.photos || {})[tp.no]) }));
     const lost = avg(g.map(a => tp.points - (topicScore(tp, a.scores) || 0)));
     const [title, subtitle] = translatedTopic(tp);
     return { tp, title, subtitle, n: who.length, lost, crit, notes };
@@ -3010,11 +3021,11 @@ async function renderDaily(){
     const pageLines = kpiLines.slice(start, start + DAILY_AUDITOR_KPI_PAGE_SIZE);
     const pager = auditorPageCount > 1 ? `<nav class="kpi-line-pagination noprint" aria-label="${esc(rT('reports.daily.auditorPagerLabel'))}">
       <div class="kpi-chart-page-controls">
-        <button type="button" class="btn sm" data-auditor-kpi-page="${dailyAuditorKpiPage - 1}"${dailyAuditorKpiPage === 0 ? ' disabled' : ''}>${esc(rT('reports.common.previous'))}</button>
+        <button type="button" class="btn sm" aria-label="${esc(rT('reports.common.previous'))}" data-auditor-kpi-page="${dailyAuditorKpiPage - 1}"${dailyAuditorKpiPage === 0 ? ' disabled' : ''}><span class="daily-pager-page-full">${esc(rT('reports.common.previous'))}</span><span class="daily-pager-page-short" aria-hidden="true">&lt;</span></button>
         <span class="kpi-chart-page-number">${esc(rT('reports.common.pageOf', {current:dailyAuditorKpiPage + 1,total:auditorPageCount}))}</span>
-        <button type="button" class="btn sm" data-auditor-kpi-page="${dailyAuditorKpiPage + 1}"${dailyAuditorKpiPage === auditorPageCount - 1 ? ' disabled' : ''}>${esc(rT('reports.common.next'))}</button>
+        <button type="button" class="btn sm" aria-label="${esc(rT('reports.common.next'))}" data-auditor-kpi-page="${dailyAuditorKpiPage + 1}"${dailyAuditorKpiPage === auditorPageCount - 1 ? ' disabled' : ''}><span class="daily-pager-page-full">${esc(rT('reports.common.next'))}</span><span class="daily-pager-page-short" aria-hidden="true">&gt;</span></button>
       </div>
-      <span class="kpi-line-page-info">${esc(rT('reports.common.showingRange', {from:start + 1,to:Math.min(start + DAILY_AUDITOR_KPI_PAGE_SIZE, kpiLines.length),total:kpiLines.length}))}</span>
+      <span class="kpi-line-page-info"><span class="daily-pager-range-full">${esc(rT('reports.common.showingRange', {from:start + 1,to:Math.min(start + DAILY_AUDITOR_KPI_PAGE_SIZE, kpiLines.length),total:kpiLines.length}))}</span><span class="daily-pager-range-short">${esc(rT('reports.common.showingRangeShort', {from:start + 1,to:Math.min(start + DAILY_AUDITOR_KPI_PAGE_SIZE, kpiLines.length),total:kpiLines.length}))}</span></span>
     </nav>` : '<div class="kpi-line-pagination-placeholder noprint" aria-hidden="true"></div>';
     const items = pageLines.map(l=>{
       const submitted=groups.get(l).length>0, roster=audsOf(l).length, label=kpiLineLabel(l);
@@ -3103,9 +3114,11 @@ async function renderDaily(){
   const head = `<tr><th>${esc(rT('reports.daily.lineAuditor'))}</th>${CATS.map(c=>`<th class="n" style="color:${c.color}" title="${esc(rT('reports.daily.categoryWeightTitle', {category:tCat(c)[0],weight:c.w}))}">${c.key}</th>`).join('')}<th class="n">${esc(rT('reports.daily.process'))}</th><th class="n">${esc(rT('reports.daily.efficiency'))}</th><th class="n">${esc(rT('reports.daily.quality'))}</th><th class="n">PTP</th><th>${esc(rT('reports.daily.total'))}</th><th class="n">${esc(rT('reports.daily.result'))}</th></tr>`;
   const tablePageCount = Math.max(1, Math.ceil(lines.length / DAILY_REPORT_TABLE_PAGE_SIZE));
   dailyTablePage = Math.min(dailyTablePage, tablePageCount - 1);
-  const dailyPager = (page, pageCount, pageSize, total, attribute, label) => pageCount > 1
-    ? `<nav class="kpi-chart-pagination noprint" aria-label="${esc(label)}"><span>${esc(rT('reports.common.showingRange', {from:page * pageSize + 1,to:Math.min((page + 1) * pageSize, total),total}))}</span><div class="kpi-chart-page-controls"><button type="button" class="btn sm" ${attribute}="${page - 1}"${page === 0 ? ' disabled' : ''}>${esc(rT('reports.common.previous'))}</button><span class="kpi-chart-page-number">${esc(rT('reports.common.pageOf', {current:page + 1,total:pageCount}))}</span><button type="button" class="btn sm" ${attribute}="${page + 1}"${page === pageCount - 1 ? ' disabled' : ''}>${esc(rT('reports.common.next'))}</button></div></nav>`
-    : '';
+  const dailyPager = (page, pageCount, pageSize, total, attribute, label) => {
+    if (pageCount <= 1) return '';
+    const rangeParams = {from:fmtInt(page * pageSize + 1),to:fmtInt(Math.min((page + 1) * pageSize, total)),total:fmtInt(total)};
+    return `<nav class="kpi-chart-pagination noprint" aria-label="${esc(label)}"><span class="daily-pager-range"><span class="daily-pager-range-full">${esc(rT('reports.common.showingRange', rangeParams))}</span><span class="daily-pager-range-short">${esc(rT('reports.common.showingRangeShort', rangeParams))}</span></span><div class="kpi-chart-page-controls"><button type="button" class="btn sm" aria-label="${esc(rT('reports.common.previous'))}" ${attribute}="${page - 1}"${page === 0 ? ' disabled' : ''}><span class="daily-pager-page-full">${esc(rT('reports.common.previous'))}</span><span class="daily-pager-page-short" aria-hidden="true">&lt;</span></button><span class="kpi-chart-page-number">${esc(rT('reports.common.pageOf', {current:page + 1,total:pageCount}))}</span><button type="button" class="btn sm" aria-label="${esc(rT('reports.common.next'))}" ${attribute}="${page + 1}"${page === pageCount - 1 ? ' disabled' : ''}><span class="daily-pager-page-full">${esc(rT('reports.common.next'))}</span><span class="daily-pager-page-short" aria-hidden="true">&gt;</span></button></div></nav>`;
+  };
   renderDailyTablePage = allPages => {
     const start = dailyTablePage * DAILY_REPORT_TABLE_PAGE_SIZE;
     const pageLines = allPages ? lines : lines.slice(start, start + DAILY_REPORT_TABLE_PAGE_SIZE);
@@ -3116,8 +3129,9 @@ async function renderDaily(){
       body += A ? `<tr class="lrow"><td><b>${displayLine}</b></td>${CATS.map(c=>hc(A.hit[c.key], 1)).join('')}<td class="n"><span class="dtab-process-score">${f1(A.procPct)}%</span></td>${hc(A.effHit,1)}${hc(A.qHit,1)}${hc(A.ptpHit,1)}<td>${mbar(A.pct)}</td><td class="n"><span class="lvl lvl-${A.grade}">${esc(reportGrade(A.grade))}</span></td></tr>`
             : `<tr class="lrow"><td><b>${displayLine}</b></td>${CATS.map(()=>hc(null)).join('')}<td class="n">–</td>${hc(null)}${hc(null)}${hc(null)}<td></td><td class="n"></td></tr>`;
       g.forEach(a => {
-        const parts = a.auditor.trim().split(/\s+/), displayAuditor = parts.length > 1 ? `${parts[0]} ...` : a.auditor;
-        body += `<tr class="arow"><td><button type="button" class="dline" data-da="${esc(a.id)}" title="${esc(a.auditor)}">${esc(displayAuditor)}</button></td>${CATS.map(c=>`<td class="n"><button type="button" class="dcell" data-da="${esc(a.id)}" data-dc="${c.key}" title="${esc(rT('reports.daily.failedCriteriaTitle', {category:tCat(c)[0],score:scN(a.cats[c.key]),max:c.max}))}"><span class="cell ${cls(a.hit[c.key])}">${fmtInt(Math.round(a.hit[c.key]))}%</span></button></td>`).join('')}<td class="n"><span class="dtab-process-score">${f1(a.procPct)}%</span></td>${hc(a.effHit)}${hc(a.qHit)}${hc(a.ptpHit)}<td>${a.pct!=null?mbar(a.pct):'–'}${a.pendingKPI?`<span class="tag" style="background:#fff5d1;color:#7a5600">${esc(rT('reports.daily.pendingActual'))}</span>`:''}</td><td class="n">${a.grade?`<span class="lvl lvl-${a.grade}">${esc(reportGrade(a.grade))}</span>`:''}</td></tr>`;
+        const auditorName = String(a.auditorName || '').trim(), parts = auditorName.split(/\s+/);
+        const displayAuditor = auditorName && parts.length > 1 ? `${parts[0]} ...` : auditorName || '–';
+        body += `<tr class="arow"><td><button type="button" class="dline" data-da="${esc(a.id)}" title="${esc(auditorName)}">${esc(displayAuditor)}</button></td>${CATS.map(c=>`<td class="n"><button type="button" class="dcell" data-da="${esc(a.id)}" data-dc="${c.key}" title="${esc(rT('reports.daily.failedCriteriaTitle', {category:tCat(c)[0],score:scN(a.cats[c.key]),max:c.max}))}"><span class="cell ${cls(a.hit[c.key])}">${fmtInt(Math.round(a.hit[c.key]))}%</span></button></td>`).join('')}<td class="n"><span class="dtab-process-score">${f1(a.procPct)}%</span></td>${hc(a.effHit)}${hc(a.qHit)}${hc(a.ptpHit)}<td>${a.pct!=null?mbar(a.pct):'–'}${a.pendingKPI?`<span class="tag" style="background:#fff5d1;color:#7a5600">${esc(rT('reports.daily.pendingActual'))}</span>`:''}</td><td class="n">${a.grade?`<span class="lvl lvl-${a.grade}">${esc(reportGrade(a.grade))}</span>`:''}</td></tr>`;
       });
       roster.filter(r => !g.some(a => a.auditor.trim().toLowerCase() === r.name.toLowerCase())).forEach(r => {
         const parts = r.name.trim().split(/\s+/), displayName = parts.length > 1 ? `${parts[0]} ...` : r.name;
@@ -3846,8 +3860,22 @@ async function renderAP(){
     if (!g.length) return '';
     const A = avgAudit(g), mi = lineMeta(l);
     const lineFindings = g.flatMap(a => findingsByAuditId.get(String(a.id)) || []);
+    const auditorByAuditId = new Map(g.map(a => [String(a.id), a.auditorName || a.auditor || '']));
     let iss = lineIssues(g).map(x => {
       const auditFindings = window.NiseDataReader.matchFindings(lineFindings, g.map(a => a.id), x.tp.code);
+      const noteByText = new Map();
+      const addAuditorNote = (by, text) => {
+        if (typeof text !== 'string' || !text.trim()) return;
+        const note = text.trim(), author = String(by || '').trim();
+        if (note === '.') return;
+        const key = `${author}\u0000${note}`;
+        if (!noteByText.has(key)) noteByText.set(key, {by:author, t:note});
+      };
+      (x.notes || []).forEach(note => addAuditorNote(note.by, note.t));
+      auditFindings.forEach(finding =>
+        addAuditorNote(auditorByAuditId.get(String(finding.auditId)), finding.note)
+      );
+      const auditorNotes = [...noteByText.values()];
       const photoByKey = new Map();
       const addPhoto = (auditId, url, by) => {
         const key = String(auditId) + '\u0000' + url;
@@ -3858,7 +3886,7 @@ async function renderAP(){
       ));
       const ph = [...photoByKey.values()];
       const act = AP.acts.get(apKey(date, l, x.tp.no)) || {};
-      return {...x, ph, auditFindings, act, status: apStatus(act)};
+      return {...x, ph, auditFindings, auditorNotes, act, status: apStatus(act)};
     });
     const nDone = iss.filter(x => x.status === 'Done').length;
     const visibleWithPhoto = x => flt !== 'photo' || x.ph.length > 0;
@@ -3944,6 +3972,10 @@ function apItem(date, l, n, x){
   const issue = `${x.tp.code} ${x.subtitle} · ${x.title}`;
   const ro = ' disabled';
   const actionText = a.action || '';
+  const notes = Array.isArray(x.auditorNotes) ? x.auditorNotes : x.notes;
+  const auditorNotes = notes.filter(nt => typeof nt.t === 'string' && nt.t.trim())
+    .map(nt => `<div class="ap-auditor-note"><b class="ap-auditor-note-label">Auditor note:</b> ${esc(nt.t)}</div>`)
+    .join('');
   const hasPhotos = x.ph.length > 0 || (a.after || []).length > 0;
   const thumbFallback = x.ph.length ? photoSrc(x.ph[0].u, 400) : '';
   const thumbAttributes = x.ph.length ? reportPhotoImageAttributes(x.ph[0].u) : '';
@@ -3954,9 +3986,8 @@ function apItem(date, l, n, x){
     ? `<button type="button" class="ap-gallery" data-ap-gallery="${esc(JSON.stringify(x.ph))}" data-cap="${esc(x.tp.code + ' · ' + x.ph[0].by)}" aria-label="${esc(I18N.t('reports.action.viewFindingPhotos', {count:x.ph.length}))}"><img class="ap-gallery-thumb" ${thumbAttributes}${fallbackAttribute} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><svg class="ap-photo-hidden-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m21 15-5-5L5 20"></path></svg><span>${esc(x.ph[0].by)}</span>${x.ph.length > 1 ? `<b class="ap-gallery-more">+${x.ph.length - 1}</b>` : ''}</button>`
     : `<span class="none" title="${esc(I18N.t('reports.action.noPhoto'))}" aria-label="${esc(I18N.t('reports.action.noPhoto'))}"><svg class="ap-no-photo-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="8.5" cy="9" r="1.5"></circle><path d="m21 15-5-5L5 20M3 3l18 18"></path></svg></span>`;
   return `<div class="ap-i ro${hasPhotos ? '' : ' no-photos'}" data-ak="${esc(k)}" data-line="${esc(l)}" data-no="${x.tp.no}" data-issue="${esc(issue)}">
-    <div><div class="hd"><span class="cd" style="background:${c.color}">${x.tp.code}</span></div>
-      <h4><button type="button" class="ap-detail-trigger" data-ap-detail aria-haspopup="dialog" aria-label="${esc(I18N.t('reports.action.viewDetails', {topic:x.subtitle + ' · ' + x.title}))}">${esc(x.subtitle)} · ${esc(x.title)}</button></h4>
-      <template class="ap-detail-template">${x.crit.map(cr => `<div class="ap-detail-item"><span>${esc(cr.text)}</span><b>(${cr.n})</b></div>`).join('')}${x.notes.filter(nt => nt.t).map(nt => `<div class="ap-detail-note"><b>${esc(nt.by)}:</b> ${esc(nt.t)}</div>`).join('')}</template>
+    <div><div class="hd"><span class="cd" style="background:${c.color}">${x.tp.code}</span><button type="button" class="ap-detail-trigger" data-ap-detail aria-haspopup="dialog" aria-label="${esc(I18N.t('reports.action.viewDetails', {topic:x.subtitle + ' · ' + x.title}))}">${esc(x.subtitle)} · ${esc(x.title)}</button></div>${auditorNotes ? `<div class="ap-auditor-notes">${auditorNotes}</div>` : ''}
+      <template class="ap-detail-template">${x.crit.map(cr => `<div class="ap-detail-item"><span>${esc(cr.text)}</span><b>(${cr.n})</b></div>`).join('')}${notes.filter(nt => nt.t).map(nt => `<div class="ap-detail-note"><b>${esc(nt.by)}:</b> ${esc(nt.t)}</div>`).join('')}</template>
     </div>
     <div class="ap-col"><h5>${esc(I18N.t('reports.action.finding'))}</h5><div class="ap-ph">${finding}</div></div>
     <div class="ap-col af"><h5>${esc(I18N.t('reports.action.afterFix'))}</h5><div class="ap-ph">${afterHTML(a.after, x.tp.code, true)}</div>${a.ext && a.note ? `<div class="nt" style="font-size:12.5px;margin-top:4px">${esc(a.note)}</div>` : ''}</div>
@@ -4484,9 +4515,10 @@ const weekRangeText = from => {
 const weekFullDate = value => {
   return I18N.formatDate(pd(value), {day:'numeric', month:'long', year:'numeric'});
 };
+const isWeekPickerBounded = prefix => prefix === 'home' || prefix === 'w' || prefix === 'ex';
 function renderWeekPicker(prefix,state){
   const el = name => $(`#${prefix}-week-${name}`);
-  const bounded = prefix === 'w' || prefix === 'ex';
+  const bounded = isWeekPickerBounded(prefix);
   const today = reportToday();
   const latestWeek = monday(today);
   if (bounded && state.selectedDate > today) state.selectedDate = today;
@@ -4505,7 +4537,18 @@ function renderWeekPicker(prefix,state){
   el('today').querySelector('span').textContent = I18N.t('common.today');
   el('apply').querySelector('span:last-child').textContent = I18N.t('common.selectWeek');
   const from = monday(state.selectedDate || reportToday());
-  el('label').textContent = weekRangeText(from);
+  const label = el('label');
+  if (prefix === 'w' || prefix === 'ex') {
+    const shortLabel = document.createElement('span');
+    shortLabel.className = 'week-period-label-short';
+    shortLabel.textContent = I18N.t('common.weekNumber', {number:fmtInt(isoWeek(from))});
+    const fullLabel = document.createElement('span');
+    fullLabel.className = 'week-period-label-full';
+    fullLabel.textContent = weekRangeText(from);
+    label.replaceChildren(shortLabel, fullLabel);
+  } else {
+    label.textContent = weekRangeText(from);
+  }
   if (menu.hidden) return;
   const draftFrom = monday(state.draftDate || state.selectedDate || reportToday());
   menuNext.disabled = bounded && draftFrom >= latestWeek;
@@ -4541,7 +4584,7 @@ function openWeekMenu(prefix,state){
   document.body.appendChild(menu);
   const today = reportToday();
   state.draftDate = state.selectedDate || today;
-  if ((prefix === 'w' || prefix === 'ex') && state.draftDate > today) state.draftDate = today;
+  if (isWeekPickerBounded(prefix) && state.draftDate > today) state.draftDate = today;
   menu.hidden = false;
   $(`#${prefix}-week-open`).setAttribute('aria-expanded','true');
   renderWeekPicker(prefix,state);
@@ -4549,13 +4592,13 @@ function openWeekMenu(prefix,state){
   if (selected) selected.focus();
 }
 function commitWeek(prefix,state,date,refresh){
-  const bounded = prefix === 'w' || prefix === 'ex';
+  const bounded = isWeekPickerBounded(prefix);
   state.selectedDate = bounded && date > reportToday() ? reportToday() : date;
   closeWeekMenu(prefix);
   refresh();
 }
 function shiftWeek(prefix,state,amount,refresh){
-  const bounded = prefix === 'w' || prefix === 'ex';
+  const bounded = isWeekPickerBounded(prefix);
   const today = reportToday();
   const candidate = addD(state.selectedDate || today, amount*7);
   if (bounded && monday(candidate) > monday(today)) return;
@@ -4646,7 +4689,9 @@ function renderSBRank(st){
   const rows = st.slice(start, start+SB_RANK_PAGE_SIZE).map((x,i)=>{
     const msActual = x.ms ? f2Compact(x.ms.ms) : '';
     const msRatio = x.ms ? `${msActual} / ${Math.round(x.ms.hc)}` : '–';
-    const msPct = x.ms ? `<b class="${x.ms.pct>=MS_TARGET?'ok-t':'ng-t'}">${f2(x.ms.pct)} %</b>` : '<b>–</b>';
+    const msPct = x.ms
+      ? `<b class="${x.ms.pct>=MS_TARGET?'ok-t':'ng-t'}"><span class="ms-pct-full">${f2(x.ms.pct)} %</span><span class="ms-pct-short" title="${esc(f2(x.ms.pct)+' %')}">${f1(x.ms.pct)}%</span></b>`
+      : '<b>–</b>';
     const eff = x.eff!=null ? f1(x.eff)+'%' : '–';
     const neutralIndicator = `<span class="latest-neutral" aria-label="${esc(periodText('noDifference'))}"></span>`;
     const diff = x.eff!=null&&x.h1!=null ? arrow(x.eff-x.h1) : neutralIndicator;
@@ -4661,16 +4706,20 @@ function renderSBRank(st){
     const lineLabel = `${x.l} ${LINFO[x.l]?.leader||'–'}`;
     return `<tr><td class="rk">${start+i+1}</td><td><button type="button" class="who sb-rank-line-trigger" data-sb-rank-line="${esc(x.l)}" title="${esc(lineLabel)}" aria-label="${esc(lineLabel)}">${avatar(x.l)}<div><b>${esc(x.l)}</b><small>${esc(LINFO[x.l]?.leader||'–')}</small></div></button></td><td class="sc-big">${x.a!=null?f1(x.a):'–'}</td><td class="latest-score" title="${latestTip}">${latest}${latestDiff}</td><td class="n ms-ratio">${msRatio}</td><td class="n ms-percent">${msPct}</td><td class="rt eff-h1">${ef}</td></tr>`;
   }).join('');
-  const range = st.length
-    ? periodText('showingRange', {from:start+1,to:Math.min(start+SB_RANK_PAGE_SIZE,st.length),total:st.length})
-    : periodText('noLines');
+  const rangeParams = {from:fmtInt(start+1),to:fmtInt(Math.min(start+SB_RANK_PAGE_SIZE,st.length)),total:fmtInt(st.length)};
+  const range = st.length ? periodText('showingRange', rangeParams) : periodText('noLines');
+  const rangeShort = st.length ? periodText('showingRangeShort', rangeParams) : periodText('noLines');
   const pager = pageCount > 1 ? `<div class="sb-rank-pages">
-    <button type="button" class="btn sm" data-sb-rank-page="-1" ${sbRankPage===0?'disabled':''}>${esc(periodText('previous'))}</button>
+    <button type="button" class="btn sm" data-sb-rank-page="-1" aria-label="${esc(periodText('previous'))}" ${sbRankPage===0?'disabled':''}><span class="sb-rank-page-full">${esc(periodText('previous'))}</span><span class="sb-rank-page-short" aria-hidden="true">&lt;</span></button>
     <span class="sb-rank-page-no">${esc(periodText('pageOf', {current:sbRankPage+1,total:pageCount}))}</span>
-    <button type="button" class="btn sm" data-sb-rank-page="1" ${sbRankPage===pageCount-1?'disabled':''}>${esc(periodText('next'))}</button>
+    <button type="button" class="btn sm" data-sb-rank-page="1" aria-label="${esc(periodText('next'))}" ${sbRankPage===pageCount-1?'disabled':''}><span class="sb-rank-page-full">${esc(periodText('next'))}</span><span class="sb-rank-page-short" aria-hidden="true">&gt;</span></button>
   </div>` : '';
-  $('#sb-rank').innerHTML = `<table><thead><tr><th class="n">#</th><th>${esc(periodText('line'))}</th><th class="n">${esc(periodText('average'))}</th><th class="n">${esc(periodText('latest'))}</th><th class="n">${esc(periodText('multiSkill'))}</th><th class="n">%</th><th class="rt eff-h1">${esc(periodText('effVsH1'))}</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="sb-rank-footer"><span>${range}</span>${pager}</div>`;
+  const rankHeader = (key, shortKey, className='n') => {
+    const label = periodText(key);
+    return `<th class="${className}" aria-label="${esc(label)}"><span class="sb-rank-th-full">${esc(label)}</span><span class="sb-rank-th-short" aria-hidden="true">${esc(periodText(shortKey))}</span></th>`;
+  };
+  $('#sb-rank').innerHTML = `<table><thead><tr><th class="n">#</th><th>${esc(periodText('line'))}</th>${rankHeader('average','averageShort')}${rankHeader('latest','latestShort')}${rankHeader('multiSkill','multiSkillShort')}<th class="n">%</th>${rankHeader('effVsH1','effVsH1Short','rt eff-h1')}</tr></thead><tbody>${rows}</tbody></table>
+    <div class="sb-rank-footer"><span><span class="sb-rank-range-full">${range}</span><span class="sb-rank-range-short">${rangeShort}</span></span>${pager}</div>`;
   const rank = $('#sb-rank');
   if (!rank.dataset.lineModalBound) {
     rank.dataset.lineModalBound = 'true';

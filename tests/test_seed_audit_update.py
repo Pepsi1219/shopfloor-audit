@@ -13,7 +13,8 @@ class SeedAuditUpdateTests(unittest.TestCase):
         data_dir = self.root / "data"
         photo_dir = data_dir / "audit_photos_update"
         photo_dir.mkdir(parents=True)
-        staged_photo = photo_dir / "evidence.jpg"
+        staged_photo = photo_dir / "new-source-id" / "evidence.jpg"
+        staged_photo.parent.mkdir()
         staged_photo.write_bytes(b"photo")
         (data_dir / "assessment.json").write_text(
             json.dumps([{"item_id": f"criterion-{index}"} for index in range(73)]),
@@ -56,7 +57,9 @@ class SeedAuditUpdateTests(unittest.TestCase):
             "type": "Self",
             "scores": [index % 2 for index in range(73)],
             "notes": {"1": "note"},
-            "photos": {"1": ["data/audit_photos_update/evidence.jpg"]},
+            "photos": {
+                "1": ["data/audit_photos_update/new-source-id/evidence.jpg"]
+            },
             "k": {"effT": 10, "effA": 9},
         }
         (data_dir / "audit-update.json").write_text(
@@ -105,3 +108,46 @@ class SeedAuditUpdateTests(unittest.TestCase):
             "'new-source-id', 'G3', 'Historical Auditor', 'Historical Auditor'",
             sql,
         )
+
+    def test_generates_timestamped_batch_without_test_audit_cleanup(self):
+        custom_dir = self.root / "data" / "audit_photos_update22122026_150519"
+        custom_dir.mkdir()
+        custom_photo = custom_dir / "new-source-id" / "evidence.jpg"
+        custom_photo.parent.mkdir()
+        custom_photo.write_bytes(b"photo")
+        (custom_dir / "manifest.json").write_text(
+            json.dumps(
+                [
+                    {
+                        "file_name": custom_photo.name,
+                        "content_type": "image/jpeg",
+                        "bytes": custom_photo.stat().st_size,
+                        "status": "recovered_existing",
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        custom_json = self.root / "data" / "audit-update22122026_150519.json"
+        records = json.loads(
+            (self.root / "data" / "audit-update.json").read_text(encoding="utf-8")
+        )
+        records[0]["photos"] = {
+            "1": [
+                "data/audit_photos_update22122026_150519/"
+                "new-source-id/evidence.jpg"
+            ]
+        }
+        custom_json.write_text(json.dumps(records), encoding="utf-8")
+
+        sql = generate_sql(
+            self.root,
+            input_path=custom_json,
+            photo_dir=custom_dir,
+            include_test_cleanup=False,
+        )
+
+        self.assertIn("audit-update22122026_150519.json", sql)
+        self.assertIn("'new-source-id'", sql)
+        self.assertNotIn("test_audit_ids", sql)
+        self.assertNotIn("DELETE FROM public.audits", sql)

@@ -201,7 +201,7 @@
   <div class="daily-heading-row">
     <h1>รายงานผลประจำวัน</h1>
     <div class="daily-view-controls">
-      <div class="seg dr-tabs noprint" id="d-tabs"><button type="button" data-v="sum" aria-pressed="true">Dairy Summary</button><button type="button" data-v="line" aria-pressed="false">PTP Summary</button></div>
+      <div class="seg dr-tabs noprint" id="d-tabs"><button type="button" data-v="sum" aria-pressed="true"><span class="dr-tab-label-full">Daily summary</span><span class="dr-tab-label-short">Daily</span></button><button type="button" data-v="line" aria-pressed="false"><span class="dr-tab-label-full">PTP summary</span><span class="dr-tab-label-short">PTP</span></button></div>
     </div>
   </div>
   <div class="daily-toolbar">
@@ -321,7 +321,7 @@
       </div>
       <select class="inp" id="ex-period" style="width:auto" aria-label="Report period"></select>
       <div class="sr-export">
-        <button type="button" class="btn pri" id="ex-export-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="ex-export-menu"><svg class="sr-export-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path><path d="M12 15V3"></path></svg><span data-i18n="executive.ui.export">Export</span></button>
+        <button type="button" class="btn pri" id="ex-export-btn" aria-label="Export" title="Export" aria-haspopup="menu" aria-expanded="false" aria-controls="ex-export-menu"><svg class="sr-export-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path><path d="M12 15V3"></path></svg><span class="ex-export-label" data-i18n="executive.ui.export">Export</span></button>
         <div class="sr-export-menu" id="ex-export-menu" role="menu" aria-label="Export" hidden>
           <button type="button" role="menuitem" data-export="png">ดาวน์โหลดรูป (PNG)</button>
           <button type="button" role="menuitem" data-export="pdf">PDF ชุดนำเสนอ (4 หน้า)</button>

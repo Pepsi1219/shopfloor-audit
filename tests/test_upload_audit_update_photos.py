@@ -16,12 +16,15 @@ class UploadAuditUpdatePhotosTests(unittest.TestCase):
         data_dir = self.root / "data"
         photo_dir = data_dir / "audit_photos_update"
         photo_dir.mkdir(parents=True)
-        self.photo = photo_dir / "evidence.jpg"
+        self.photo = photo_dir / "update-audit-1" / "evidence.jpg"
+        self.photo.parent.mkdir()
         self.photo.write_bytes(b"image-bytes")
         digest = hashlib.sha256(self.photo.read_bytes()).hexdigest()
         record = {
             "id": "update-audit-1",
-            "photos": {"4": ["data/audit_photos_update/evidence.jpg"]},
+            "photos": {
+                "4": ["data/audit_photos_update/update-audit-1/evidence.jpg"]
+            },
         }
         (data_dir / "audit-update.json").write_text(
             json.dumps([record]), encoding="utf-8"
@@ -62,6 +65,17 @@ class UploadAuditUpdatePhotosTests(unittest.TestCase):
         self.photo.write_bytes(b"changed")
 
         with self.assertRaisesRegex(ValueError, "integrity validation"):
+            load_uploads(self.root)
+
+    def test_rejects_photos_flattened_outside_their_audit_folder(self):
+        flat_photo = self.photo.parent.parent / self.photo.name
+        flat_photo.write_bytes(self.photo.read_bytes())
+        data_path = self.root / "data" / "audit-update.json"
+        records = json.loads(data_path.read_text(encoding="utf-8"))
+        records[0]["photos"]["4"][0] = "data/audit_photos_update/evidence.jpg"
+        data_path.write_text(json.dumps(records), encoding="utf-8")
+
+        with self.assertRaisesRegex(ValueError, "audit folder"):
             load_uploads(self.root)
 
     @patch("upload_audit_update_photos.urlopen")

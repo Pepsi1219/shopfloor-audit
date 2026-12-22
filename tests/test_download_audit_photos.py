@@ -11,6 +11,7 @@ from download_audit_photos import (
     image_extension,
     make_filename,
     migrate_photos,
+    photo_relative_path,
     resolve_local_photo,
     update_dataset_photo_paths,
     write_manifest,
@@ -58,6 +59,18 @@ class DownloadAuditPhotosTests(unittest.TestCase):
 
     def test_recognizes_jpeg_by_content_signature(self):
         self.assertEqual(image_extension("application/octet-stream", b"\xff\xd8\xffdata"), ".jpg")
+
+    def test_groups_staged_photo_paths_by_source_audit_id(self):
+        reference = {"audit_id": "audit-1"}
+
+        self.assertEqual(
+            photo_relative_path(reference, "evidence.webp", group_by_audit=True).as_posix(),
+            "audit-1/evidence.webp",
+        )
+        self.assertEqual(
+            photo_relative_path(reference, "evidence.webp").as_posix(),
+            "evidence.webp",
+        )
 
     def test_incremental_download_reuses_photo_and_preserves_manifest(self):
         record = {
@@ -163,7 +176,9 @@ class DownloadAuditPhotosTests(unittest.TestCase):
             root = Path(temporary_directory)
             output_dir = root / "data" / "audit_photos"
             output_dir.mkdir(parents=True)
-            (output_dir / "photo.jpg").write_bytes(b"photo bytes")
+            grouped_photo = output_dir / "audit-1" / "photo.jpg"
+            grouped_photo.parent.mkdir()
+            grouped_photo.write_bytes(b"photo bytes")
             dataset = root / "data" / "g1.json"
             dataset.write_text(json.dumps([record]), encoding="utf-8")
             entry = {
@@ -172,7 +187,7 @@ class DownloadAuditPhotosTests(unittest.TestCase):
                 "photo_index": 1,
                 "drive_file_id": "file-1",
                 "status": "downloaded",
-                "relative_path": "photo.jpg",
+                "relative_path": "audit-1/photo.jpg",
             }
 
             with patch("download_audit_photos.ROOT", root):
@@ -183,7 +198,7 @@ class DownloadAuditPhotosTests(unittest.TestCase):
         self.assertEqual(updated, 1)
         self.assertEqual(
             saved_records[0]["photos"]["4"][0],
-            "data/audit_photos/photo.jpg",
+            "data/audit_photos/audit-1/photo.jpg",
         )
 
     def test_rejects_non_drive_photo_urls(self):
@@ -195,12 +210,15 @@ class DownloadAuditPhotosTests(unittest.TestCase):
             root = Path(temporary_directory)
             photo_dir = root / "data" / "audit_photos_update"
             photo_dir.mkdir(parents=True)
-            photo = photo_dir / "evidence.jpg"
+            photo = photo_dir / "audit-1" / "evidence.jpg"
+            photo.parent.mkdir()
             photo.write_bytes(b"image")
 
             with patch("download_audit_photos.ROOT", root):
                 self.assertEqual(
-                    resolve_local_photo("data/audit_photos_update/evidence.jpg"),
+                    resolve_local_photo(
+                        "data/audit_photos_update/audit-1/evidence.jpg"
+                    ),
                     photo.resolve(),
                 )
                 with self.assertRaisesRegex(ValueError, "missing or unsafe"):

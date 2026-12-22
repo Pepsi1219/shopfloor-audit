@@ -5,7 +5,7 @@
 ## สถานะล่าสุด (2026-12-21)
 
 - Report snapshot RPC, versioned cache, timeout splitting, and the compact Summary/Executive path are implemented; the owner reports that those pages became acceptably fast after the Supabase changes.
-- The current Cloudflare deployment predates the backend integration according to the owner; the current local build has not yet been pushed or verified on Pages.
+- The owner reports that the current Cloudflare build was pushed and deployed on 2026-12-22. The owner verified report reads, Admin/Auditor sign-in, and Audit submission to Supabase on the deployed domain.
 - Local validation currently passes 113 Node tests, 23 Python tests, and `npm run build`. These are not live production latency measurements.
 - The detailed phase notes below are implementation history and design backlog; do not interpret older "not deployed" or "migration not run" statements as current status.
 
@@ -216,7 +216,7 @@ Supabase (Free)
 3. [x] เปลี่ยน reader ให้เรียก RPC เดียว; เก็บ snapshot/startup bundle ใน IndexedDB ผูกกับ version; ช่วงในอดีต cache ถาวรจนกว่า version เปลี่ยน
 4. [x] เพิ่ม feature flag เปิด/ปิด RPC ค่าเริ่มต้นปิด; เมื่อปิดใช้ REST เดิมโดยไม่มี RPC request และเมื่อเปิดแล้ว RPC error ให้ fallback ต่อ session
 - **ตรวจรับ local:** RPC report snapshot ทำ 1 request ต่อช่วง, cache ใหม่ใช้ IndexedDB และไม่ยิง RPC ซ้ำ; golden test เทียบ REST 100%; summary snapshot ไม่โหลด notes/actions/attachments
-- **สถานะ deploy (ตรวจ 2026-12-21):** ผู้ใช้เคย apply การเปลี่ยน report path และยืนยันว่า Summary/Executive ใช้งานเร็วขึ้น; Cloudflare frontend รุ่นล่าสุดยังไม่ push/deploy ตามที่ผู้ใช้แจ้ง. ตรวจ migration history และทดสอบ latency หลัง redeploy แยกต่างหาก
+- **สถานะ deploy (อัปเดต 2026-12-22):** ผู้ใช้ยืนยันว่า Cloudflare build ล่าสุด deploy แล้ว และโดเมนอ่านข้อมูล/บันทึก Audit ผ่าน Supabase ได้. ยังไม่มีผลวัด latency ปัจจุบันใน workspace นี้; ตรวจ migration history และวัด performance จริงแยกต่างหาก
 
 #### การแก้ migration ก่อนรัน
 

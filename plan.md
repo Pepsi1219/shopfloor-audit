@@ -7,19 +7,22 @@
 ## สถานะปัจจุบัน (อัปเดต 2026-12-22)
 
 - **Backend:** ผู้ใช้ยืนยันว่า Supabase เป็น backend ที่ใช้งาน และก่อนหน้านี้แก้ปัญหา RPC จนบันทึก Audit ได้แล้ว; ผู้ใช้ยืนยันว่า seed ชุดเพิ่มเติมวันที่ 2026-12-21 รันสำเร็จ. นี่เป็นสถานะจากการยืนยันของผู้ใช้ ไม่ใช่การตรวจ Production โดยตรงในรอบนี้.
-- **Cloudflare:** ผู้ใช้แจ้งว่า deployment เดิมเกิดก่อนเชื่อม backend และยืนยันเมื่อ 2026-12-22 ว่าค่า Pages settings จริงถูกต้อง. Build ล่าสุดยังไม่ได้ push/deploy; `npm run build` ผ่านในเครื่อง.
-- **รูปชุดเพิ่มเติม:** เจ้าของงานเลือกอัปโหลดผ่าน Supabase UI; ยังไม่ได้ยืนยันว่ารูปครบ 217 รายการและ metadata เปลี่ยนเป็น active แล้ว.
-- **ผลตรวจใน worktree:** `npm test` ผ่าน 113 tests, `python -m unittest discover -s tests` ผ่าน 23 tests และ `npm run build` สำเร็จ. ผลเหล่านี้ไม่แทนการทดสอบ live Auth/RLS/Storage หรือ browser smoke test บน deployment ใหม่.
-- **เตรียม public GitHub:** ข้อมูลจาก `/data/` และ `supabase/seeds/` เป็นข้อมูลปฏิบัติงานและถูกแยกออกจาก Git index; ต้องตรวจ `git status` และ staged diff ก่อน push. การลบจาก revision ปัจจุบันไม่ลบข้อมูลที่อาจอยู่ในประวัติ Git เดิม.
-- **ข้อควรระวังก่อน deploy สาธารณะ:** Cloudflare artifact มี `locales/*.js` ซึ่งรวมข้อความเกณฑ์ประเมิน; ซ่อนหน้าใน UI ไม่ได้ป้องกันการดาวน์โหลดข้อความเหล่านั้น. เจ้าของงานยอมรับให้ข้อความเกณฑ์เข้าถึงได้สาธารณะเมื่อ 2026-12-21.
+- **Cloudflare:** ผู้ใช้ยืนยันว่า Pages settings ถูกต้อง, push และ deploy build ล่าสุดสำเร็จเมื่อ 2026-12-22. ผู้ใช้ทดสอบโดเมนจริงแล้ว: อ่านข้อมูลได้, sign in เป็น Admin/Auditor ได้ และบันทึกผล Audit เข้า Supabase สำเร็จ. ยังไม่ได้ตรวจสอบผ่าน Cloudflare/Supabase tools โดยตรงในรอบนี้.
+- **รูปชุดเพิ่มเติม:** เจ้าของงานยืนยันเมื่อ 2026-12-22 ว่าอัปโหลดรูปทั้งชุดผ่าน Supabase UI และรัน `20261222_activate_audit_update_photos.sql` สำเร็จ (`Success. No rows returned`). ตาม SQL นี้ผลสำเร็จหมายถึงตรวจพบ object และขนาดตรงกับ metadata ครบก่อนเปิดสถานะ attachments; ยังไม่ได้ตรวจ Storage ผ่าน Supabase โดยตรงในรอบนี้.
+- **Batch workbook วันที่ 2026-12-22:** สร้าง `data/audit-update22122026_150519.json` จาก `Audit - update.xlsx` แล้ว; มี 22 audits, 53 photo references และ 73 binary scores ต่อ audit. ดาวน์โหลดรูปต้นฉบับ 53 ไฟล์ไปยัง `data/audit_photos_update22122026_150519/` และสร้าง WebP staging 53 ไฟล์ใน `data/audit_photos_update_webp_staging22122026_150519/` โดยแยก 17 โฟลเดอร์ตาม source audit ID และไม่มีโฟลเดอร์ topic ย่อย. เจ้าของงานยืนยันรัน `20261222_audit_update22122026_150519.sql` สำเร็จ (`Success. No rows returned`) เมื่อ 2026-12-22; รัน `20261222_audit_update22122026_150519_storage_paths.sql` และได้ mapping 53 rows. สร้างชุดพร้อมอัปโหลด `data/audit_photos_update_upload22122026_150519/` จำนวน 53 WebP ใน 17 โฟลเดอร์ audit UUID; ตรวจ object path และขนาดตรง mapping แล้ว. เจ้าของงานยืนยันอัปโหลด 53 รูปและรัน `20261222_activate_audit_update22122026_150519_photos.sql` สำเร็จ (`Success. No rows returned`) เมื่อ 2026-12-22; รายงานสถานะนี้เป็นการยืนยันจากเจ้าของงาน ไม่ใช่การตรวจ Production โดยตรง.
+- **วิธีจัดรูปสำหรับ import รอบถัดไป:** ต้องแยกโฟลเดอร์ตาม source audit ID โดยใช้ `audit-update.json` และ manifest เป็นตัวจับคู่; ห้ามวางรูปทุก audit รวมไว้ในโฟลเดอร์เดียว. Storage ปลายทางใช้ `audit UUID/attachment UUID.webp`; ให้ resolve UUID จาก `source_key` หลัง seed แล้วจึงจัด final upload folders. รายละเอียดอยู่ใน [docs/audit-data-import.md](docs/audit-data-import.md).
+- **Batch รูปวันที่ 2026-12-21:** seed SQL เดิมและ SQL เสริม `20261222_audit_update_storage_paths.sql` รันแล้ว; ได้ mapping ครบ 217 attachments และแก้ metadata เป็น `audit UUID/attachment UUID.webp` แล้ว. สร้างชุดพร้อมอัปโหลดใน `data/audit_photos_update_upload/` จำนวน 217 WebP ใน 51 โฟลเดอร์ audit UUID; ภายในแต่ละโฟลเดอร์วางไฟล์ `.webp` โดยตรง ไม่มีโฟลเดอร์ topic. ตรวจ source key, object path, checksum และขนาดไฟล์ตรงกับ mapping/manifest แล้ว. เจ้าของงานยืนยันว่าอัปโหลดผ่าน UI และรัน `20261222_activate_audit_update_photos.sql` สำเร็จ; รายงานสถานะนี้เป็นการยืนยันจากเจ้าของงาน ไม่ใช่การตรวจ Production โดยตรง.
+- **ผลตรวจใน worktree:** `npm test` ผ่าน 113 tests, `python -m unittest discover -s tests` ผ่าน 24 tests และ `npm run build` สำเร็จ. ผู้ใช้ได้ทำ live smoke test บน deployment สำหรับ read/auth/Audit save; ยังไม่ยืนยันการทดสอบรูปเสริม 217 รายการ, mobile layout, backup/restore หรือทุก role/path.
+- **Public GitHub:** push/deploy แล้ว; ข้อมูลจาก `/data/` และ `supabase/seeds/` ถูกนำออกจาก revision ปัจจุบันและตั้ง ignore ไว้. ข้อมูลที่อยู่ใน Git history เดิมยังคงอยู่ เพราะเจ้าของงานเลือกไม่ rewrite history.
+- **การเปิดเผยเกณฑ์:** Cloudflare artifact มี `locales/*.js` ซึ่งรวมข้อความเกณฑ์ประเมินและดาวน์โหลดได้ แม้ UI ซ่อนหน้า Assessment. เจ้าของงานยอมรับ public availability เมื่อ 2026-12-21.
 
 บันทึกสถานะที่ลงวันที่ 2026-12-18 ด้านล่างเป็นประวัติของช่วงก่อน backend writes และ frontend deployment ไม่ใช่สถานะล่าสุด.
 
 **บันทึก Storage ณ 2026-12-18 (ประวัติ):** เจ้าของงานอนุมัติให้เตรียมและย้ายรูปหลักฐานขึ้น Production ในช่วงนั้น; ข้อความนี้ไม่ใช่สถานะ deployment ปัจจุบัน. Apply migration `20261218000000_private_audit_evidence_storage.sql` แล้ว; bucket `audit-evidence` เป็น private, รับเฉพาะ `image/webp` และจำกัด 5 MiB. เตรียม WebP 1,315 รูปจากไฟล์ที่ match กับ Production metadata (รวม 235,971,470 bytes; ไม่มี EXIF; ไฟล์ใหญ่สุด 497,564 bytes); 1 metadata row เป็น external URL ที่ไม่มี local source จึงไม่นำมาขึ้น Storage. Upload ครบทั้ง 1,315 รูปแล้ว; เปรียบเทียบ path, MIME และ bytes กับ manifest ไม่พบ missing, extra หรือ mismatch. Metadata ทั้ง 1,315 แถว active. Viewer สร้าง signed URL ได้ครบ 1,254 รูปของ Self audits และทดสอบ download ตัวอย่าง 3 รูปเป็น WebP สำเร็จ; อีก 61 รูปเป็น Master audit และถูกปฏิเสธต่อ Viewer ตาม policy ที่ตั้งใจไว้. Dashboard สร้าง `.emptyFolderPlaceholder` 0 bytes ไว้ 1 object; ไม่ถูกอ้างโดย audit และยังไม่ได้ลบ. staging/manifest ชั่วคราวใน `%TEMP%` ถูกลบหลังตรวจสอบครบ
 
-**อัปเดต Audit writes (2026-12-18; local code only):** เพิ่ม migration draft `supabase/migrations/20261218100000_audit_writes.sql` และต่อแบบประเมินเข้ากับ `NiseSupabase.saveAudit`. Flow เตรียม/อัปเดต Draft, เขียน scores/notes และ pending attachment metadata ผ่าน RPC, แปลงภาพเป็น WebP แล้วอัปโหลดลง private bucket, จากนั้น finalize เป็น Submitted; ใช้ submission UUID ที่เก็บกับ local draft เพื่อให้ลองส่งซ้ำได้ และคง local draft ไว้เมื่อขั้นตอนใดล้มเหลว. Reader ตัด Draft และ pending/failed attachments ออกจากรายงาน. RPC แปลง BU ของผู้ประเมิน `G1`–`G4` ให้ตรงกับ BU ของไลน์ `NYG1`–`NYG4` ก่อนตรวจสิทธิ์. Viewer read grant สำหรับ `workflow_status` ใน `20261218090000_public_audit_workflow_status.sql` ผู้ใช้รันด้วยตนเองใน SQL Editor แล้ว; Audit write migration ยังเป็น local only. Node tests ทั้งหมดผ่าน. **ยังไม่ได้รัน Audit write migration, ยังไม่มีการทดสอบเขียนข้อมูล Production และไม่ deploy/เปิด Production writes.** ขอบเขตนี้ยังไม่รวมการเขียน Action Plan; ต้องตรวจ SQL กับ PostgreSQL, role/RLS, Storage upload/finalize, backup/restore และ rollback ก่อนขออนุมัติแยก
+**บันทึก Audit writes ณ 2026-12-18 (ประวัติ; superseded):** เพิ่ม migration `supabase/migrations/20261218100000_audit_writes.sql` และต่อแบบประเมินเข้ากับ `NiseSupabase.saveAudit`. Flow เตรียม/อัปเดต Draft, เขียน scores/notes และ pending attachment metadata ผ่าน RPC, แปลงภาพเป็น WebP แล้วอัปโหลดลง private bucket, จากนั้น finalize เป็น Submitted; ใช้ submission UUID ที่เก็บกับ local draft เพื่อให้ลองส่งซ้ำได้ และคง local draft ไว้เมื่อขั้นตอนใดล้มเหลว. Reader ตัด Draft และ pending/failed attachments ออกจากรายงาน. RPC แปลง BU ของผู้ประเมิน `G1`–`G4` ให้ตรงกับ BU ของไลน์ `NYG1`–`NYG4` ก่อนตรวจสิทธิ์. Viewer read grant สำหรับ `workflow_status` ใน `20261218090000_public_audit_workflow_status.sql` ผู้ใช้รันด้วยตนเองใน SQL Editor แล้ว. ข้อความสถานะ “ยังไม่ได้รัน” ในบันทึกเดิมนี้ไม่ใช่สถานะล่าสุด; ผู้ใช้ยืนยันภายหลังว่า Audit submission เข้า Supabase สำเร็จ. Action Plan writes ยังอยู่นอก flow นี้.
 
-**อัปเดตข้อกำหนดจากเจ้าของงาน (2026-12-15 และยืนยันเพิ่มเติมภายหลัง):** ยืนยันความหมายของ `date`, `ts`, KPI fields, Multi-skill และ `ext`; ยืนยันว่า `data/auditor.json` เป็น roster ที่ครบถ้วน ณ ปัจจุบันและแก้ไขเพิ่ม/ลบได้; ต้องรองรับผู้ประเมินหลายคนโดยเลือกจาก roster และผูกกับ auditor master พร้อมเก็บชื่อ snapshot; audit ทุกใบต้องอ้างอิง assessment version; ระบุความสัมพันธ์ Action Plan/รูปและสิทธิ์ Viewer ในหัวข้อ 2.2 และ 2.8. ภายหลัง owner อนุมัติ Production import จาก snapshot ปัจจุบัน และการนำเข้าเสร็จแล้ว; การอนุมัตินี้ไม่ใช่การอนุมัติให้เปิด production writes หรือถือว่า frontend cutover เสร็จ
+**ข้อกำหนดจากเจ้าของงาน (2026-12-15 และยืนยันเพิ่มเติมภายหลัง):** ยืนยันความหมายของ `date`, `ts`, KPI fields, Multi-skill และ `ext`; roster ผู้ประเมินแก้ไขเพิ่ม/ลบได้; ต้องรองรับผู้ประเมินหลายคนจาก roster พร้อม auditor master reference/name snapshot; audit ทุกใบอ้างอิง assessment version; ระบุความสัมพันธ์ Action Plan/รูปและสิทธิ์ Viewer ในหัวข้อ 2.2 และ 2.8. การอนุมัติ Production import ในช่วงแรกไม่ครอบคลุมการเปิด write หรือ cutover ในเวลานั้น; ผู้ใช้ยืนยันภายหลังว่าทดสอบ deploy และบันทึก Audit ผ่านโดเมนจริงสำเร็จแล้ว.
 
 ## ขอบเขตและหลักการ
 
@@ -84,8 +87,7 @@
 
 ### ขั้นที่ 2: แยกชั้นอ่านข้อมูล Static — เสร็จแล้ว
 
-- เพิ่ม `data/manifest.json` โดยระบุ `g1.json` และ `g3-supplement.json` เป็นแหล่งข้อมูลสำหรับเว็บ; alias crosswalk ไม่ใช่ audit source
-- ปรับ `decode.py` ให้รักษา `g3-supplement.json` ไว้ใน manifest เมื่อ decode ข้อมูล legacy เพื่อไม่ให้การสร้าง manifest ใหม่ถอด supplement ออก
+- - เพิ่ม `data/manifest.json` โดยระบุ `g1.json` และ `g3-supplement.json` เป็นแหล่งข้อมูลสำหรับเว็บ; alias crosswalk ไม่ใช่ audit source
 - เพิ่ม `data-reader.js` ซึ่งโหลด manifest/JSON ผ่าน `fetch()`, ตรวจ HTTP/schema, เลือก Self, deduplicate ID และปฏิเสธ ID ซ้ำที่ข้อมูลขัดแย้ง
 - เพิ่ม API อ่านข้อมูล `load()`, `getAudits(from, to)` และ `getKPI(from, to)`; ไม่มี API สำหรับเขียนข้อมูล
 - เพิ่ม `getActions(date)` เพื่ออ่าน Action Plan ที่ฝังอยู่ใน Self records
@@ -113,7 +115,7 @@
 - ตรวจ Action Plan: ข้อมูล/รูป/หมายเหตุแสดงได้ แต่ฟิลด์แก้ไขถูก disable
 - ตรวจ daily report ไม่ให้ตีความ roster ที่ไม่ครบหรือไม่มีข้อมูลเป็นผู้ประเมิน 0 คน
 - ตรวจ browser console: ไม่พบ error; ไม่พบ request สำหรับเขียนข้อมูล; JSON/manifest และรูปหลักฐานที่แสดงใน Action Plan ถูกอ่านด้วย GET เท่านั้น (รูปหลักฐานโหลดจาก Google Drive)
-- ตรวจ JavaScript ด้วย `node --check` สำหรับ `app.js`, `locales.js`, `data-reader.js` และ tests; ตรวจ syntax `decode.py` ผ่าน
+- ตรวจ JavaScript ด้วย `node --check` สำหรับ `app.js`, `locales.js`, `data-reader.js` และ tests
 
 **ผลตรวจล่าสุด:** test suite ผ่าน 18/18; ข้อมูลปัจจุบันมีวันล่าสุด 2026-12-11 และ Executive เปิดได้โดยไม่ใช้รหัสผ่าน
 
@@ -339,11 +341,11 @@ ORDER BY a.closed_at ASC;
 | H | Production cutover และเปิด Auditor/Admin workflows | rollback ซ้อมแล้ว, monitoring/backup พร้อม, ผู้ใช้/role ตั้งค่าแล้ว, audit trail ทำงาน | **ต้องอนุมัติก่อนเปิดการเขียนและก่อนยุติ GAS** |
 | I | ย้ายออกจาก Supabase ไป server บริษัท | ยืนยันปลายทาง, ซ้อมย้าย DB/Auth/Storage, ตรวจยอดข้อมูลและไฟล์, switch endpoint และ rollback ผ่าน | อนุมัติจากเจ้าของงานและผู้ดูแล IT บริษัทก่อน cutover |
 
-**ขั้นถัดไป (อัปเดต 2026-12-21):** ตรวจความปลอดภัยของ public Git diff และประวัติข้อมูล, ยืนยัน Cloudflare Pages build/settings, แล้วจึง push/deploy รุ่นที่เชื่อม Supabase. หลัง deploy ให้ทดสอบ Viewer, Auditor save, รูป และ mobile UX กับ production; ยืนยันสถานะรูปเสริม 217 รายการใน Storage. อย่าใช้ local test/build เป็นหลักฐานแทน live smoke test. แผนย้าย backend ไป server บริษัทให้ทบทวนตามกำหนดธุรกิจ ไม่ถือว่าเริ่ม/เสร็จจากการ deploy frontend.
+**ขั้นถัดไป (อัปเดต 2026-12-22):** ผู้ใช้ push/deploy แล้วและยืนยัน live read, Admin/Auditor sign-in และ Audit save สำเร็จ. ตรวจสถานะรูปเสริม 217 รายการ, ทดสอบ mobile UX, monitoring/backup และดูแลความเสี่ยงจากข้อมูลใน public Git history (ไม่มีการ rewrite history). แผนย้าย backend ไป serverบริษัทให้ทบทวนตามกำหนดธุรกิจ ไม่ถือว่าเริ่ม/เสร็จจากการ deploy frontend.
 
 ## เกณฑ์ตรวจรับโดยรวม
 
-- **เกณฑ์ของระบบปัจจุบัน:** Report reads และ Audit submission เชื่อม Supabase; ผู้ใช้ยืนยันว่า Audit save ทำงาน. Unit tests ตรวจ client/RPC/error/retry paths แต่ไม่แทน live role checks. Cloudflare deployment ปัจจุบันยังเป็นรุ่นก่อน backend ตามผู้ใช้; build ใหม่ยังไม่ deploy. เกณฑ์ก่อน redeploy: public Git diff ไม่มีข้อมูลจริง, criterion access policy ถูกตัดสิน, build สำเร็จ, และ production smoke tests ผ่าน
+- **เกณฑ์ของระบบปัจจุบัน:** ผู้ใช้ยืนยันว่า Cloudflare build ใหม่ deploy แล้วและผ่าน live checks สำหรับ report reads, Admin/Auditor sign-in และ Audit save. Unit tests ตรวจ client/RPC/error/retry paths แต่ไม่แทนการตรวจทุก role/path. รายการค้าง: รูปเสริม, mobile UX, monitoring/backup และความเสี่ยง Git history.
 - **เกณฑ์ระยะที่ 2:** แต่ละงานต้องผ่าน acceptance criteria และจุดอนุมัติในตารางก่อนขยับระยะ; การ migrate/เปิด write ต้องมีผล reconciliation, role/security tests, backup/restore และ rollback plan ที่เจ้าของงานยอมรับ; การลบรูปต้องมี dry-run, Admin approval, legal-hold checks, Storage verification และ deletion log
 
 ## นอกขอบเขต
@@ -355,12 +357,12 @@ ORDER BY a.closed_at ASC;
 
 ## การอนุมัติ
 
-เจ้าของงานเป็นผู้ควบคุมการ push และ Cloudflare production deploy. สถานะการอนุมัติ deploy ครั้งถัดไป, criterion access policy และการอัปโหลดรูปเสริมต้องยืนยันก่อน cutover.
+เจ้าของงานควบคุมการ push และ Cloudflare production deploy; deploy ล่าสุดและการทดสอบ read/sign-in/Audit save ผ่านตามที่ผู้ใช้ยืนยันเมื่อ 2026-12-22. ยังต้องติดตามสถานะรูปเสริมและการตรวจระบบส่วนที่ไม่ได้อยู่ใน smoke test.
 
 **ขอบเขตระบบ (บันทึกการตัดสินใจ):** Supabase (PostgreSQL + Auth + Storage) และ Cloudflare Pages เป็นแพลตฟอร์มเป้าหมาย. Viewer อ่าน report แบบ anonymous; Audit submission ต้องผ่าน Auditor Auth/RPC/RLS. ห้ามเพิ่ม source datasets หรือ private seed ใน public Git ปัจจุบัน. เจ้าของงานยอมรับ public availability ของข้อความเกณฑ์ที่อยู่ใน locale bundle ณ 2026-12-21; UI ที่ซ่อนเกณฑ์ไม่ใช่การควบคุมสิทธิ์เข้าถึง.
 
 **การตัดสินใจเรื่อง findings (2026-12-16):** ไม่ย้าย `data/audit-findings.json` และไม่สร้าง findings table จาก sidecar นี้ เพราะถือว่าเป็นข้อมูลซ้ำ/รูปแบบแปลงจาก scores, assessment criteria และ topic notes ใน audit; Supabase reader สร้าง issue/finding display เป็น derived view จากข้อมูลหลักแทน และอ่าน Action Plan/attachment metadata ตาม audit + topic/action โดยตรง
 
-**ประเด็นค้าง:** (1) การจัดการ auditor ที่ถูกนำออกจาก roster โดยไม่ทำลายประวัติ; (2) ยืนยัน report parity และ smoke test บน Cloudflare deployment ใหม่; (3) ตรวจสถานะรูปเสริม 217 รายการใน Storage และ backup/restore/rollback; (4) Admin และ Action Plan write workflows; (5) จัดการความเสี่ยงข้อมูลจริงใน public Git history ตามความเหมาะสม. รูปหลักฐานชุดเดิมผ่านการ upload/ตรวจแล้วตามบันทึก Storage; พฤติกรรม `null` ให้ยึด logic ปัจจุบันตามข้อกำหนด migration ไม่ใช่เปลี่ยนไปนับเป็น 0
+**ประเด็นค้าง:** (1) การจัดการ Auditor ที่ถูกนำออกจาก roster โดยไม่ทำลายประวัติ; (2) ตรวจสถานะรูปเสริม 217 รายการใน Storage และ backup/restore/rollback; (3) Admin และ Action Plan write workflows; (4) จัดการความเสี่ยงข้อมูลจริงใน public Git history ตามความเหมาะสม. ผู้ใช้ยืนยัน live report reads และ Audit save ผ่านโดเมนแล้ว; รูปหลักฐานชุดเดิมผ่านการ upload/ตรวจตามบันทึก Storage; พฤติกรรม `null` ให้ยึด logic ปัจจุบันตามข้อกำหนด migration ไม่ใช่เปลี่ยนไปนับเป็น 0
 
 การตรวจครั้งนี้ไม่ได้เชื่อมต่อ Production Supabase หรือ Cloudflare. สถานะ live ที่บันทึกไว้เป็นข้อมูลจากเจ้าของงาน; ก่อน migration หรือเปลี่ยนระบบจริงให้ตรวจ migration history, role/RLS, backup/restore และ rollback แยกต่างหาก.

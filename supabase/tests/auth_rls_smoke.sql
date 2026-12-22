@@ -201,8 +201,17 @@ set local role anon;
 
 do $$
 begin
-    if has_column_privilege('anon', 'public.audits', 'auditor_snapshot', 'select') then
-        raise exception 'Viewer can read Auditor name snapshots from audits';
+    if not has_column_privilege('anon', 'public.audits', 'auditor_snapshot', 'select') then
+        raise exception 'Viewer cannot read Auditor name snapshots from public audits';
+    end if;
+
+    if not exists (
+        select 1
+        from public.audits
+        where source_id = 'existing-audit'
+          and auditor_snapshot = 'RLS Auditor One'
+    ) then
+        raise exception 'Viewer cannot read the Auditor name on a public audit';
     end if;
 
     if has_table_privilege('anon', 'public.audit_auditors', 'select') then

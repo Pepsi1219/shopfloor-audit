@@ -2427,10 +2427,11 @@ function setLang(l){
     : null;
   const summaryCalcKind = summaryCalcModal?.dataset.summaryCalcKind;
   summaryCalcModal?.querySelector('[data-a="close"]')?.click();
-  const execModal = PAGE === 'exec' ? document.querySelector('.scrim.ex-modal-scrim') : null;
+  const execModals = PAGE === 'exec' ? [...document.querySelectorAll('.scrim.ex-modal-scrim')] : [];
+  const execModal = execModals[execModals.length - 1] || null;
   const execModalKind = execModal?.dataset.execModalKind;
   const execModalReturnFocus = execModal?._returnFocus;
-  execModal?.remove();
+  execModals.forEach(modal=>modal._close ? modal._close(false) : modal.remove());
   const periodFrom = PAGE === 'period' && W.list
     ? W.list[+$('#w-period').value || 0]?.from
     : null;
@@ -2813,7 +2814,7 @@ async function showQR(){
 
 /* =================== ผลรวมไลน์ = เฉลี่ยของทุก auditor =================== */
 /* 1 ผลต่อ auditor ต่อไลน์ต่อวัน (ใช้ครั้งล่าสุด) */
-const perAuditor = list => [...latestBy(list, a => a.date + '|' + a.line + '|' + a.auditor.trim().toLowerCase()).values()];
+const perAuditor = list => [...window.NiseRules.latestPerAuditor(list).values()];
 function avgAudit(g){
   const a0 = g[0], m = f => avg(g.map(f).filter(v => v != null && !isNaN(v)));
   const hit = {}, cats = {}; CATS.forEach(c => { hit[c.key] = m(x => x.hit[c.key]); cats[c.key] = m(x => x.cats[c.key]); });
@@ -5442,7 +5443,7 @@ function srPareto(){
   return srWrap(`${top(ST('topFailed'))}<div class="sr-full">${t.length ? `<table class="sr-mx sm"><thead><tr><th>#</th><th>${esc(ST('subCriterion'))}</th><th>${esc(ST('category'))}</th><th>${esc(ST('fails'))}</th><th>${esc(ST('linesFound'))}</th></tr></thead><tbody>${body}</tbody></table>` : `<div class="empty">${esc(ST('none'))}</div>`}</div>${srFoot()}`, 'Top10');
 }
 /* =================== Executive Summary (Admin · ทุก BU) =================== */
-const EX = { mode: 'week', selectedDate: '', draftDate: '', list: [], rankPage: 0, rankRows: [], rankPrev: '', passRows: [], auditRows: [], assessmentRows: [], efficiencyRows: [], efficiencySummary: null, s1: '', s4Template: '', html: '' };
+const EX = { mode: 'week', selectedDate: '', draftDate: '', list: [], rankPage: 0, rankRows: [], rankPrev: '', passRows: [], auditRows: [], buAuditRows: [], selectedBUAudit: '', selectedAuditorAuditId: '', assessmentRows: [], efficiencyRows: [], efficiencySummary: null, s1: '', s4Template: '', html: '' };
 const EX_RANK_PAGE_SIZE = 10;
 const XT = (key, params) => I18N.t(`executive.${key}`, params);
 function applyExecutiveLanguage(){
@@ -5521,6 +5522,7 @@ async function renderExec(){
   EX.rankPage = 0;
   EX.passRows = [];
   EX.auditRows = [];
+  EX.buAuditRows = [];
   EX.assessmentRows = [];
   EX.efficiencyRows = [];
   EX.efficiencySummary = null;
@@ -5554,6 +5556,22 @@ async function renderExec(){
     return { b, ls, a: avg(c.map(x=>x.pct)), o: avg(o.map(x=>x.pct)), pass: ls.filter(x=>x.latest!=null && x.latest>=TARGET).length, had: ls.filter(x=>x.a!=null).length, n: c.length,
       eff: avg(ls.map(x=>x.eff).filter(v=>v!=null)), h1: avg(ls.map(x=>x.h1).filter(v=>v>0)), ms: msA(rawP.filter(x=>buOf(x.line)===b)),
       cat: Object.fromEntries(CATS.map(k => [k.key, avg(c.map(x=>x.hit[k.key]))])), ext: EXT_BU.includes(b) }; });
+  EX.buAuditRows = BS.map(x=>({
+    bu:x.b,
+    score:x.a,
+    assessments:cur.filter(row=>buOf(row.line)===x.b).map(row=>({
+      line:row.line,
+      date:row.date,
+      score:row.pct,
+      auditors:row.n,
+      auditorScores:row.members.map(member=>({
+        id:member.id,
+        auditor:member.auditorName,
+        score:member.pct,
+        details:member
+      }))
+    }))
+  }));
   EX.auditRows = BS.map(x=>({bu:x.b,score:x.a,previous:x.o})).sort((a,b)=>buRank(a.bu)-buRank(b.bu));
   EX.assessmentRows = bus.map(b=>{
     const rows = rawP.filter(x=>buOf(x.line)===b);
@@ -5576,7 +5594,7 @@ async function renderExec(){
       <div class="ex-kpi ex-kpi-assess" data-ex-assess-card tabindex="0" role="button" aria-label="${esc(XT('asm'))}"><button type="button" class="ex-kpi-help" data-ex-assess-help aria-label="${esc(XT('modal.assessmentHelpTitle'))}" title="${esc(XT('ui.howCalculated'))}">?</button><span>${esc(XT('asm'))}</span><b>${fmtInt(rawP.length)}<small class="ex-kpi-unit">${esc(XT('times'))}</small></b></div>
       <div class="ex-kpi ex-kpi-eff" data-ex-eff-card tabindex="0" role="button" aria-label="${esc(XT('eff'))}"><button type="button" class="ex-kpi-help" data-ex-eff-help aria-label="${esc(XT('modal.efficiencyHelpTitle'))}" title="${esc(XT('ui.howCalculated'))}">?</button><span>${esc(XT('eff'))}</span><b>${pc(E)} ${E!=null&&H1!=null?exArrow(E-H1):''}</b></div>
     </div>
-    <div class="ex-bu" style="--n:${bus.length}">${BS.map(x => `<div class="ex-bc${x.a==null?' na':''}" style="--c:${BU_COL[x.b] || '#5B6B82'}"><h4>${esc(x.b)}</h4>
+    <div class="ex-bu" style="--n:${bus.length}">${BS.map(x => `<div class="ex-bc${x.a==null?' na':''}" style="--c:${BU_COL[x.b] || '#5B6B82'}" data-ex-bu-card="${esc(x.b)}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="${esc(XT('modal.buAuditOpen',{bu:x.b,score:pc(x.a)}))}"><h4>${esc(x.b)}</h4>
       <div class="score-label">${esc(XT('auditScore'))}</div><div class="v" style="color:${x.a!=null?col(x.a):'#9aa5b5'}">${pc(x.a)}</div><div class="d">${x.a!=null&&x.o!=null ? exArrow(x.a-x.o) : '&nbsp;'}</div>
       <ul><li>${esc(XT('passS'))}<b>${fmtInt(x.pass)}/${fmtInt(x.ls.length)}</b></li><li title="${esc(XT('coverageTip'))}">${esc(XT('coverage'))}<b>${fmtInt(x.had)}/${fmtInt(x.ls.length)}</b></li><li>${esc(XT('modal.efficiency'))}<b>${pc(x.eff)}</b></li><li>H1<b>${pc(x.h1)}</b></li></ul></div>`).join('')}</div>`, 'Exec1');
   
@@ -5595,6 +5613,8 @@ function bindExec(){
   $('#ex-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; EX.mode = b.dataset.v; $('#ex-mode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); exFill(); renderExec(); });
   $('#ex-period').addEventListener('change', renderExec);
   $('#ex-body').addEventListener('click', e => {
+    const buCard = e.target.closest('[data-ex-bu-card]');
+    if (buCard) { openExecBuAuditModal(buCard); return; }
     const effHelp = e.target.closest('[data-ex-eff-help]');
     if (effHelp) { openExecEfficiencyHelp(effHelp); return; }
     const effCard = e.target.closest('[data-ex-eff-card]');
@@ -5619,6 +5639,12 @@ function bindExec(){
   });
   $('#ex-body').addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
+    const buCard = e.target.closest('[data-ex-bu-card]');
+    if (buCard) {
+      e.preventDefault();
+      openExecBuAuditModal(buCard);
+      return;
+    }
     const effCard = e.target.closest('[data-ex-eff-card]');
     if (effCard && !e.target.closest('[data-ex-eff-help]')) {
       e.preventDefault();
@@ -5663,19 +5689,26 @@ function bindExec(){
   });
 }
 
-function openExecModal(title, sub, body, returnFocus, kind){
-  document.querySelectorAll('.scrim.ex-modal-scrim').forEach(x=>x.remove());
+function openExecModal(title, sub, body, returnFocus, kind, onEscape){
+  document.querySelectorAll('.scrim.ex-modal-scrim').forEach(x=>x._close ? x._close(false) : x.remove());
   const el = document.createElement('div');
   el.className = 'scrim ex-modal-scrim';
   if (kind) el.dataset.execModalKind = kind;
   el._returnFocus = returnFocus;
-  el.innerHTML = `<div class="modal ex-pass-modal" role="dialog" aria-modal="true" aria-labelledby="ex-modal-title">
+  const modalClass = kind==='buAudit' ? ' ex-bu-audit-modal' : kind==='buAuditorDetail' ? ' ex-bu-auditor-modal' : '';
+  el.innerHTML = `<div class="modal ex-pass-modal${modalClass}" role="dialog" aria-modal="true" aria-labelledby="ex-modal-title">
     <div class="manage-modal-head"><div><h3 id="ex-modal-title">${esc(title)}</h3><div class="sub" style="margin:0">${esc(sub)}</div></div><button type="button" class="btn sm" data-a="close" aria-label="${esc(I18N.t('reports.common.close'))}">×</button></div>
     ${body}
   </div>`;
   document.body.appendChild(el);
-  const close = () => { el.remove(); document.removeEventListener('keydown', onKey); if (returnFocus?.isConnected) returnFocus.focus(); };
-  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  const close = (restoreFocus = true) => { el.remove(); document.removeEventListener('keydown', onKey); if (restoreFocus && returnFocus?.isConnected) returnFocus.focus(); };
+  el._close = close;
+  const onKey = e => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    if (onEscape) onEscape(close);
+    else close();
+  };
   el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-a="close"]')) close(); });
   document.addEventListener('keydown', onKey);
   el.querySelector('[data-a="close"]').focus();
@@ -5703,6 +5736,96 @@ function openExecAuditModal(returnFocus){
     ? `<div class="ex-pass-summary"><div><span>${esc(XT('modal.overallAudit'))}</span><b>${overall==null?'–':f1(overall)+'%'}</b></div><div><span>${esc(XT('modal.totalBUs'))}</span><b>${fmtInt(EX.auditRows.length)}</b></div><div><span>${esc(XT('modal.noData'))}</span><b>${fmtInt(noData)}</b></div></div><div class="ex-pass-list"><table class="ex-pass-table"><thead><tr><th>${esc(XT('bu'))}</th><th>${esc(XT('auditScore'))}</th><th>${esc(XT('modal.previous'))}</th><th>${esc(XT('modal.dataStatus'))}</th></tr></thead><tbody>${rows}</tbody></table></div>`
     : `<div class="empty">${esc(XT('modal.noBUData'))}</div>`;
   openExecModal(XT('modal.auditTitle'), XT('modal.auditSub'), body, returnFocus, 'audit');
+}
+
+function openExecBuAuditModal(returnFocus){
+  const bu = EX.buAuditRows.find(row=>row.bu===returnFocus?.dataset.exBuCard)
+    || EX.buAuditRows.find(row=>row.bu===EX.selectedBUAudit);
+  if (!bu) return;
+  EX.selectedBUAudit = bu.bu;
+  const rows = bu.assessments.map(row=>{
+    const auditorScores = row.auditorScores.map(item=>{
+      const name = String(item.auditor||'').trim();
+      const score = item.score==null?'–':f1(item.score)+'%';
+      const nameCell = name
+        ? `<button type="button" class="ex-bu-auditor-name" data-ex-bu-auditor="${esc(item.id)}" title="${esc(name)}" aria-haspopup="dialog" aria-label="${esc(XT('modal.buAuditorOpen',{auditor:name,score}))}">${esc(name)}</button>`
+        : '<span>–</span>';
+      return `<div class="ex-bu-auditor-score">${nameCell}<b>${score}</b></div>`;
+    }).join('');
+    return `<tr><td>${esc(dTH(row.date))}</td><td>${esc(lineLab(row.line))}</td><td class="n">${fmtInt(row.auditors)}</td><td><div class="ex-bu-auditor-scores">${auditorScores||'–'}</div></td><td class="n"><b>${row.score==null?esc(XT('modal.noLineDayScore')):f1(row.score)+'%'}</b></td></tr>`;
+  }).join('');
+  const values = bu.assessments.map(row=>row.score??0);
+  const sum = values.reduce((total,value)=>total+value,0);
+  const score = bu.assessments.length ? sum/bu.assessments.length : null;
+  const period = EX.list[+$('#ex-period').value||0]?.head || '';
+  const summary = bu.assessments.length
+    ? `<div class="ex-pass-summary"><div><span>${esc(XT('auditScore'))}</span><b>${score==null?'–':f1(score)+'%'}</b></div><div><span>${esc(XT('modal.lineDays'))}</span><b>${fmtInt(bu.assessments.length)}</b></div><div><span>${esc(XT('modal.scoreSum'))}</span><b>${f2Compact(sum)}%</b></div></div>`
+    : '';
+  const detail = bu.assessments.length
+    ? `<div class="ex-pass-list ex-bu-audit-list"><table class="ex-pass-table ex-bu-audit-table"><colgroup><col style="width:20%"><col style="width:14%"><col style="width:12%"><col style="width:34%"><col style="width:20%"></colgroup><thead><tr><th>${esc(XT('modal.auditDate'))}</th><th>${esc(XT('line'))}</th><th class="n">${esc(XT('modal.auditors'))}</th><th>${esc(XT('modal.scorePerAuditor'))}</th><th class="n">${esc(XT('modal.lineDayScore'))}</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<div class="empty">${esc(XT('modal.noBUAudits'))}</div>`;
+  const body = `<ol class="ex-bu-score-formula"><li>${esc(XT('modal.buAuditStep1'))}</li><li>${esc(XT('modal.buAuditStep2'))}</li><li>${esc(XT('modal.buAuditStep3'))}</li></ol>${summary}${detail}`;
+  const currentCard = returnFocus?.isConnected ? returnFocus : [...document.querySelectorAll('[data-ex-bu-card]')].find(card=>card.dataset.exBuCard===bu.bu);
+  const modal = openExecModal(XT('modal.buAuditTitle'), `${XT('modal.buAuditSub',{bu:bu.bu})}${period?' · '+period:''}`, body, currentCard, 'buAudit');
+  modal.addEventListener('click',event=>{
+    const auditor = event.target.closest('[data-ex-bu-auditor]');
+    if (auditor) openExecBuAuditorModal(auditor);
+  });
+  return modal;
+}
+
+function returnToExecBuAuditModal(buCard,auditId){
+  const parent = openExecBuAuditModal(buCard);
+  const button = [...(parent?.querySelectorAll('[data-ex-bu-auditor]')||[])].find(item=>item.dataset.exBuAuditor===auditId);
+  if (button) button.focus();
+}
+
+function openExecBuAuditorModal(returnFocus){
+  const auditId = returnFocus?.dataset.exBuAuditor || EX.selectedAuditorAuditId;
+  const selected = EX.buAuditRows.map(bu=>({
+    bu,
+    assessment:bu.assessments.find(row=>row.auditorScores.some(auditor=>auditor.id===auditId))
+  })).find(row=>row.assessment);
+  const auditor = selected?.assessment.auditorScores.find(item=>item.id===auditId);
+  if (!selected || !auditor) return;
+  const name = String(auditor.auditor||'').trim();
+  if (!name) return;
+  EX.selectedBUAudit = selected.bu.bu;
+  EX.selectedAuditorAuditId = auditId;
+  const audit = auditor.details;
+  const categoryRows = CATS.map(category=>({
+    label:tCat(category)[0],
+    color:CAT_COL[category.key],
+    value:audit.hit[category.key]
+  }));
+  const metrics = [
+    ['summaryEfficiency','effHit','#1F4E78',W_EFF],
+    ['summaryQuality','qHit','#B5531C',W_Q],
+    ['summaryPTP','ptpHit','#5A3EA0',W_PTP]
+  ];
+  const metricRows = metrics.map(([label,key,color])=>({
+    label:periodText(label),
+    color,
+    value:audit[key]
+  }));
+  const processContribution = audit.procPct==null ? null : audit.procPct*W_PROC/100;
+  const metricContribution = metrics.reduce((total,[,key,,weight])=>total+(audit[key]??0)*weight/100,0);
+  const score = auditor.score==null ? '–' : f1(auditor.score)+'%';
+  const body = `<section class="sb-line-auditor-chart ex-bu-auditor-chart" aria-label="${esc(name)}">${renderSBSummaryGroup(categoryRows,processContribution,'process','',false)}${renderSBSummaryGroup(metricRows,metricContribution,'metrics','sb-cat-extra',false)}</section><div class="ex-bu-auditor-actions"><button type="button" class="btn sm" data-ex-bu-auditor-back>${esc(XT('modal.backToBUAudit'))}</button></div>`;
+  const buCard = [...document.querySelectorAll('[data-ex-bu-card]')].find(card=>card.dataset.exBuCard===selected.bu.bu);
+  const modal = openExecModal(name, XT('modal.buAuditorSub',{
+    line:lineLab(selected.assessment.line),
+    date:dTH(selected.assessment.date),
+    score
+  }), body, buCard, 'buAuditorDetail',close=>{
+    close(false);
+    returnToExecBuAuditModal(buCard,auditId);
+  });
+  modal.addEventListener('click',event=>{
+    if (!event.target.closest('[data-ex-bu-auditor-back]')) return;
+    modal._close(false);
+    returnToExecBuAuditModal(buCard,auditId);
+  });
 }
 
 function openExecAuditHelp(returnFocus){
@@ -5767,6 +5890,18 @@ function openExecPassHelp(returnFocus){
   openExecModal(XT('modal.passHelpTitle'), XT('modal.passHelpSub'), body, returnFocus, 'passingHelp');
 }
 function restoreExecModal(kind, returnFocus){
+  if (kind === 'buAuditorDetail') {
+    const card = returnFocus?.isConnected ? returnFocus : [...document.querySelectorAll('[data-ex-bu-card]')].find(item=>item.dataset.exBuCard===EX.selectedBUAudit);
+    const parent = openExecBuAuditModal(card);
+    const button = [...(parent?.querySelectorAll('[data-ex-bu-auditor]')||[])].find(item=>item.dataset.exBuAuditor===EX.selectedAuditorAuditId);
+    if (button) openExecBuAuditorModal(button);
+    return;
+  }
+  if (kind === 'buAudit') {
+    const card = returnFocus?.isConnected ? returnFocus : [...document.querySelectorAll('[data-ex-bu-card]')].find(item=>item.dataset.exBuCard===EX.selectedBUAudit);
+    openExecBuAuditModal(card);
+    return;
+  }
   const openers = {
     passing:openExecPassModal,
     audit:openExecAuditModal,

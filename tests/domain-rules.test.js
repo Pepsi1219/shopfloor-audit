@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { topicScore, processScore, hitOf, totalOf, latestBy } = require('../domain-rules.js');
+const { topicScore, processScore, hitOf, totalOf, latestBy, latestPerAuditor } = require('../domain-rules.js');
 
 test('keeps ratio scoring behavior for null and unanswered criteria', () => {
   const topic = { first: 0, n: 3, points: 6 };
@@ -51,5 +51,20 @@ test('selects latest records by source timestamp within the date-based group', (
   assert.deepEqual([...latest.values()].map(record => record.id), [
     'after-midnight',
     'next-business-date'
+  ]);
+});
+
+test('selects the latest record per actual auditor, line, and date', () => {
+  const records = [
+    { id: 'old-a', date: '2026-12-01', line: 'Line 1', auditor: 'Auditor 1', auditorName: '  A Person ', ts: '2026-12-01 08:00:00' },
+    { id: 'b', date: '2026-12-01', line: 'Line 1', auditor: 'Auditor 2', auditorName: 'B Person', ts: '2026-12-01 08:30:00' },
+    { id: 'new-a', date: '2026-12-01', line: 'Line 1', auditor: 'Auditor 3', auditorName: 'a person', ts: '2026-12-01 09:00:00' },
+    { id: 'next-day-a', date: '2026-12-02', line: 'Line 1', auditor: 'Auditor 1', auditorName: 'A Person', ts: '2026-12-02 08:00:00' }
+  ];
+
+  assert.deepEqual([...latestPerAuditor(records).values()].map(record => record.id), [
+    'new-a',
+    'b',
+    'next-day-a'
   ]);
 });

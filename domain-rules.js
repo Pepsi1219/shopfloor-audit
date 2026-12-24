@@ -49,7 +49,14 @@
     return latest;
   }
 
-  const api = Object.freeze({ topicScore, processScore, hitOf, totalOf, latestBy });
+  function latestPerAuditor(records) {
+    return latestBy(records, audit => {
+      const auditor = String(audit.auditorName || audit.auditor || '').trim().toLowerCase();
+      return `${audit.date}|${audit.line}|${auditor}`;
+    });
+  }
+
+  const api = Object.freeze({ topicScore, processScore, hitOf, totalOf, latestBy, latestPerAuditor });
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.NiseRules = api;
 })(typeof globalThis === 'undefined' ? this : globalThis);

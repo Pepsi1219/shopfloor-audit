@@ -147,7 +147,9 @@ def number(value: Any, label: str, allow_missing: bool = False) -> int | float |
             raise ValueError(f"{label} is not numeric: {raw!r}") from error
 
 
-def convert_records(workbook_path: Path) -> list[dict[str, Any]]:
+def convert_records(
+    workbook_path: Path, source_ids: set[str] | None = None
+) -> list[dict[str, Any]]:
     try:
         import openpyxl
     except ImportError as error:
@@ -181,6 +183,8 @@ def convert_records(workbook_path: Path) -> list[dict[str, Any]]:
         if source_id in seen_ids:
             raise ValueError(f"Row {row_number}: duplicate audit ID {source_id}")
         seen_ids.add(source_id)
+        if source_ids is not None and source_id not in source_ids:
+            continue
         notes = parse_json_object(row["Notes"], f"Row {row_number} Notes")
         photos = parse_json_object(row["Photos"], f"Row {row_number} Photos")
         normalized_photos = {}
@@ -200,12 +204,12 @@ def convert_records(workbook_path: Path) -> list[dict[str, Any]]:
                 "line": text(row["Line"]),
                 "auditor": text(row["Auditor"]),
                 "k": {
-                    "effT": number(row["Eff_T"], "Eff_T"),
-                    "effA": number(row["Eff_A"], "Eff_A"),
-                    "qT": number(row["Q_T"], "Q_T"),
-                    "qA": number(row["Q_A"], "Q_A"),
-                    "ptpT": number(row["PTP_T"], "PTP_T"),
-                    "ptpA": number(row["PTP_A"], "PTP_A"),
+                    "effT": number(row["Eff_T"], "Eff_T", allow_missing=True),
+                    "effA": number(row["Eff_A"], "Eff_A", allow_missing=True),
+                    "qT": number(row["Q_T"], "Q_T", allow_missing=True),
+                    "qA": number(row["Q_A"], "Q_A", allow_missing=True),
+                    "ptpT": number(row["PTP_T"], "PTP_T", allow_missing=True),
+                    "ptpA": number(row["PTP_A"], "PTP_A", allow_missing=True),
                     "h1": number(row["H1_Eff"], "H1_Eff", allow_missing=True),
                     "ms": number(row["MS_Actual"], "MS_Actual", allow_missing=True),
                     "hc": number(row["Headcount"], "Headcount", allow_missing=True),
@@ -222,6 +226,13 @@ def convert_records(workbook_path: Path) -> list[dict[str, Any]]:
         )
     if not records:
         raise ValueError("Workbook contains no audit rows")
+    if source_ids is not None:
+        missing_ids = source_ids - seen_ids
+        if missing_ids:
+            raise ValueError(
+                "Workbook does not contain requested audit IDs: "
+                + ", ".join(sorted(missing_ids))
+            )
     workbook.close()
     return records
 
